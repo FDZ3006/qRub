@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, realpathSync, lstatSync } from "node:fs";
 import { artwork } from "./art.mts";
 import sharp from "sharp";
 import { Store, record } from "../server/state.ts";
@@ -24,6 +24,8 @@ const preview = process.argv.includes("--preview");
 const rich = preview || process.argv.includes("--rich");
 if (!/^\/tmp\/qrub-[a-zA-Z0-9]+$/.test(root))
 	throw Error("Disposable profile required");
+if (realpathSync(root) !== root || lstatSync(root).isSymbolicLink())
+	throw Error("Unsafe fixture path");
 const store = new Store(root, true);
 const catalog = Array.from({ length: 225 }, (_, i) => {
 	const b = blank("test" + i, names[i % 13] + (i > 12 ? " " + (i + 1) : ""));

@@ -122,6 +122,7 @@ function project(b, items) {
 				...row,
 				id,
 				rev: 0,
+				manual: !!row.position,
 				position: row.position || row.lastRead || "",
 				links: [],
 				anchors: [],
@@ -144,6 +145,7 @@ function project(b, items) {
 		}
 		if (op === "position" || op === "complete") {
 			book.position = value;
+			book.manual = true;
 			if (op === "complete") book.completed = value;
 			delete book.suggest;
 		}
@@ -152,7 +154,11 @@ function project(b, items) {
 				...book.anchors.filter((a) => a.url !== anchor.url),
 				anchor,
 			].slice(-300);
-		if (op === "open") book.opened = anchor.chapter;
+		if (op === "open") {
+			book.opened = anchor.chapter;
+			if (!book.links.some((l) => l.split("#")[0] === anchor.url))
+				book.links.push(anchor.url);
+		}
 		book.rev++;
 	}
 }
@@ -187,6 +193,12 @@ function commit(s, items) {
 			before: b.books.filter((x) => items.some((i) => i.id === x.id)),
 			ids: items.map((i) => i.id),
 		};
+	if (
+		s.mode === "local" &&
+		["open", "anchor"].includes(first.op) &&
+		b.undo?.ids.includes(first.id)
+	)
+		delete b.undo;
 	project(b, items);
 	if (s.mode !== "local") {
 		b.queue.push({ version: 1, id, profile: s.mode, items });
@@ -242,7 +254,7 @@ function asEntry(b) {
 				next,
 				latest,
 				latestUrl,
-				position,
+				position: b.manual ? position : "",
 				artwork,
 				edition,
 				via,
@@ -267,7 +279,12 @@ function tracker(s, m, sender) {
 	const b = active(s);
 	const book = b.books.find(
 		(x) =>
-			!x.archived && x.links.some((v) => v.split("#")[0] === url.split("#")[0]),
+			!x.archived &&
+			x.links.some(
+				(v) =>
+					v.split("#")[0] === url.split("#")[0] ||
+					v === url.split("/chapter/")[0],
+			),
 	);
 	if (!book) return {};
 	const loc = url.split("#")[0];
@@ -296,7 +313,12 @@ function tracker(s, m, sender) {
 	const anchor = { url: loc, chapter: match[2], percent, panel, offset, width };
 	if (m.op === "anchor" && m.consider === true && percent > 96)
 		book.suggest = match[2];
-	if (m.op === "open" && book.opened === match[2]) return {};
+	if (
+		m.op === "open" &&
+		book.opened === match[2] &&
+		book.links.some((l) => l.split("#")[0] === loc)
+	)
+		return {};
 	commit(s, [{ id: book.id, rev: book.rev, op: m.op, anchor }]);
 	return {};
 }
@@ -318,12 +340,23 @@ async function run(m, sender) {
 				typeof m?.op === "string",
 		);
 		if (!sender.url?.startsWith(chrome.runtime.getURL("index.html"))) {
+			if (
+				m.op === "resume" &&
+				s.mode !== "local" &&
+				s.key &&
+				!active(s).queue.length &&
+				fixture.test(sender.url || "") &&
+				s.track !== "manual"
+			)
+				await sync(s);
 			const data = tracker(s, m, sender);
 			if (m.op !== "resume") await save(s);
 			return data;
 		}
 		check(JSON.stringify(m).length < 8500000, "limit");
 		const b = active(s);
+		if (m.op === "badge")
+			return { pending: b.queue.length, status: b.status, mode: s.mode };
 		if (m.op === "view")
 			return {
 				lang: s.lang,
@@ -349,7 +382,10 @@ async function run(m, sender) {
 				duplicates: b.duplicates,
 				undo: !!b.undo,
 			};
-		if (m.op === "export") return backup(s);
+		if (m.op === "export") {
+			check(m.mode === s.mode, "conflict");
+			return backup(s);
+		}
 		if (m.op === "archiveQueues")
 			return { format: "qrub-recovery-1", profiles: s.profiles };
 		if (
@@ -509,6 +545,7 @@ async function run(m, sender) {
 					anchors,
 					id: uuid(),
 					rev: 1,
+					manual: raw.manual === true,
 					position: raw.position || "",
 					completed: raw.completed || "",
 					opened: raw.opened || "",

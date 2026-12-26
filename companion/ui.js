@@ -666,7 +666,7 @@ async function render(next = section) {
 	$("#language").onclick = () =>
 		update("lang", { lang: t("id", "en") }).catch(fail);
 	main.replaceChildren();
-	node(
+	const indicator = node(
 		main,
 		"small",
 		state.mode === "local"
@@ -678,6 +678,23 @@ async function render(next = section) {
 					" · " +
 					state.pending,
 	);
+	if (state.mode !== "local" && state.pending) {
+		const watch = async () => {
+			if (!indicator.isConnected || document.hidden) return;
+			const x = await send("badge");
+			if (x.mode !== state.mode) return;
+			indicator.textContent =
+				"Demo " +
+				state.mode.slice(0, 8) +
+				" · " +
+				locale()[x.status] +
+				" · " +
+				x.pending;
+			if (x.pending && ["pending", "offline"].includes(x.status))
+				setTimeout(watch, 3000);
+		};
+		setTimeout(watch, 1500);
+	}
 	if (state.connected)
 		button(main, t("Sync", "Sinkronkan"), () => update("sync"));
 	const nav = node(main, "nav");

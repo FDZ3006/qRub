@@ -191,11 +191,36 @@ export async function apply(
 					record(s, old, op === "complete" ? "completed" : "progress", before);
 				} else {
 					check(anchor && cleanLink(anchor.url) === anchor.url);
-					const src = old.sources.find(
+					let src = old.sources.find(
 						(x) =>
 							x.url.split("#")[0] === anchor.url.split("#")[0] &&
 							x.number === anchor.chapter,
 					);
+					if (!src && op === "open") {
+						const matched =
+							/^http:\/\/localhost:4284(\/demo\/series\/\d{1,2})\/chapter\/(\d{1,3}(?:\.5)?)$/.exec(
+								anchor.url,
+							);
+						const series =
+							matched &&
+							old.sources.find(
+								(x) => x.url === "http://localhost:4284" + matched[1],
+							);
+						check(
+							series &&
+								matched[2] === anchor.chapter &&
+								!old.sources.some((x) => x.url === anchor.url),
+							"conflict",
+						);
+						src = {
+							...series,
+							id: randomUUID(),
+							kind: "page",
+							url: anchor.url,
+							number: anchor.chapter,
+						};
+						old.sources.push(src);
+					}
 					check(src, "conflict");
 					if (op === "open") {
 						old.opened = { scope: src.edition, label: anchor.chapter };

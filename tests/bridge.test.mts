@@ -162,3 +162,36 @@ test("legacy migration, cancel, selective review, snapshot and undo", () => {
 	assert.equal(s.read().books[0].certainty, "imported");
 	s.db.close();
 });
+test("a new demo chapter needs a matching series and never completes skipped chapters", async () => {
+	const s = fresh(),
+		e = event(s);
+	e.items[0].row = {
+		via: "demo",
+		title: "Demo",
+		url: "http://localhost:4284/demo/series/2",
+	};
+	await apply(s, e);
+	const anchor = {
+		url: "http://localhost:4284/demo/series/2/chapter/100",
+		chapter: "100",
+		panel: 2,
+		percent: 53,
+		offset: 0.2,
+		width: 900,
+	};
+	const open = { id: "local", rev: 1, op: "open", anchor };
+	await assert.rejects(
+		apply(s, {
+			...event(s),
+			items: [{ ...open, anchor: { ...anchor, chapter: "10" } }],
+		}),
+	);
+	await apply(s, { ...event(s), items: [open] });
+	await apply(s, { ...event(s), items: [{ ...open, op: "anchor", rev: 2 }] });
+	const b = s.read().books[0];
+	assert.equal(b.opened.label, "100");
+	assert.equal(b.position, null);
+	assert.equal(b.completed, null);
+	assert.equal(b.anchors[0].percent, 53);
+	s.db.close();
+});
