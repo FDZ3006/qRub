@@ -1,11 +1,9 @@
-# qRub visual language
+# qRub · Personal Alpha 2
 
-A personal shelf at a quiet reading desk. A split bookmark cut into a warm orange square anchors the compact qRub wordmark. Repeat its diagonal cut on book spines and typographic jackets. Artwork carries the variety. Never add marketing heroes, page-width caps or decorative metrics.
+The first screen is a small personal shelf, followed by a calm centered catalog. At 100% the balanced page is 1160 CSS pixels wide with five equal columns at FHD and QHD. Comfortable uses four and Compact six. Wide relaxes the frame independently. Collapse to four or fewer on laptops and two on phones. Keep a compact list for sparse artwork.
 
-Use a fixed collapsible left rail, sticky search and Quick Save, a horizontal strip of saved positions with landscape rows, then a fluid library. Preserve the place behind a native detail dialog. Below 760px, use a bottom navigation bar with a drawer for collections. Let filters and long forms scroll inside the viewport.
+Keep the folded salmon bookmark, tight qRub wordmark, warm paper and charcoal. Let artwork carry personality. Use system sans, 15px text, 13px secondary labels, 22–26px headings and tabular numbers. Reserve a 2:3 slot and show quiet color-coded initials when art is missing. Never show fake covers, decorative serial numbers or a second full title.
 
-System sans for controls and text, bold tight headings at 22–28px, 14–16px labels, 12–13px secondary metadata. Use a local serif for jacket lettering. A 4px spacing unit, 8px inline gaps, 16–20px gutters and responsive 16–40px page insets. Portrait covers reserve 2:3 space. Aim for 155–195px columns on desktop, two on phones. Keep titles and reading controls outside art. Compact rows use 40px thumbnails.
+Group search and Quick Save in the masthead. Keep secondary destinations and exact smart shelves in a toggled navigation panel. Favorites lead by default with a short reading row as fallback. Layout controls are device preferences. Avoid decorative borders. Use 8px spacing steps, 18–24px gutters, 44px touch actions, distinct focus and visible text for uncertain positions.
 
-Warm paper and charcoal surfaces follow system preference. Explicit light and dark override it. Use --ink, --muted, --paper, --surface, --line, --accent and --on for semantic color. The single persimmon accent distinguishes actions and selection. Each missing cover uses a stable ink palette, spine, chapter-like folio and abstract orbital geometry. These are placeholders, never provider matches.
-
-Pair icons with labels or accessible names. Keep focus outlines visible and aim for 44px touch controls. Use short color changes, respect reduced motion, and avoid hover-only actions. Announce errors, saves and undo. Keep failed artwork independent of reading controls. Empty shelves disappear and no results offer reset.
+Cards lift artwork on focus or hover over 190ms. Persistent actions include resume and a menu available by touch. Details slide from the right over 260ms and become a bottom sheet on small screens. Restore focus and retain scroll on dismissal. Put provenance, edition and confidence behind disclosure. Respect reduced motion, system theme and language. Use --accent and --on for primary actions and --wash for secondary selections. Motion indicates interaction only.
