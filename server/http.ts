@@ -1,5 +1,5 @@
 import { bridge } from "./bridge.ts";
-import { demoPage } from "./demo.ts";
+import { demoPage, readerScript } from "./demo.ts";
 import { Discovery } from "./discovery.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { join } from "node:path";
@@ -113,6 +113,8 @@ export function serve(store: Store, port: number) {
 			const url = req.url || "";
 			if (req.method === "GET") {
 				if (companion && url.startsWith("/demo/")) {
+					if (url === "/demo/reader.js")
+						return send(readerScript, 200, "text/javascript");
 					const page = demoPage(url, store);
 					if (page) return send(page, 200, "text/html; charset=utf-8");
 				}

@@ -1,0 +1,559 @@
+import { entry, identity, cleanLink } from "./transfer.js";
+import { compare, root, fixture, libraryPage } from "./import.js";
+const uuid = () => crypto.randomUUID();
+const bucket = () => ({ books: [], inbox: [], queue: [], pages: 0 });
+const initial = () => ({
+	client: uuid(),
+	lang: "id",
+	mode: "local",
+	local: bucket(),
+	profiles: {},
+	track: "manual",
+	restore: "ask",
+});
+const active = (s) => (s.mode === "local" ? s.local : s.profiles[s.mode]);
+const check = (ok, reason = "invalid") => {
+	if (!ok) throw Error(reason);
+};
+const storage = chrome.storage.local;
+const protect = storage.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+async function save(s) {
+	try {
+		await storage.set({ state: s });
+	} catch {
+		chrome.action.setBadgeText({ text: "!" });
+		throw Error("quota");
+	}
+}
+let lock = Promise.resolve();
+function serial(fn) {
+	const next = lock.then(async () => {
+		await protect;
+		return fn((await storage.get("state")).state || initial());
+	});
+	lock = next.catch(() => {});
+	return next;
+}
+async function request(payload, key) {
+	const res = await fetch(root + "/companion", {
+		method: "POST",
+		cache: "no-store",
+		credentials: "omit",
+		redirect: "error",
+		referrerPolicy: "no-referrer",
+		headers: {
+			"Content-Type": "application/json",
+			"X-qrub": "companion-v1",
+			...(key ? { Authorization: key } : {}),
+		},
+		body: JSON.stringify(payload),
+		signal: AbortSignal.timeout(6000),
+	});
+	if (!res.ok)
+		throw Error(
+			res.status === 403
+				? "denied"
+				: res.status === 409
+					? "conflict"
+					: "invalid",
+		);
+	return res.json();
+}
+function retry(seconds = 1) {
+	chrome.alarms.create("send", { when: Date.now() + seconds * 1000 });
+}
+async function sync(s, force = false) {
+	const b = active(s);
+	if (
+		s.mode === "local" ||
+		!s.key ||
+		(!force && ["conflict", "failed", "denied"].includes(b.status))
+	)
+		return;
+	const event = b.queue[0];
+	if (event) {
+		b.sent = event.id;
+		await save(s);
+	}
+	try {
+		const result = await request(
+			{ profile: s.mode, client: s.client, event },
+			s.key,
+		);
+		check(!event || result.ack === event.id);
+		if (event) b.queue.shift();
+		b.sent = null;
+		b.attempts = 0;
+		b.status = "synced";
+		if (!b.queue.length) {
+			const assets = new Map(b.books.map((x) => [x.id, x]));
+			b.books = result.books.map((x) => ({
+				...x,
+				artwork: assets.get(x.id)?.artwork || "",
+				suggest: assets.get(x.id)?.suggest,
+			}));
+			b.undo = null;
+		}
+	} catch (e) {
+		if (e.message === "denied") {
+			delete s.key;
+			b.status = "denied";
+		} else if (["conflict", "invalid"].includes(e.message))
+			b.status = "conflict";
+		else {
+			b.attempts = (b.attempts || 0) + 1;
+			b.status = b.attempts >= 4 ? "failed" : "offline";
+		}
+	}
+	if (b.queue.length && !["failed", "conflict", "denied"].includes(b.status))
+		retry(2 ** b.attempts);
+	await save(s);
+}
+function project(b, items) {
+	for (const item of items) {
+		const { id, rev, op, row, value, anchor } = item;
+		let book = b.books.find((x) => x.id === id);
+		if (op === "new") {
+			check(
+				!book && !b.books.some((x) => row.url && x.links.includes(row.url)),
+				"conflict",
+			);
+			book = {
+				...row,
+				id,
+				rev: 0,
+				position: row.position || row.lastRead || "",
+				links: [],
+				anchors: [],
+			};
+			b.books.unshift(book);
+		}
+		check(book && book.rev === rev && !book.archived, "conflict");
+		if (row) {
+			const links = [row.url, row.resume, row.latestUrl].filter(Boolean);
+			check(
+				!b.books.some(
+					(x) => x !== book && links.some((url) => x.links.includes(url)),
+				),
+				"conflict",
+			);
+			if (op === "link")
+				check(row.url && !book.links.includes(row.url), "conflict");
+			book.links = [...new Set([...book.links, ...links])];
+			if (!book.artwork && row.artwork) book.artwork = row.artwork;
+		}
+		if (op === "position" || op === "complete") {
+			book.position = value;
+			if (op === "complete") book.completed = value;
+			delete book.suggest;
+		}
+		if (op === "anchor")
+			book.anchors = [
+				...book.anchors.filter((a) => a.url !== anchor.url),
+				anchor,
+			].slice(-300);
+		if (op === "open") book.opened = anchor.chapter;
+		book.rev++;
+	}
+}
+function commit(s, items) {
+	const b = active(s);
+	check(
+		items.length &&
+			items.length <= 200 &&
+			JSON.stringify(items).length < 3000000,
+		"limit",
+	);
+	const last = b.queue.at(-1);
+	const first = items[0];
+	if (
+		first.op === "anchor" &&
+		last &&
+		last.id !== b.sent &&
+		last.items[0].op === "anchor" &&
+		last.items[0].id === first.id &&
+		last.items[0].anchor.url === first.anchor.url
+	) {
+		last.items[0].anchor = first.anchor;
+		const book = b.books.find((x) => x.id === first.id);
+		book.anchors = book.anchors.map((a) =>
+			a.url === first.anchor.url ? first.anchor : a,
+		);
+		return;
+	}
+	const id = uuid();
+	if (s.mode === "local" && first.op !== "anchor" && first.op !== "open")
+		b.undo = {
+			before: b.books.filter((x) => items.some((i) => i.id === x.id)),
+			ids: items.map((i) => i.id),
+		};
+	project(b, items);
+	if (s.mode !== "local") {
+		b.queue.push({ version: 1, id, profile: s.mode, items });
+		if (!["conflict", "failed", "denied"].includes(b.status)) {
+			b.status = "pending";
+			retry();
+		}
+	}
+}
+function stage(b, rows) {
+	check(Array.isArray(rows) && rows.length <= 500);
+	let duplicates = 0;
+	const known = new Map(b.inbox.map((r) => [identity(r), r]));
+	for (const raw of rows) {
+		const row = entry(raw),
+			key = identity(row);
+		if (known.has(key)) {
+			duplicates++;
+			const old = known.get(key);
+			for (const k in row) if (!old[k]) old[k] = row[k];
+		} else {
+			known.set(key, row);
+			b.inbox.push(row);
+		}
+	}
+	check(b.inbox.length <= 1000, "limit");
+	b.pages++;
+	b.duplicates = duplicates;
+}
+function asEntry(b) {
+	const {
+		title,
+		url,
+		resume,
+		next,
+		latest,
+		latestUrl,
+		position,
+		artwork,
+		edition,
+		via,
+		cover,
+		status,
+		lastRead,
+		observed,
+	} = b;
+	return entry(
+		Object.fromEntries(
+			Object.entries({
+				title,
+				url,
+				resume,
+				next,
+				latest,
+				latestUrl,
+				position,
+				artwork,
+				edition,
+				via,
+				cover,
+				status,
+				lastRead,
+				observed,
+			}).filter(([, v]) => v),
+		),
+	);
+}
+function tracker(s, m, sender) {
+	const url = sender.url || "",
+		match = url.match(fixture);
+	check(
+		match &&
+			sender.frameId === 0 &&
+			!sender.tab?.incognito &&
+			s.track !== "manual",
+		"denied",
+	);
+	const b = active(s);
+	const book = b.books.find(
+		(x) =>
+			!x.archived && x.links.some((v) => v.split("#")[0] === url.split("#")[0]),
+	);
+	if (!book) return {};
+	const loc = url.split("#")[0];
+	const saved = book.anchors.find((a) => a.url === loc);
+	if (m.op === "resume")
+		return { saved, lang: s.lang, restore: s.restore, track: s.track };
+	check(
+		["anchor", "open"].includes(m.op) &&
+			sender.tab?.active &&
+			JSON.stringify(m).length < 400,
+	);
+	const { percent, panel, offset, width } = m;
+	check(
+		Number.isFinite(percent) &&
+			percent >= 0 &&
+			percent <= 100 &&
+			Number.isInteger(panel) &&
+			panel >= 0 &&
+			panel < 5000 &&
+			Number.isFinite(offset) &&
+			Math.abs(offset) <= 1 &&
+			Number.isInteger(width) &&
+			width > 0 &&
+			width < 50000,
+	);
+	const anchor = { url: loc, chapter: match[2], percent, panel, offset, width };
+	if (m.op === "anchor" && m.consider === true && percent > 96)
+		book.suggest = match[2];
+	if (m.op === "open" && book.opened === match[2]) return {};
+	commit(s, [{ id: book.id, rev: book.rev, op: m.op, anchor }]);
+	return {};
+}
+function backup(s) {
+	const b = active(s);
+	return {
+		format: "qrub-1",
+		profile: s.mode,
+		books: b.books,
+		inbox: b.inbox,
+		queue: b.queue,
+	};
+}
+async function run(m, sender) {
+	return serial(async (s) => {
+		check(
+			sender.id === chrome.runtime.id &&
+				!sender.tab?.incognito &&
+				typeof m?.op === "string",
+		);
+		if (!sender.url?.startsWith(chrome.runtime.getURL("index.html"))) {
+			const data = tracker(s, m, sender);
+			if (m.op !== "resume") await save(s);
+			return data;
+		}
+		check(JSON.stringify(m).length < 8500000, "limit");
+		const b = active(s);
+		if (m.op === "view")
+			return {
+				lang: s.lang,
+				mode: s.mode,
+				profiles: Object.keys(s.profiles),
+				connected: !!s.key,
+				track: s.track,
+				restore: s.restore,
+				proposal: s.pending?.profile,
+				summary: s.pending
+					? [
+							s.pending.books.length,
+							s.local.books.length,
+							s.profiles[s.pending.profile]?.queue.length || 0,
+						]
+					: "",
+				books: b.books,
+				inbox: b.inbox,
+				pending: b.queue.length,
+				first: b.queue[0]?.id,
+				status: b.status,
+				pages: b.pages,
+				duplicates: b.duplicates,
+				undo: !!b.undo,
+			};
+		if (m.op === "export") return backup(s);
+		if (m.op === "archiveQueues")
+			return { format: "qrub-recovery-1", profiles: s.profiles };
+		if (
+			[
+				"stage",
+				"clear",
+				"quick",
+				"direct",
+				"tracking",
+				"undo",
+				"recover",
+				"apply",
+				"position",
+				"complete",
+				"sync",
+			].includes(m.op)
+		)
+			check(m.mode === s.mode, "conflict");
+		if (m.op === "lang") s.lang = m.lang === "en" ? "en" : "id";
+		else if (m.op === "stage") stage(b, m.rows);
+		else if (m.op === "direct") {
+			const tab = await chrome.tabs.get(m.tab);
+			check(tab.active && !tab.incognito);
+			const [{ result }] = await chrome.scripting.executeScript({
+				target: { tabId: m.tab },
+				func: libraryPage,
+			});
+			check(result?.length);
+			stage(b, result);
+		} else if (m.op === "clear") {
+			b.inbox = [];
+			b.pages = 0;
+			b.duplicates = 0;
+		} else if (m.op === "quick") {
+			const row = entry(m.row);
+			check(compare(row, b.books).kind === "new", "conflict");
+			commit(s, [{ id: uuid(), rev: 0, op: "new", row }]);
+		} else if (m.op === "apply") {
+			check(Array.isArray(m.choices) && m.mode === s.mode);
+			const items = m.choices.map((c) => {
+				const row = b.inbox[c.i];
+				check(row && identity(row) === c.key, "conflict");
+				const match = compare(row, b.books);
+				if (c.target) {
+					const t = b.books.find((x) => x.id === c.target);
+					check(t && t.rev === c.rev, "conflict");
+					return { op: "link", row, id: t.id, rev: t.rev };
+				}
+				check(match.kind === "new" || c.separate, "conflict");
+				return { op: "new", row, id: uuid(), rev: 0, separate: !!c.separate };
+			});
+			commit(s, items);
+			b.inbox = b.inbox.filter((_, i) => !m.choices.some((c) => c.i === i));
+		} else if (m.op === "position" || m.op === "complete") {
+			check(
+				typeof m.value === "string" &&
+					m.value.length <= 80 &&
+					s.mode === m.mode &&
+					(m.op !== "complete" || m.value.trim()),
+			);
+			commit(s, [{ op: m.op, id: m.id, rev: m.rev, value: m.value.trim() }]);
+		} else if (m.op === "undo") {
+			check(s.mode === "local" && b.undo);
+			b.books = [
+				...b.undo.before,
+				...b.books.filter((x) => !b.undo.ids.includes(x.id)),
+			];
+			delete b.undo;
+		} else if (m.op === "pair") {
+			check(protect && /^\d{8}$/.test(m.code), "denied");
+			const result = await request({ code: m.code, client: s.client });
+			check(result.name === "Demo" && /^[0-9a-f-]{36}$/.test(result.profile));
+			s.pending = result;
+		} else if (m.op === "accept") {
+			const p = s.pending;
+			check(p && p.profile === m.profile);
+			s.mode = p.profile;
+			s.key = p.token;
+			s.profiles[s.mode] ??= bucket();
+			const next = s.profiles[s.mode];
+			if (!next.queue.length) {
+				const art = new Map(next.books.map((x) => [x.id, x.artwork]));
+				next.books = p.books.map((x) => ({
+					...x,
+					artwork: art.get(x.id) || "",
+				}));
+			}
+			next.status = next.queue.length ? "pending" : "synced";
+			next.attempts = 0;
+			if (m.merge) stage(next, s.local.books.map(asEntry));
+			delete s.pending;
+			if (next.queue.length) retry();
+		} else if (m.op === "cancel") delete s.pending;
+		else if (m.op === "local") {
+			s.mode = "local";
+			delete s.key;
+			delete s.pending;
+		} else if (m.op === "sync") {
+			await sync(s, true);
+			return;
+		} else if (m.op === "park") {
+			check(
+				s.mode !== "local" && s.key && b.queue.length && m.id === b.queue[0].id,
+			);
+			const fresh = await request({ client: s.client, profile: s.mode }, s.key);
+			b.parked = [...(b.parked || []), ...b.queue];
+			b.queue = [];
+			b.books = fresh.books;
+			b.status = "synced";
+			b.sent = null;
+		} else if (m.op === "recover") {
+			check(
+				s.mode === "local" &&
+					!b.books.length &&
+					!b.inbox.length &&
+					m.data?.format === "qrub-1" &&
+					m.data.profile === "local",
+			);
+			check(Array.isArray(m.data.books) && m.data.books.length <= 5000);
+			for (const raw of m.data.books) {
+				const row = asEntry(raw);
+				check(!row.artwork || m.validated === true);
+				check(
+					Array.isArray(raw.links) &&
+						raw.links.length <= 200 &&
+						Array.isArray(raw.anchors) &&
+						raw.anchors.length <= 300,
+				);
+				const links = raw.links.map(cleanLink);
+				const anchors = raw.anchors.map(
+					({ url, chapter, percent, panel, width, offset }) => {
+						check(
+							typeof chapter === "string" &&
+								chapter.length <= 80 &&
+								Number.isFinite(percent) &&
+								percent >= 0 &&
+								percent <= 100 &&
+								Number.isInteger(panel) &&
+								panel >= 0 &&
+								Number.isInteger(width) &&
+								width > 0 &&
+								Number.isFinite(offset) &&
+								Math.abs(offset) <= 1 &&
+								links.some((l) => l.split("#")[0] === url),
+						);
+						return { url, chapter, percent, panel, width, offset };
+					},
+				);
+				check(
+					[raw.opened, raw.completed, raw.position].every(
+						(x) => x === undefined || (typeof x === "string" && x.length <= 80),
+					),
+				);
+				b.books.push({
+					...row,
+					links,
+					anchors,
+					id: uuid(),
+					rev: 1,
+					position: raw.position || "",
+					completed: raw.completed || "",
+					opened: raw.opened || "",
+				});
+			}
+			stage(b, m.data.inbox);
+		} else if (m.op === "tracking") {
+			check(
+				["smart", "open", "manual"].includes(m.track) &&
+					["ask", "always", "never"].includes(m.restore),
+			);
+			s.track = m.track;
+			s.restore = m.restore;
+			check(chrome.scripting.registerContentScripts, "denied");
+			const reg = await chrome.scripting.getRegisteredContentScripts();
+			if (reg.length) await chrome.scripting.unregisterContentScripts();
+			if (m.track !== "manual") {
+				check(protect, "denied");
+				await chrome.scripting.registerContentScripts([
+					{
+						id: "reader",
+						matches: ["http://localhost/demo/series/*"],
+						js: ["reader.js"],
+					},
+				]);
+			}
+		} else throw Error("invalid");
+		await save(s);
+	});
+}
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+	run(m, sender).then(
+		(data) => reply({ data }),
+		(e) =>
+			reply({
+				error: ["conflict", "limit", "quota", "denied"].includes(e.message)
+					? e.message
+					: "invalid",
+			}),
+	);
+	return true;
+});
+chrome.alarms.onAlarm.addListener((a) => {
+	if (a.name === "send") serial(sync);
+});
+chrome.runtime.onStartup.addListener(() =>
+	serial((s) => (active(s).queue.length ? sync(s) : undefined)),
+);

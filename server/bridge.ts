@@ -59,10 +59,16 @@ export function catalog(s: State) {
 			lastRead: proof?.read || "",
 			status: b.status,
 			anchors: b.anchors || [],
+			opened: b.opened?.label || "",
+			completed: b.completed?.label || "",
 		};
 	});
 }
-export async function apply(store: Store, raw: unknown) {
+export async function apply(
+	store: Store,
+	raw: unknown,
+	authorized = () => true,
+) {
 	const e = event.parse(raw),
 		digest = sha(JSON.stringify(e));
 	const seen = (s: State) => {
@@ -80,6 +86,7 @@ export async function apply(store: Store, raw: unknown) {
 				assets.set(item.id, await raster(Buffer.from(row.artwork, "base64")));
 		}
 	}
+	check(authorized(), "denied");
 	if (e.items.some((i) => i.row)) store.snapshot();
 	store.transaction((s) => {
 		if (seen(s)) return;
@@ -146,8 +153,9 @@ export async function apply(store: Store, raw: unknown) {
 					if (r.status === "Reading") b.status = "Reading";
 					s.books.unshift(b);
 				}
+				b.evidence ??= [];
 				if (source || resume)
-					(b.evidence ??= []).push({
+					b.evidence.push({
 						source: source || resume || "",
 						edition,
 						via: r.via,
@@ -205,7 +213,8 @@ export async function apply(store: Store, raw: unknown) {
 				book.parse(old);
 			}
 		}
-		(s.receipts ??= {})[e.id] = digest;
+		s.receipts ??= {};
+		s.receipts[e.id] = digest;
 	});
 	return e.id;
 }
@@ -268,7 +277,13 @@ export function bridge(store: Store) {
 					Date.now() < c.until,
 				"denied",
 			);
-			const ack = m.event ? await apply(store, m.event) : null;
+			const ack = m.event
+				? await apply(
+						store,
+						m.event,
+						() => clients.get(sha(auth)) === c && c.until > Date.now(),
+					)
+				: null;
 			return { ack, books: catalog(store.read()) };
 		},
 	};

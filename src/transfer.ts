@@ -9,7 +9,7 @@ export function cleanLink(raw: string) {
 	)
 		throw Error("url");
 	const u = new URL(raw);
-	if (u.username || u.password || /[\u0000-\u001f]/.test(raw))
+	if (u.username || u.password || [...raw].some((c) => c.charCodeAt(0) < 32))
 		throw Error("url");
 	for (const key of [...u.searchParams.keys()])
 		if (

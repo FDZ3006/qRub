@@ -1297,8 +1297,19 @@ fieldset.pager {
 	font-size: 14px;
 	padding-inline: 10px;
 }
+.preferences .options .seg label span {
+	display: grid;
+	place-items: center;
+	min-height: 44px;
+	min-width: 44px;
+	padding: 6px 10px;
+	border-radius: 9px;
+}
+.preferences .options .seg label input:focus-visible + span {
+	outline: 2px solid var(--accent);
+}
 :is(.categories, .views, .statuses) button[aria-pressed="true"],
-.options .seg label input:checked + span {
+.preferences .options .seg label input:checked + span {
 	color: var(--accent);
 	background: var(--wash);
 }
@@ -1325,17 +1336,6 @@ fieldset.pager {
 	width: 100%;
 	margin: 0;
 	cursor: pointer;
-}
-.seg input:focus-visible + span {
-	outline: 2px solid var(--accent);
-}
-.options .seg label span {
-	display: grid;
-	place-items: center;
-	min-height: 44px;
-	min-width: 44px;
-	padding: 6px 10px;
-	border-radius: 9px;
 }
 .preferences .options .order label {
 	flex: 1;
@@ -1434,7 +1434,7 @@ fieldset.pager {
 	.quickFilters select:last-child {
 		grid-column: 1 / -1;
 	}
-	.options .seg label span {
+	.preferences .options .seg label span {
 		padding: 4px 8px;
 	}
 }

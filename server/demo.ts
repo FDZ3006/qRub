@@ -1,5 +1,22 @@
 import type { Store } from "./state.ts";
 // Local adapter contract. All page content and illustrations are synthetic.
+export const readerScript = `
+const title=document.querySelector("h2")
+const next=document.querySelector("[data-next]")
+const render=()=>{
+ const chapter=location.pathname.split("/").pop()
+ title.textContent="Ch. "+chapter
+ next.href=location.pathname.replace(/[^/]+$/,String(Number(chapter)+1))
+ scrollTo(0,0)
+}
+next.addEventListener("click",event=>{
+ event.preventDefault()
+ history.pushState(null,"",next.href)
+ render()
+})
+window.addEventListener("popstate",render)
+setTimeout(()=>{document.querySelector("section").style.height="76vh"},180)
+`;
 export function demoPage(path: string, store: Store) {
 	const page = /^\/demo\/library\/([12])$/.exec(path);
 	const series =
@@ -26,7 +43,7 @@ export function demoPage(path: string, store: Store) {
 							String(i + 1).padStart(2, "0") +
 							"</section>",
 					).join("") +
-					'</main><a href="' +
+					'</main><script defer src="/demo/reader.js"></script><a data-next href="' +
 					base +
 					(Number(ch) + 1) +
 					'">Next / Berikutnya</a>'

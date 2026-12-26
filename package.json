@@ -6,11 +6,12 @@
 		"start": "bash run-local.sh",
 		"build": "vite build --outDir build",
 		"typecheck": "tsc --noEmit",
-		"lint": "biome lint src server --max-diagnostics=10",
+		"lint": "biome lint src server companion --max-diagnostics=10",
 		"import": "node server/import.ts",
 		"test": "node --test --test-isolation=none tests/*.test.mts",
 		"browser": "playwright test tests/app.spec.ts --workers=1",
-		"recover": "node server/recovery.ts"
+		"recover": "node server/recovery.ts",
+		"companion": "node companion/build.mjs"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.12",
