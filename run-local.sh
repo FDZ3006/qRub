@@ -9,6 +9,7 @@ mode=${1:---personal}
 port=4273
 case "$mode" in
   --demo) port=4282 ;;
+  --preview) port=4283 ;;
   42[0-9][0-9]) port=$mode ;;
   --personal|--check) ;;
   --baseline)
@@ -16,10 +17,12 @@ case "$mode" in
     test "$(git rev-parse HEAD)" = c745cab1863d5a37de2adfe4f8529d9c27651dea
     test -z "$(git status --porcelain)"
     ;;
-  *) echo "Usage: bash run-local.sh [--personal|--demo|--check|--baseline]" >&2; exit 2 ;;
+  *) echo "Usage: bash run-local.sh [--personal|--demo|--preview|--check|--baseline]" >&2; exit 2 ;;
 esac
-test -s dist/index.html || { echo "Missing production build. Run npm run build in the candidate checkout."; exit 1; }
-if [[ $mode != --demo ]]; then
+output=build
+if [[ $mode = --baseline ]]; then output=dist; fi
+test -s "$output/index.html" || { echo "Missing production build. Run npm run build in the candidate checkout."; exit 1; }
+if [[ $mode != --demo && $mode != --preview ]]; then
   exec 9<"$root"
   flock -n 9 || { echo "Another local launcher holds the library lock."; exit 1; }
 fi
@@ -37,9 +40,9 @@ with socket.socket() as s:
   fi
   exit 1
 fi
-if [[ $mode = --demo ]]; then
-  echo "qRub demo http://localhost:4282"
-  exec node tests/fixture.mts --demo
+if [[ $mode = --demo || $mode = --preview ]]; then
+  echo "qRub demo http://localhost:$port"
+  exec node tests/fixture.mts "$mode"
 fi
 db="$root/private/runtime/qrub-data/library.sqlite"
 test -f "$db" && test ! -L "$db" || { echo "Expected existing local library."; exit 1; }

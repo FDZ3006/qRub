@@ -21,7 +21,11 @@ async function body(req: IncomingMessage, max: number) {
 }
 export function serve(store: Store, port: number) {
 	const live = store.root === personal;
-	check(live ? port >= 4200 && port <= 4299 : port === 0 || port === 4282);
+	check(
+		live
+			? port >= 4200 && port <= 4299
+			: port === 0 || port === 4282 || port === 4283,
+	);
 	recover(store);
 	let dex = new Discovery(store);
 	let preview:
@@ -34,7 +38,7 @@ export function serve(store: Store, port: number) {
 		| undefined;
 	let nextImage = 0;
 	const images = new Map<number, Buffer>();
-	const dist = join(import.meta.dirname, "../dist");
+	const dist = join(import.meta.dirname, "../build");
 	check(
 		realpathSync(dist) === dist &&
 			realpathSync(join(dist, "index.html")) === join(dist, "index.html"),

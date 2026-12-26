@@ -4,7 +4,7 @@
 	"scripts": {
 		"smoke": "playwright test tests/smoke.spec.js --workers=1",
 		"start": "bash run-local.sh",
-		"build": "vite build",
+		"build": "vite build --outDir build",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome lint src server --max-diagnostics=10",
 		"import": "node server/import.ts",
