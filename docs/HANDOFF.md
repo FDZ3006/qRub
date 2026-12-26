@@ -2,9 +2,11 @@
 
 ## Switching on this workspace
 
-The original checkout is project. The linked Alpha 2 worktree is alpha2 on feat/qrub-002-personal-alpha. Keep their dist directories separate. Each server serves its own built files. Never rebuild a checkout under a running server. The live database is shared by the two versions. Use a single personal writer.
+The original checkout is project. The linked Alpha 2 worktree is alpha2 on feat/qrub-002-personal-alpha. The candidate now serves alpha2/build. The preserved Alpha 1 serves project/dist and the existing demo on 4282 still serves alpha2/dist. Leave both dist directories untouched. Each server serves its own built files. Never rebuild a checkout under a running server. The live database is shared by the two versions. Use a single personal writer.
 
-From the workspace root, run `bash alpha2/run-local.sh --demo` for disposable data on loopback port 4282. The launcher serves a fresh profile on each demo start. Demo mode never runs online discovery. Keep personal files out of this profile. The preview may already be running in tmux session qrub-alpha2-demo.
+Use http://localhost:4283 for the illustrated preview. From the workspace root, `bash alpha2/run-local.sh --preview` starts a new preview if it has stopped. Its tmux session is qrub-alpha21-preview when started by the local handoff. Stop only that preview before rebuilding alpha2/build. The fixture contains 225 synthetic records. A restart makes a fresh temporary SQLite profile. Refreshing the browser keeps changes within the current run.
+
+The older demo on port 4282 stays independent. The current checkout also supports `bash alpha2/run-local.sh --demo` for sparse synthetic data on 4282 when free. The launcher serves a fresh profile on each demo start. Demo mode never runs online discovery. Keep personal files out of this profile. The preview may already be running in tmux session qrub-alpha2-demo.
 
 1. For the personal switch, export portable JSON in the original Settings, finish pending saves and close old qRub tabs. Leave the demo alone.
 2. Run `bash alpha2/run-local.sh` from the workspace root. A busy port stops startup before the database opens. If the original session is running, use `tmux attach -t qrub-personal-4273`, verify the qRub terminal and press Ctrl+C there. If another process owns the port, identify it separately. Repeat the launch command after the original exits.

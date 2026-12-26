@@ -8,3 +8,8 @@ These are design candidates for review. The current implementation is described 
 4. Design an import inbox for pasted titles and links, spreadsheets, bookmarks, open tabs and permitted site libraries. Preview conflicts, enrichment and duplicates before applying changes.
 5. Evaluate a least-privilege Chromium companion for quick saving and supported imports before optional automatic tracking and scroll recovery.
 6. Assess invite-only private hosting with Workers and D1 as candidates, Google sign-in with an alternative, isolated user data, optional personal Drive backups and independent exports. Evaluate user-owned storage, security, licensing and cost before selecting a deployment model.
+
+
+## Collection portability
+
+Investigate a consent-based import of a site collection with authorized cover references or licensed files. Require a supported export format or approved API, review rights and preview duplicates before saving. Browser bookmark HTML currently supplies titles and links only. It cannot access a site account.

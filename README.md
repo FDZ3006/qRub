@@ -12,7 +12,7 @@ Keep all inputs, exports, backups and the entire runtime outside this repository
 
 ## Personal Alpha 2 · Local UAT candidate
 
-From the prepared workspace root, open the disposable build with `bash alpha2/run-local.sh --demo` at http://localhost:4282. The label **Demo** identifies synthetic data. Use `bash alpha2/run-local.sh` for the existing library only after the previous server has stopped. See [switching and rollback](docs/HANDOFF.md) and [daily use](docs/ALPHA.md).
+From the prepared workspace root, open the disposable illustrated build with `bash alpha2/run-local.sh --preview` at http://localhost:4283. The label **Demo** identifies synthetic data. Use `bash alpha2/run-local.sh` for the existing library only after the previous server has stopped. See [switching and rollback](docs/HANDOFF.md) and [daily use](docs/ALPHA.md).
 
 This local MVP supports quick saves by title or URL, multiple sources, favorites, search, filters, progress corrections, undo and reversible archiving. It has English and Indonesian interfaces, system and manual themes, local image uploads and independent opt-ins for MangaDex and Open Library. Automatic comic identification has limited evidence. The app has no login or encryption and is unsuitable for public hosting.
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Personal Alpha 2 · Collection navigation · 2026-12-26
+
+- Paginate sorted results in groups of twenty. Add a continuous option, accessible page controls and a range announcement.
+- Keep the media slot stable through missing, loading and broken images. Show a title fragment and a direct cover action.
+- Add optional row focus with motion preferences, responsive measurements and independent list mode.
+- Distinguish initial reading links, series pages, zero and unknown positions. Group reference controls under an advanced section.
+- Isolate the candidate build and add an illustrated synthetic preview. No changes to the database format, matching thresholds or provider consent.
+
 ### Personal Alpha 2 · 2026-12-26
 
 - Center the five-column catalog, prioritize favorites and allow device-specific shelf order, visibility, count, density and width.
