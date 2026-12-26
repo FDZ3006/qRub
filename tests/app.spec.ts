@@ -6,7 +6,7 @@ let server, origin, temp;
 const shot = (page, name) =>
 	page.screenshot({
 		path: resolve(
-			"../private/work/QRUB-002/" +
+			"../private/work/QRUB-002.1/" +
 				(process.env.PASS || "latest") +
 				"/" +
 				name +
@@ -296,7 +296,7 @@ test("populated and offline local art, review restore without network", async ({
 	});
 	await page.setViewportSize({ width: 1366, height: 768 });
 	await page.goto(origin);
-	await expect(page.locator(".grid img")).toHaveCount(30);
+	await expect(page.locator(".grid img")).toHaveCount(20);
 	await page.waitForTimeout(200);
 	await shot(page, "populated");
 	await page.getByRole("searchbox").fill("nonesuch-no-results");
@@ -596,4 +596,379 @@ test("explicit MangaDex trial review with a stubbed local image response", async
 	await page.getByText("Choose and lock").click();
 	await expect.poll(() => calls).toEqual(["dexMode", "dexImage", "dexPick"]);
 	expect(selected).toEqual(["test42"]);
+});
+
+test("page boundaries and exhaustive stable traversal", async ({ page }) => {
+	test.setTimeout(40000);
+	let count = 0;
+	await page.route("**/api", async (route) => {
+		const data = await (await route.fetch()).json();
+		data.books = Array.from({ length: count }, (_, i) => ({
+			...data.books[0],
+			title: "Same title",
+			id: "row" + String(i).padStart(3, "0"),
+			favorite: false,
+			cover: { state: "missing" },
+		}));
+		await route.fulfill({ json: data });
+	});
+	for (count of [0, 1, 20, 21, 223, 225]) {
+		await page.goto(origin);
+		await page.locator("nav button").nth(1).click();
+		const all: string[] = [];
+		const cards = page.locator(".grid article");
+		const pages = Math.ceil(count / 20);
+		if (!count)
+			await expect(page.getByText("Tidak ada judul di sini")).toBeVisible();
+		for (let n = 1; n <= pages; n++) {
+			await expect(cards).toHaveCount(Math.min(20, count - all.length));
+			if (pages > 1)
+				await expect(page.locator("[aria-current=page]")).toHaveText(String(n));
+			all.push(
+				...(await cards.evaluateAll((rows) => rows.map((el) => el.dataset.id))),
+			);
+			if (n < pages)
+				await page.getByLabel("Berikutnya", { exact: true }).click();
+		}
+		expect(all).toEqual(
+			Array.from(
+				{ length: count },
+				(_, i) => "row" + String(i).padStart(3, "0"),
+			),
+		);
+		expect(await page.locator(".pager").count()).toBe(Number(count > 20));
+		console.log("total/pages/last", count, pages, await cards.count());
+	}
+});
+
+test("whole-library search, filters, sort, keyboard paging and scroll restoration", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 2560, height: 1351 });
+	await page.addInitScript(() => {
+		localStorage.lang = "en";
+	});
+	const outside: string[] = [];
+	await page.route("**/*", (route) => {
+		if (
+			route
+				.request()
+				.url()
+				.startsWith(origin + "/")
+		)
+			return route.continue();
+		outside.push("external");
+		return route.abort();
+	});
+	const api = async () =>
+		page.evaluate(async () => {
+			const data = await (
+				await fetch("/api", { headers: { "X-qrub": "1" } })
+			).json();
+			return JSON.stringify([
+				data.history,
+				data.books.map((b) => [b.id, b.position, b.activity]),
+			]);
+		});
+	await page.goto(origin);
+	await page.locator(".grid").waitFor();
+	const before = await api();
+	const grid = page.locator(".grid"),
+		range = page.locator(".range");
+	await page.locator('.pager [aria-label="Page 12"]').press("Enter");
+	await expect(range).toContainText("Page 12/12");
+	await page.locator('.pager [aria-label="Page 1"]').click();
+	await page.getByLabel("Next", { exact: true }).press("Enter");
+	await expect(range).toContainText("21–40");
+	const anchor = await page.evaluate(
+		() =>
+			document.querySelector(".range").getBoundingClientRect().top -
+			document.querySelector(".top").getBoundingClientRect().bottom,
+	);
+	expect(anchor).toBeCloseTo(12, 0);
+	await page.getByLabel("Position type").selectOption("Estimated");
+	await expect(range).toContainText("Page 1/");
+	await page.getByLabel("Next", { exact: true }).click();
+	await page.getByLabel("Sort", { exact: true }).selectOption("Position");
+	await expect(range).toContainText("Page 1/");
+	await expect(grid.locator(".pos").first()).toContainText("205");
+	await page.getByText("Clear filters", { exact: true }).click();
+	await page.getByLabel("Sort", { exact: true }).selectOption("Alphabetical");
+	await page.getByLabel("Next", { exact: true }).click();
+	await page.getByRole("searchbox").fill("test-alias-224");
+	await expect(grid.locator("article[data-id=test224]")).toHaveCount(1);
+	expect(page.url()).toBe(origin + "/");
+	await page.getByRole("searchbox").clear();
+	await expect(range).toContainText("Page 1/");
+	await page.locator("nav button").nth(1).click();
+	await page.getByLabel("Browsing mode").selectOption("scroll");
+	await page.evaluate(() => scrollTo(0, 2200));
+	const green = page.locator('.book[title="Green Crimson Peak 84"]');
+	// The new fixed media slots change the target's document position.
+	await green.evaluate((el) =>
+		scrollBy(0, el.getBoundingClientRect().top - 300),
+	);
+	for (const keyboard of [false, true]) {
+		const box = await green.boundingBox();
+		const y = () => page.evaluate(() => scrollY);
+		const before = await y();
+		if (keyboard) {
+			await green.evaluate((el) => el.focus({ preventScroll: true }));
+			await page.keyboard.press("Enter");
+		} else await page.mouse.click(box.x + 70, box.y + 75);
+		await page.getByRole("dialog").waitFor();
+		await page.waitForTimeout(300);
+		const during = await y();
+		await page.keyboard.press("Escape");
+		await expect(green).toBeFocused();
+		await page.waitForTimeout(160);
+		console.log(
+			"scroll",
+			keyboard ? "keyboard" : "mouse",
+			before,
+			during,
+			await y(),
+		);
+		expect([during, await y()]).toEqual([before, before]);
+	}
+	expect(await api()).toEqual(before);
+	expect(outside).toEqual([]);
+});
+
+test("focus follows visible rows without moving hit targets or document", async ({
+	page,
+}) => {
+	// Keep this geometry fixture independent of quick saves made by previous tests.
+	await page.route("**/api", async (route) => {
+		const data = await (await route.fetch()).json();
+		data.books = data.books.filter((b) => /^test\d+$/.test(b.id));
+		await route.fulfill({ json: data });
+	});
+	await page.setViewportSize({ width: 1920, height: 1080 });
+	await page.goto(origin);
+	await page.locator("nav button").nth(1).click();
+	const focus = page.getByRole("button", { name: "Fokus", exact: true });
+	await expect(focus).toHaveAttribute("aria-pressed", "false");
+	const layout = () =>
+		page.evaluate(() => [
+			document.body.scrollHeight,
+			scrollY,
+			...[
+				...document.querySelectorAll(
+					".grid .book,.grid .caption,.grid .actions",
+				),
+			].flatMap((el) => {
+				const b = el.getBoundingClientRect();
+				return [b.x, b.y + scrollY, b.width, b.height];
+			}),
+		]);
+	const active = () =>
+		page
+			.locator(".grid article[data-current]")
+			.evaluateAll((rows) => rows.map((el) => el.dataset.id));
+	const settle = () => page.waitForTimeout(420);
+	const geometry = await layout();
+	await focus.click();
+	await settle();
+	const ids = await active();
+	expect(ids.length).toBe(5);
+	expect(await layout()).toEqual(geometry);
+	const card = page.locator(".grid .jacket").first();
+	const transform = () => card.evaluate((el) => getComputedStyle(el).transform);
+	const first = await transform();
+	await shot(page, "row-one");
+	await page.evaluate(() => window.scrollTo(0, 410));
+	await settle();
+	const next = await active();
+	expect(next).not.toEqual(ids);
+	expect(await transform()).not.toBe(first);
+	expect(await page.evaluate(() => scrollY)).toBe(410);
+	const currentLayout = await layout();
+	expect(currentLayout[0]).toBe(geometry[0]);
+	expect(currentLayout.slice(2)).toEqual(geometry.slice(2));
+	await shot(page, "row-two");
+	await page.mouse.move(956, 362);
+	await page.evaluate(() => {
+		for (let y = 0; y < 3000; y += 230) scrollTo(0, y);
+	});
+	await settle();
+	expect(
+		await page.locator(".grid article").last().getAttribute("data-current"),
+	).toBe("true");
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.evaluate(() => scrollTo(0, 0));
+	await settle();
+	expect((await active()).length).toBe(2);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await settle();
+	expect(await transform()).toBe("none");
+	expect(
+		await page
+			.locator(".grid .jacket")
+			.last()
+			.evaluate((el) => getComputedStyle(el).transform),
+	).toBe("none");
+	await page.getByLabel("Mode jelajah").selectOption("scroll");
+	await page.reload();
+	await expect(page.locator(".grid article")).toHaveCount(225);
+	await expect(focus).toHaveAttribute("aria-pressed", "true");
+	await page.getByTitle("List", { exact: true }).click();
+	await expect(page.locator(".compact [data-current]")).toHaveCount(0);
+	await expect(focus).toBeDisabled();
+	await page.getByTitle("Grid", { exact: true }).click();
+	await focus.click();
+	await page.reload();
+	await expect(focus).toHaveAttribute("aria-pressed", "false");
+});
+
+test("fixed slots for missing, pending, decoded, broken and sparse results", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 2560, height: 1351 });
+	let release;
+	const gate = new Promise((resolve) => (release = resolve));
+	await page.route("**/media/*", async (r) => {
+		await gate;
+		return r.continue();
+	});
+	await page.goto(origin, { waitUntil: "domcontentloaded" });
+	await page.locator("nav button").nth(1).click();
+	const blue = page.locator('.grid .book[title="Blue Lantern"]');
+	const east = page.locator('.grid .book[title="East Blue Lantern 112"]');
+	const dimensions = (el) =>
+		el.evaluate((e) => [
+			e.closest("article").offsetHeight,
+			e.offsetHeight,
+			e.querySelector(".slot").offsetWidth,
+			e.querySelector(".slot").offsetHeight,
+		]);
+	const a = await dimensions(blue),
+		b = await dimensions(east);
+	expect(a[3] / a[2]).toBeCloseTo(1.5, 2);
+	await expect(blue.locator(".jacket")).toHaveAttribute(
+		"data-state",
+		"loading",
+	);
+	await expect(east.locator(".jacket")).toHaveAttribute(
+		"data-state",
+		"missing",
+	);
+	release();
+	await expect(blue.locator(".jacket")).toHaveAttribute("data-state", "ready");
+	expect(await dimensions(blue)).toEqual(a);
+	await page.getByRole("searchbox").fill("East Blue Lantern 112");
+	expect(await dimensions(east)).toEqual(b);
+	console.log("East, before and after search", b, await dimensions(east));
+	await page.route("**/media/*", (r) => r.abort());
+	await page.reload({ waitUntil: "domcontentloaded" });
+	await page.locator("nav button").nth(1).click();
+	await expect(blue.locator(".jacket")).toHaveAttribute("data-state", "failed");
+	expect(await dimensions(blue)).toEqual(a);
+	await blue.click();
+	await expect(page.locator(".artState")).toContainText("Gambar gagal dimuat");
+	console.log("Blue, pending/loaded/broken", a);
+});
+
+test("page clamps on removal, edit and undo retain context", async ({
+	page,
+}) => {
+	await page.route("**/api", async (r) => {
+		if (r.request().method() === "POST") return r.continue();
+		const s = await (await r.fetch()).json();
+		s.books = s.books
+			.filter((b) => !b.archived && /^test\d+$/.test(b.id))
+			.slice(0, 21);
+		s.books = s.books.filter((b) => b.id !== "test20" || !b.favorite);
+		s.books.forEach((b, i) => {
+			b.title = b.id === "test20" ? "ZZZ" : String(i);
+		});
+		await r.fulfill({ json: s });
+	});
+	await page.goto(origin);
+	await page.locator("nav button").nth(1).click();
+	await page.getByLabel("Berikutnya", { exact: true }).click();
+	await expect(page.locator(".grid article")).toHaveCount(1);
+	await page.locator(".grid .book").click();
+	const position = page.getByLabel("Posisi baca", { exact: true });
+	const old = await position.inputValue();
+	await position.fill("7.5");
+	await page.getByRole("button", { name: "Simpan 7.5" }).click();
+	await page.getByText("Urungkan").click();
+	await expect(position).toHaveValue(old);
+	await page.keyboard.press("Escape");
+	await expect(page.locator("[aria-current=page]")).toHaveText("2");
+	await page.locator(".grid .floating button").first().click();
+	await expect(page.locator(".grid article")).toHaveCount(20);
+	await expect(page.locator(".pager")).toHaveCount(0);
+});
+
+test("touch paging, focus, density, review shortcut and valid reading labels", async ({
+	browser,
+}) => {
+	const page = await browser.newPage({
+		viewport: { width: 360, height: 800 },
+		hasTouch: true,
+	});
+	await page.route("**/api", async (r) => {
+		const data = await (await r.fetch()).json();
+		data.books = Array.from({ length: 225 }, (_, i) => ({
+			...data.books[0],
+			id: "book" + i,
+			title: "Synthetic " + String(i).padStart(3, "0"),
+			position: i === 0 ? "0" : null,
+			latest: i === 0 ? "0" : null,
+			certainty: i === 0 ? "confirmed" : "unknown",
+			status: i === 0 ? "Reading" : "Plan to Read",
+			scope: "Test",
+			latestScope: "Test",
+			favorite: false,
+			preferred: "read",
+			last: null,
+			resume: null,
+			cover: { state: i === 2 ? "ambiguous" : "missing", locked: false },
+			sources: [
+				{
+					id: "read",
+					url:
+						"https://example.org/" +
+						(i === 2 ? "series/2" : i === 3 ? "read/47" : "chapter/1"),
+					edition: "Test",
+					kind: "page",
+					number: null,
+				},
+			],
+		}));
+		await r.fulfill({ json: data });
+	});
+	await page.goto(origin);
+	await page.locator("footer button").nth(1).tap();
+	const cards = page.locator(".grid article");
+	await expect(cards.first().locator(".pos")).toHaveText("Ch. 0");
+	for (const [i, label] of [
+		"Lanjut baca",
+		"Mulai baca",
+		"Buka seri",
+		"Buka bacaan",
+	].entries())
+		await expect(cards.nth(i).locator(".resume")).toContainText(label);
+	await cards.nth(2).locator(".changeArt").tap();
+	await expect(page.locator(".artState")).toContainText("Tinjau kandidat");
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "Fokus", exact: true }).tap();
+	await page.locator('.pager [aria-label="Halaman 12"]').tap();
+	await expect(cards).toHaveCount(5);
+	await expect(page.locator("article[data-current]")).toHaveCount(2);
+	await page.locator('.pager [aria-label="Halaman 1"]').tap();
+	await page.getByLabel("Berikutnya", { exact: true }).tap();
+	await page.getByLabel("Berikutnya", { exact: true }).tap();
+	await page.getByLabel("Berikutnya", { exact: true }).tap();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+		360,
+	);
+	await page.locator("footer button").last().tap();
+	await page.getByText("Tata letak beranda").tap();
+	await page.getByLabel("Kepadatan").selectOption("Compact");
+	await page.locator("footer button").nth(1).tap();
+	await expect(page.locator("article[data-current]")).toHaveCount(3);
+	await page.close();
 });
