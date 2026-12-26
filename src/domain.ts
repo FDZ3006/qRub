@@ -1,0 +1,268 @@
+import { z } from "zod";
+export const statuses = [
+	"Unknown",
+	"Plan to Read",
+	"Reading",
+	"On Hold",
+	"Completed",
+	"Dropped",
+] as const;
+export const publications = [
+	"Unknown",
+	"Ongoing",
+	"Hiatus",
+	"Completed",
+	"Cancelled",
+] as const;
+export const confidence = [
+	"unknown",
+	"imported",
+	"estimated",
+	"confirmed",
+	"review",
+] as const;
+export const shelves = [
+	"Caught Up",
+	"Almost Caught Up",
+	"Catch Up",
+	"Binge Ready",
+	"Marathon Ready",
+	"Unknown Progress",
+] as const;
+export function validURL(v: string) {
+	try {
+		const u = new URL(v);
+		return (
+			/^https?:\/\/[^/]/i.test(v) &&
+			!/[\s\\]/.test(v) &&
+			!u.username &&
+			!u.password &&
+			!!u.hostname &&
+			v.length <= 4096
+		);
+	} catch {
+		return false;
+	}
+}
+export const key = z.string().regex(/^[a-zA-Z0-9_:-]{1,100}$/);
+const url = z.string().refine(validURL);
+const short = z.string().trim().max(512);
+export const label = z.string().trim().min(1).max(80).nullable();
+export const source = z.strictObject({
+	id: key,
+	url,
+	name: short,
+	edition: short,
+	kind: short,
+	number: label,
+});
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+export const imageUrl = z
+	.string()
+	.refine((v) => validURL(v) && v.startsWith("https://"));
+export const candidate = z.strictObject({
+	title: short,
+	author: short,
+	work: z.string().regex(/^OL\d+W$/),
+	image: z.number().int().positive().max(1e10),
+});
+export const cover = z.strictObject({
+	state: z.enum([
+		"missing",
+		"queued",
+		"loading",
+		"matched",
+		"ambiguous",
+		"failed",
+		"manual",
+		"restricted",
+		"skipped",
+	]),
+	asset: hash.optional(),
+	ref: imageUrl.optional(),
+	choice: candidate.optional(),
+	options: z.array(candidate).max(6).optional(),
+	locked: z.boolean(),
+	tries: z.number().int().min(0).max(4).default(0),
+	next: z.number().nonnegative().default(0),
+});
+const facts = z.record(z.string().regex(/^[A-Z]{1,3}$/), z.string().max(32768));
+const point = z.strictObject({ label, scope: short });
+export const book = z
+	.strictObject({
+		id: key,
+		title: short.min(1),
+		aliases: z.array(short.min(1)).max(150),
+		notes: z.string().max(32000),
+		revision: z.number().int().nonnegative(),
+		favorite: z.boolean(),
+		archived: z.boolean(),
+		status: z.enum(statuses),
+		publication: z.enum(publications),
+		sources: z.array(source).max(200),
+		preferred: key.nullable(),
+		resume: key.nullable(),
+		last: key.nullable(),
+		opened: point.nullable(),
+		completed: point.nullable(),
+		position: label,
+		certainty: z.enum(confidence),
+		scope: short,
+		latest: label,
+		latestScope: short,
+		observed: short,
+		stale: z.boolean(),
+		observations: z
+			.array(
+				z.strictObject({
+					label,
+					scope: short,
+					date: short,
+					link: url.nullable(),
+				}),
+			)
+			.max(5000),
+		legacy: z
+			.strictObject({
+				id: key,
+				digest: hash,
+				shelf: short,
+				master: facts,
+				archive: z.array(facts),
+				log: facts,
+				release: facts,
+				answer: facts,
+			})
+			.optional(),
+		activity: z.number().nonnegative(),
+		cover,
+		location: z
+			.strictObject({
+				percent: z.number().min(0).max(100),
+				offset: z.number(),
+				panel: z.number().int(),
+				context: short,
+			})
+			.optional(),
+	})
+	.superRefine((b, c) => {
+		const ids = new Set(b.sources.map((s) => s.id));
+		if (
+			b.sources.some((v) => !v.url) ||
+			new Set(b.sources.map((v) => v.url)).size !== b.sources.length ||
+			ids.size !== b.sources.length ||
+			[b.preferred, b.resume, b.last].some((k) => k !== null && !ids.has(k)) ||
+			(b.legacy && b.id !== "xlsx:" + b.legacy.id) ||
+			(!b.legacy && b.id.startsWith("xlsx:")) ||
+			(b.cover.state === "matched" && !b.cover.choice) ||
+			(b.cover.state === "manual" && !b.cover.asset) ||
+			(b.position === null && b.certainty !== "unknown")
+		)
+			c.addIssue({ code: "custom", message: "Invalid relationship" });
+	});
+export type Book = z.infer<typeof book>;
+export type Candidate = z.infer<typeof candidate>;
+export type Source = z.infer<typeof source>;
+export function blank(id: string, title: string): Book {
+	return {
+		id,
+		title,
+		aliases: [],
+		notes: "",
+		revision: 0,
+		favorite: false,
+		archived: false,
+		status: "Unknown",
+		publication: "Unknown",
+		sources: [],
+		preferred: null,
+		resume: null,
+		last: null,
+		opened: null,
+		completed: null,
+		position: null,
+		certainty: "unknown",
+		scope: "",
+		latest: null,
+		latestScope: "",
+		observed: "",
+		stale: false,
+		observations: [],
+		activity: 0,
+		cover: { state: "missing", locked: false, tries: 0, next: 0 },
+	};
+}
+export function numeric(s: string | null) {
+	return s !== null && /^\d{1,12}(\.\d{1,8})?$/.test(s) ? Number(s) : null;
+}
+export function reliable(b: Book) {
+	return !!b.position && ["confirmed", "imported"].includes(b.certainty);
+}
+export function gap(b: Book) {
+	const p = numeric(b.position),
+		l = numeric(b.latest);
+	if (
+		!reliable(b) ||
+		!b.latest ||
+		!b.scope ||
+		b.latestScope !== b.scope ||
+		b.stale ||
+		p === null ||
+		l === null ||
+		l < p
+	)
+		return null;
+	if (b.position === b.latest) return 0;
+	if (!/^\d+$/.test(b.position!) || !/^\d+$/.test(b.latest)) return null;
+	return l - p;
+}
+export function shelf(b: Book) {
+	if (b.archived) return "";
+	const g = gap(b);
+	return !reliable(b)
+		? shelves[5]
+		: g === null
+			? ""
+			: shelves[g === 0 ? 0 : g <= 10 ? 1 : g <= 49 ? 2 : g <= 99 ? 3 : 4];
+}
+export function step(b: Book) {
+	const source = target(b);
+	const compatible =
+		!b.sources.length || (source && source.edition === b.scope);
+	return compatible &&
+		reliable(b) &&
+		/^\d{1,11}$/.test(b.position!) &&
+		b.scope &&
+		(!b.latest || (gap(b) !== null && gap(b)! > 0))
+		? String(Number(b.position) + 1)
+		: null;
+}
+export function target(b: Book) {
+	const get = (id: string | null) => b.sources.find((s) => s.id === id);
+	const last = get(b.last),
+		pref = get(b.preferred);
+	return (
+		get(b.resume) ??
+		(last && pref && last.edition !== pref.edition ? undefined : (last ?? pref))
+	);
+}
+export function normalize(s: string) {
+	return s.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+}
+export function matches(b: Book, s: string) {
+	return [b.title, ...b.aliases].some((v) =>
+		normalize(v).includes(normalize(s)),
+	);
+}
+export function duplicates<T extends Book>(
+	books: T[],
+	title: string,
+	link: string,
+) {
+	return books.filter(
+		(b) =>
+			b.sources.some((s) => s.url === link) ||
+			(title &&
+				[b.title, ...b.aliases].some((v) => normalize(v) === normalize(title))),
+	);
+}

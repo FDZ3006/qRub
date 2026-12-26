@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Input check</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin:0; background:#f4f6f5; color:#18352e; font:18px/1.5 system-ui,sans-serif }
+  main { margin:12vh auto; width:min(36rem,90%); border-top:5px solid #136854; padding:24px; background:white }
+  h1 { font-size:30px; margin:0 0 24px }
+  form { display:flex; gap:12px; margin:8px 0 20px }
+  input,button { min-width:0; padding:10px 14px; font:inherit; border:1px solid #53665e; border-radius:4px }
+  input { flex:1 }
+  button { background:#136854; color:white; cursor:pointer }
+  output { display:block; margin-bottom:16px }
+  a { color:#136854 }
+  @media(max-width:520px) { form { flex-direction:column } }
+</style>
+<main>
+  <h1>Input check</h1>
+  <label for="sample">Sample text</label>
+  <form><input id="sample" required><button>Display</button></form>
+  <output></output>
+  <a href="/done">Finish</a>
+</main>
+<script>
+  document.querySelector('form').onsubmit = event => {
+    event.preventDefault()
+    document.querySelector('output').textContent = document.querySelector('input').value
+    console.info('displayed')
+  }
+</script>
+</html>

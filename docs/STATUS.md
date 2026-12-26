@@ -1,0 +1,40 @@
+# Local release status
+
+This is a single-user local build. The core use cases are quick saving, finding a series across names, resuming a specific source, distinguishing opened from completed, correcting progress, archiving and portable recovery. The browser is a client. SQL state lives outside the checkout.
+
+## Decision record
+
+React and TypeScript use a Vite production build behind the same loopback HTTP server as the API. Zod validates records. Sharp decodes and normalizes local uploads. No provider or subscription is required. Dependencies are pinned in the npm lockfile with license metadata.
+
+[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) and [D1 local development](https://developers.cloudflare.com/d1/best-practices/local-development/) could support a private deployment. D1 requires consistent local persistence flags across CLI and runtime. Hosted quotas and provider terms would need review even on the [free plan](https://developers.cloudflare.com/d1/platform/pricing/). Using the existing Linux [Node SQLite API](https://nodejs.org/api/sqlite.html) with [public-domain SQLite](https://sqlite.org/copyright.html) keeps transactional asset writes, offline snapshots and a low-volume background worker in one process. Pin Node 24 for now and verify the synchronous database API before changing majors.
+
+Version 1 uses SQLite user_version, a checked singleton JSON aggregate and a separate content-addressed asset table. Writes take an immediate transaction. The design trades whole-document serialization and history growth for simple atomic recovery at personal scale. State is bounded at 48 MB, 5,000 series and 30,000 history entries. Monitor size as edits accumulate. Split into relational tables before scaling or porting to D1. Keep object storage separate if deployed.
+
+## Data dictionary
+
+- Book identity is an immutable UUID or a namespaced workbook identifier. Title, aliases, notes, favorite, reading status, publication and archive are independent. Imported rows carry an immutable baseline digest.
+- Sources use per-book IDs, explicit URLs and edition labels. Resume uses an explicit selection first. An unexpected edition switch asks for a choice. Never synthesize chapter URLs. Opening records activity and an opened pointer. Completion requires its own action. Future location data reserves percent, offset, panel and context.
+- Position and latest are nullable strings. Keep zero, decimals and nonnumeric labels. Reliable, comparable positions can enter smart shelves. Exact decimal equality is allowed. For regular integers the distance bands are 0, 1–10, 11–49, 50–99 and 100+. Distances are estimates. Stale, older, missing and incompatible references do not imply zero. An estimate never proves completion. A user must verify edition and reference freshness.
+- Observations retain source information and dates when known. History keeps before and after values and revisions. Import events have zero activity time. Undo verifies changed fields against their recorded values. Resolve conflicts by reopening and reviewing.
+- Cover state, attempts, deadline, candidates, manual lock, reference and local image ID travel with each record. An upload becomes a metadata-stripped WebP, bounded to 640 by 960. Keep original files separately. Only a SHA-256 key references stored media.
+- Theme, language and dismissal of the prompt are device and origin preferences. Switching browser or port can reset them. Online permission belongs to the library and resets to off after restore.
+
+## Provider review · 2026-12-26
+
+[Open Library API guidelines](https://openlibrary.org/developers/api), [Search API](https://openlibrary.org/dev/docs/api/search), [Covers API](https://openlibrary.org/dev/docs/api/covers), [licensing](https://openlibrary.org/developers/licensing) and [Internet Archive terms](https://archive.org/about/terms.php) informed this limited personal integration. Do not crawl covers or use the catalog as a bulk backend. One grouped search of up to eight eligible titles per minute runs only after opt-in. Rate limits are ceilings. Disable the service if usage or rights are unclear. Search requests contain titles and the client IP is visible. A work identifier and exact title allow automatic selection. Other plausible matches require review. A limited search can miss relevant editions.
+
+Cover IDs load via HTTPS from covers.openlibrary.org and narrowly checked archive.org image redirects. The client shows provider attribution in Settings. The server validates public IPv4 answers and pins a connection address per hop. No external image URLs are embedded directly. Only Open Library ID patterns activate manual remote references. Other HTTPS references remain inert. No permanent provider image cache or redistribution rights are assumed. Provider images are transient and unavailable after an offline restart. Upload only artwork you may use. Reassess image rights, privacy, hotlink rules, quotas and terms before any wider use.
+
+## Known limits
+
+No authentication, encryption, browser extension, internal reader or remote synchronization. Host, Origin, Fetch Metadata and request headers constrain browser access. A local process or someone with filesystem access can still read sensitive material. Keep backups private. Headless Chromium and Windows HTTP checks do not establish native browser compatibility. Human review is still needed for match quality, keyboard and screen reader coverage, real zoom and physical devices.
+
+## QRUB-001.1 baseline
+
+The local MVP is ready for personal evaluation. Early use identified dense large-screen layouts, repetitive jackets, excess borders, weak interaction feedback, technical detail controls and uncertainty labels that need review. The limited provider pilot demonstrated the request and selection path. Practical recognition remains unresolved. See [proposed work](ROADMAP.md).
+
+## Request and storage boundaries
+
+The server serves built entry files and referenced bundles. GET /health reports readiness. GET /api returns a sanitized application view and POST /api dispatches validated actions. POST /api/preview stages a bounded replacement. The media route resolves local content hashes. Browser mutations require the same origin and an application header. Synthetic profiles use temporary directories and random ports. The live profile alone runs the optional lookup worker.
+
+The server checks SQLite schema version 1 on open. The library table holds the state document and the assets table holds normalized image bytes. Keeping both together allows a restore to commit atomically. Portable JSON avoids machine-specific paths. Separate pointers and edition-aware comparisons prevent an accidental open from becoming a completed chapter. Tests pair data invariants with browser interactions because successful compilation alone cannot establish those behaviors.
