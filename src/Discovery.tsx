@@ -11,13 +11,26 @@ type Props = {
 };
 export const Online = createContext<Dex | undefined>(undefined);
 let chain = Promise.resolve();
-export function Thumbnail({ id, value }: { id: string; value?: string }) {
+export function Thumbnail({
+	id,
+	value,
+	status,
+}: {
+	id: string;
+	value?: string;
+	status?: (s: string) => void;
+}) {
 	const dex = useContext(Online);
 	const active =
 		dex?.mode === "all" || (dex?.mode === "trial" && dex.ids.includes(id));
 	const ref = useRef<HTMLSpanElement>(null);
 	const [src, set] = useState("");
 	const [failed, fail] = useState(false);
+	useEffect(
+		() =>
+			status?.(!active ? "off" : failed ? "failed" : src ? "ready" : "loading"),
+		[active, failed, src, status],
+	);
 	useEffect(() => {
 		set("");
 		fail(false);
@@ -65,7 +78,13 @@ export function Thumbnail({ id, value }: { id: string; value?: string }) {
 	return (
 		<span className="thumbnail" ref={ref}>
 			{active &&
-				(src ? <img src={src} alt="MangaDex" /> : failed ? <ImageOff /> : "…")}
+				(src && !failed ? (
+					<img src={src} onError={() => fail(true)} alt="MangaDex" />
+				) : failed ? (
+					<ImageOff />
+				) : (
+					"…"
+				))}
 		</span>
 	);
 }

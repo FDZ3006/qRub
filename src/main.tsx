@@ -14,6 +14,8 @@ import {
 	Archive,
 	Settings,
 	ChevronDown,
+	Focus,
+	ImagePlus,
 	Ellipsis,
 	Search,
 	Plus,
@@ -51,6 +53,7 @@ import type { view } from "../server/service.ts";
 import type { Discovery } from "../server/discovery.ts";
 import { Enrich, Online, Thumbnail, Candidates } from "./Discovery.tsx";
 import { ImportList, BatchArt, bytes } from "./Batch.tsx";
+import { Collection, usePreference } from "./Collection.tsx";
 import "./style.css";
 type Data = ReturnType<typeof view> & {
 	demo: boolean;
@@ -61,6 +64,7 @@ type Event = Data["history"][number];
 type Msg = Record<string, unknown>;
 const dict: Record<string, string> = {
 	Home: "Beranda",
+	"Recently updated": "Baru diperbarui",
 	Known: "Diketahui",
 	New: "Baru",
 	Ambiguous: "Ambigu",
@@ -153,12 +157,25 @@ function displayTitle(b: Item) {
 }
 const cache = new Map<number, string>();
 let chain = Promise.resolve();
-function Cover({ b, mode, image }: { b: Item; mode: string; image?: number }) {
+function Cover({
+	b,
+	mode,
+	image,
+	status,
+}: {
+	b: Item;
+	mode: string;
+	image?: number;
+	status?: (state: string) => void;
+}) {
+	const [loaded, ready] = useState("");
+	const [remoteError, remoteFail] = useState(false);
 	const id = image ?? b.cover.choice?.image;
 	const [src, set] = useState("");
 	useEffect(() => {
 		let active = true;
 		set("");
+		remoteFail(false);
 		if (id && mode === "on")
 			chain = chain
 				.then(async () => {
@@ -170,11 +187,16 @@ function Cover({ b, mode, image }: { b: Item; mode: string; image?: number }) {
 							body: JSON.stringify({ action: "image", value: id }),
 						});
 						if (r.ok) cache.set(id, URL.createObjectURL(await r.blob()));
-						if (active) set(cache.get(id) ?? "");
+						if (active) {
+							set(cache.get(id) ?? "");
+							remoteFail(!r.ok);
+						}
 						await new Promise((r) => setTimeout(r, 3700));
 					} else set(cache.get(id) ?? "");
 				})
-				.catch(() => {});
+				.catch(() => {
+					if (active) remoteFail(true);
+				});
 		return () => {
 			active = false;
 		};
@@ -192,23 +214,41 @@ function Cover({ b, mode, image }: { b: Item; mode: string; image?: number }) {
 	const dex =
 		!image && b.cover.ref?.startsWith("https://uploads.mangadex.org/");
 	const [broken, fail] = useState("");
+	const state =
+		remoteError || (url && broken === url)
+			? "failed"
+			: url
+				? loaded === url
+					? "ready"
+					: "loading"
+				: id && mode === "on"
+					? "loading"
+					: b.cover.state;
+	useEffect(() => {
+		if (!dex) status?.(state);
+	}, [state, status, dex]);
+	const title = displayTitle(b).trim();
+	const words = title.split(/\s+/);
+	const fragment =
+		words.length > 3 ? [words[0], ...words.slice(-2)].join(" ") : title;
 	return (
-		<div className={"jacket tone" + (hash % 8)} aria-hidden="true">
-			{url && broken !== url ? (
-				<img src={url} alt="" loading="lazy" onError={() => fail(url)} />
-			) : (
-				<>
-					{dex && <Thumbnail key={b.cover.ref} id={b.id} />}
-					<strong>
-						{displayTitle(b)
-							.trim()
-							.split(/\s+/)
-							.slice(0, 2)
-							.map((v) => Array.from(v)[0])
-							.join("")
-							.toUpperCase()}
-					</strong>
-				</>
+		<div
+			className={"jacket tone" + (hash % 8)}
+			aria-hidden="true"
+			data-state={state}
+		>
+			{(!url || loaded !== url || broken === url) && (
+				<strong>{fragment}</strong>
+			)}
+			{dex && <Thumbnail key={b.cover.ref} id={b.id} status={status} />}
+			{url && broken !== url && (
+				<img
+					src={url}
+					alt=""
+					loading={status ? "eager" : "lazy"}
+					onLoad={() => ready(url)}
+					onError={() => fail(url)}
+				/>
 			)}
 		</div>
 	);
@@ -314,7 +354,12 @@ function App() {
 		[q, search] = useState(""),
 		[filters, filter] = useState(emptyFilters),
 		[sort, order] = useState(sorts[0]),
-		[list, toggle] = useState(false),
+		[list, toggle] = usePreference("listView"),
+		[continuous, setContinuous] = usePreference("continuous"),
+		[focusMode, setFocusMode] = usePreference(
+			"focusMode",
+			!!data?.demo && location.port === "4283",
+		),
 		[drawer, menu] = useState(false);
 	const [lang, language] = useState(localStorage.getItem("lang") || "id"),
 		[theme, paint] = useState(localStorage.getItem("theme") || "system");
@@ -379,6 +424,7 @@ function App() {
 	const books = data?.books ?? [],
 		history = data?.history ?? [],
 		mode = data?.mode ?? "off";
+	const [coverStatus, reportCover] = useState("");
 	const selected = books.find((b) => b.id === id);
 	const selectedSource = selected && target(selected);
 	const nextStep = selected && step(selected);
@@ -504,6 +550,9 @@ function App() {
 			(b) =>
 				b.archived === (page === "Archive") &&
 				matches(b, q) &&
+				(page !== "Recently updated" ||
+					(b.observed && b.observations.length > 1)) &&
+				(page !== "Plan to Read" || b.status === "Plan to Read") &&
 				(!filters.category || positionType(b) === filters.category) &&
 				(!filters.hide || gap(b) !== 0) &&
 				((page !== "Favorites" && !filters.favorite) || b.favorite) &&
@@ -522,7 +571,9 @@ function App() {
 					? Number(x === null) - Number(y === null)
 					: sort === "Distance"
 						? x - y
-						: y - x) || a.title.localeCompare(b.title)
+						: y - x) ||
+				a.title.localeCompare(b.title) ||
+				a.id.localeCompare(b.id)
 			);
 		});
 	function targetHost(b: Item) {
@@ -538,7 +589,15 @@ function App() {
 					new URL(s.url).pathname,
 				));
 		const label = reading
-			? t("Continue", "Lanjut baca")
+			? b.position !== null
+				? t("Continue", "Lanjut baca")
+				: s.number === "1" ||
+						s.number === "0" ||
+						/\/(?:chapter|episode|read)[/-](?:1|0)\/?$/i.test(
+							new URL(s.url).pathname,
+						)
+					? t("Start reading", "Mulai baca")
+					: t("Open reader", "Buka bacaan")
 			: t("Open series", "Buka seri");
 		return s ? (
 			<a
@@ -586,18 +645,7 @@ function App() {
 				(!s || s.edition === v.edition),
 		);
 		return (
-			<article
-				key={b.id}
-				className={
-					strip
-						? "strip"
-						: b.cover.asset ||
-								b.cover.choice ||
-								b.cover.ref?.startsWith("https://uploads.mangadex.org/")
-							? ""
-							: "plain"
-				}
-			>
+			<article key={b.id} data-id={b.id} className={strip ? "strip" : ""}>
 				<button
 					type="button"
 					className="book"
@@ -605,7 +653,9 @@ function App() {
 					aria-label={displayTitle(b)}
 					onClick={() => detail(b)}
 				>
-					<Cover b={b} mode={mode} />
+					<div className="slot">
+						<Cover b={b} mode={mode} />
+					</div>
 					<span className="caption">
 						<b>{displayTitle(b)}</b>
 						<small>
@@ -625,6 +675,7 @@ function App() {
 							b.scope &&
 							b.scope === b.latestScope &&
 							b.latest &&
+							b.latest !== "0" &&
 							!b.stale && <em> / {b.latest}</em>}
 					</button>
 					{resume(b, strip)}
@@ -639,6 +690,19 @@ function App() {
 						</a>
 					)}
 				</div>
+				{!strip && (
+					<button
+						type="button"
+						className="changeArt"
+						title={t("Change cover", "Ganti sampul")}
+						aria-label={
+							t("Change cover", "Ganti sampul") + " · " + displayTitle(b)
+						}
+						onClick={() => detail(b, "cover")}
+					>
+						<ImagePlus />
+					</button>
+				)}
 				<div className="floating">
 					<button
 						type="button"
@@ -998,6 +1062,9 @@ function App() {
 									type="button"
 									onClick={() => {
 										update(defaultLayout);
+										toggle(false);
+										setContinuous(false);
+										setFocusMode(!!data?.demo && location.port === "4283");
 										fold([]);
 									}}
 								>
@@ -1153,7 +1220,6 @@ function App() {
 													{page === "Home"
 														? t("My library", "Koleksi saya")
 														: t(page)}{" "}
-													<small>{filtered.length}</small>
 												</h1>
 												<button type="button" onClick={() => open("filter")}>
 													<SlidersHorizontal />
@@ -1210,34 +1276,41 @@ function App() {
 														{t("Clear filters", "Hapus filter")}
 													</button>
 												)}
-											</div>
-											{filtered.length ? (
-												<div
-													key={JSON.stringify(filters) + sort}
-													className={list ? "compact" : "grid"}
-												>
-													{(home ? filtered.slice(0, 30) : filtered).map((b) =>
-														card(b),
-													)}
-												</div>
-											) : (
-												<p>
-													{t("No titles here", "Tidak ada judul di sini")}{" "}
-													<button type="button" onClick={clear}>
-														{t("Clear filters", "Hapus filter")}
-													</button>
-												</p>
-											)}
-											{home && filtered.length > 30 && (
 												<button
 													type="button"
-													className="more"
-													onClick={() => go("Library")}
+													className="focusToggle"
+													disabled={list}
+													aria-pressed={focusMode && !list}
+													onClick={() => setFocusMode(!focusMode)}
 												>
-													{t("View all", "Lihat semua")}
-													<ChevronRight />
+													<Focus />
+													{t("Focus", "Fokus")}
 												</button>
-											)}
+												<select
+													aria-label={t("Browsing mode", "Mode jelajah")}
+													value={continuous ? "scroll" : "pages"}
+													onChange={(e) =>
+														setContinuous(e.target.value === "scroll")
+													}
+												>
+													<option value="pages">
+														{t("20 per page", "20 per halaman")}
+													</option>
+													<option value="scroll">
+														{t("Continuous scroll", "Gulir berkelanjutan")}
+													</option>
+												</select>
+											</div>
+											<Collection
+												key={JSON.stringify([page, q, filters, sort])}
+												items={filtered}
+												t={t}
+												clear={clear}
+												card={card}
+												list={list}
+												focus={focusMode}
+												continuous={continuous}
+											/>
 										</section>
 									);
 								const fav = widget === "Favorites";
@@ -1246,7 +1319,12 @@ function App() {
 									: continued;
 								if (!items.length) return null;
 								return (
-									<section key={widget} className="shelf">
+									<section
+										key={widget}
+										className={
+											fav && items.length === 1 ? "shelf single" : "shelf"
+										}
+									>
 										<div className="heading">
 											<h2>
 												{fav
@@ -1292,35 +1370,26 @@ function App() {
 							{home && !layout.hidden.includes("Library") && (
 								<details className="other">
 									<summary>{t("More collections", "Koleksi lainnya")}</summary>{" "}
-									{home &&
-										[
-											t("Recently updated", "Baru diperbarui"),
+									<div className="row">
+										{[
+											"Recently updated",
 											shelves[2],
 											shelves[3],
 											"Plan to Read",
-										].map((p, i) => {
-											const items = active.filter((b) =>
-												i === 0
-													? b.observed && b.observations.length > 1
-													: i === 3
-														? b.status === p
-														: shelf(b) === p,
-											);
-											if (!i)
-												items.sort((a, b) =>
-													b.observed.localeCompare(a.observed),
-												);
-											return (
-												items.length > 0 && (
-													<section key={p}>
-														<h2>{t(p)}</h2>
-														<div className="rail">
-															{items.map((b) => card(b, true))}
-														</div>
-													</section>
-												)
-											);
-										})}
+										].map((v) => (
+											<button
+												type="button"
+												key={v}
+												onClick={() => {
+													navigate(v);
+													if (v === "Recently updated") order("Latest update");
+												}}
+											>
+												{t(v)}
+												<ChevronRight />
+											</button>
+										))}
+									</div>
 								</details>
 							)}
 							{home && layout.hidden.includes("Library") && (
@@ -1597,27 +1666,25 @@ function App() {
 						{modal === "detail" && d && selected && (
 							<>
 								<div className="summary">
-									<Cover b={selected} mode={mode} />
+									<Cover
+										key={selected.id}
+										b={selected}
+										mode={mode}
+										status={reportCover}
+									/>
 									<div>
 										<strong>
 											{t(selected.status)}
 											{selected.position && " · " + t(positionType(selected))}
 										</strong>
 										<p>
-											{position(selected)}{" "}
-											{selected.latest && (
-												<>
-													{selected.scope &&
-													!selected.stale &&
-													selected.scope === selected.latestScope
-														? " / "
-														: " · " + t("latest") + " "}
-													{selected.latest}{" "}
-													{selected.stale && t("Outdated", "Usang")}{" "}
-													{selected.observed}
-												</>
-											)}
-											{gap(selected) !== null && " · " + t(shelf(selected))}
+											{position(selected)}
+											{selected.position === "0" &&
+												selected.latest === "0" &&
+												selected.scope &&
+												selected.scope === selected.latestScope &&
+												!selected.stale &&
+												" · " + t("Recorded latest 0", "Referensi tercatat 0")}
 										</p>
 										<div className="row">
 											{resume(selected, true)}
@@ -1640,6 +1707,25 @@ function App() {
 										</div>
 									</div>
 								</div>
+								<button
+									className="artState"
+									type="button"
+									onClick={() => section("cover")}
+								>
+									<ImagePlus />
+									{t("Change cover", "Ganti sampul")} ·{" "}
+									{data?.dex.entries.some(
+										(v) => v.id === selected.id && v.status === "review",
+									) || selected.cover.state === "ambiguous"
+										? t("Review candidates", "Tinjau kandidat")
+										: coverStatus === "ready"
+											? t("Available", "Tersedia")
+											: coverStatus === "failed"
+												? t("Image failed", "Gambar gagal dimuat")
+												: coverStatus === "loading"
+													? t("Loading image", "Memuat gambar")
+													: t(coverStatus || selected.cover.state)}
+								</button>
 								<div className="tabs">
 									{["progress", "edit", "source", "cover", "Activity"].map(
 										(v) => (
@@ -1771,141 +1857,154 @@ function App() {
 													{t("Catch up to", "Samakan ke")} {selected.latest}
 												</button>
 											)}
-										<hr />
-										<div className="pair">
-											<label>
-												{t("Recorded latest", "Referensi terbaru")}
-												<input
-													value={d.latest ?? ""}
-													onChange={(e) =>
-														change({ latest: e.target.value || null })
-													}
-												/>
-											</label>
-											<label>
-												{t("Reference edition", "Edisi referensi")}
-												<input
-													value={d.latestScope}
-													list="editions"
-													onChange={(e) =>
-														change({ latestScope: e.target.value })
-													}
-												/>
-											</label>
-										</div>
-										<label className="check">
-											<input
-												type="checkbox"
-												checked={d.stale}
-												onChange={() => change({ stale: !d.stale })}
-											/>
-											{t("Outdated reference", "Referensi usang")}
-										</label>
-										<button
-											type="button"
-											onClick={() =>
-												edit(selected, {
-													latest: d.latest,
-													latestScope: d.latestScope,
-													stale: d.stale,
-												})
-											}
-										>
-											{t("Update reference", "Perbarui referensi")}
-										</button>
-										<p>
-											{t("Recorded, not live", "Catatan, bukan data langsung")}{" "}
-											·{" "}
-											{selected.observed ||
-												t("Date unknown", "Tanggal tidak diketahui")}
-										</p>
-										<p>
-											{gap(selected) === null
-												? !selected.position ||
-													!["confirmed", "imported"].includes(
-														selected.certainty,
-													)
-													? t(
-															"Confirm the position to measure distance.",
-															"Konfirmasi posisi untuk menghitung jarak.",
-														)
-													: !selected.latest
-														? t("Missing reference", "Referensi belum ada")
-														: selected.scope !== selected.latestScope ||
-																!selected.scope
-															? t(
-																	"Different or unknown editions",
-																	"Edisi berbeda atau belum diketahui",
-																)
-															: selected.stale ||
-																	Number(selected.latest) <
-																		Number(selected.position)
-																? t("Outdated reference", "Referensi usang")
-																: t(
-																		"Irregular numbering",
-																		"Penomoran tidak beraturan",
-																	)
-												: t("Approximate distance", "Perkiraan jarak") +
-													" ≈ " +
-													gap(selected)}
-										</p>
-										<p>
-											{t("Last opened", "Terakhir dibuka")} ·{" "}
-											{selected.opened?.scope} {selected.opened?.label ?? "—"}
-											<br />
-											{t("completed")} · {selected.completed?.scope}{" "}
-											{selected.completed?.label ?? "—"}
-										</p>
-										{estimate(selected) !== null && (
-											<details>
-												<summary>
-													{t("Estimated distance", "Perkiraan jarak")}
-												</summary>
-												≈ {estimate(selected)}
-											</details>
-										)}{" "}
-										{selected.info && (
-											<details>
-												<summary>
-													{t(selected.certainty)} ·{" "}
-													{t("Import notes", "Catatan impor")} ·{" "}
-													{selected.info.shelf}
-												</summary>
-												<p>
-													{selected.info.reason} · {selected.info.answer} ·{" "}
-													{selected.info.archive} tab
-												</p>
-												{selected.info.original && (
-													<p>Asura · {selected.info.original}</p>
-												)}
-												<p>{selected.info.comment}</p>
-											</details>
-										)}
 										<details>
 											<summary>
-												{t("References", "Referensi")} (
-												{selected.observations.length})
+												{t(
+													"Latest reference and history",
+													"Referensi terbaru dan riwayat",
+												)}{" "}
+												{selected.latest ?? "—"}{" "}
+												{selected.stale && t("Outdated", "Usang")}{" "}
+												{selected.observed}
 											</summary>
-											{selected.observations.map((o, i) => (
-												<p
-													key={
-														JSON.stringify(o) +
-														selected.observations.slice(0, i).length
-													}
-												>
-													{o.date || "—"} · {o.scope} · {o.label}
-													{o.link && (
-														<a
-															href={o.link}
-															target="_blank"
-															rel="noreferrer noopener"
-														>
-															<ArrowUpRight />
-															{t("source")}
-														</a>
+											<div className="pair">
+												<label>
+													{t("Recorded latest", "Referensi terbaru")}
+													<input
+														value={d.latest ?? ""}
+														onChange={(e) =>
+															change({ latest: e.target.value || null })
+														}
+													/>
+												</label>
+												<label>
+													{t("Reference edition", "Edisi referensi")}
+													<input
+														value={d.latestScope}
+														list="editions"
+														onChange={(e) =>
+															change({ latestScope: e.target.value })
+														}
+													/>
+												</label>
+											</div>
+											<label className="check">
+												<input
+													type="checkbox"
+													checked={d.stale}
+													onChange={() => change({ stale: !d.stale })}
+												/>
+												{t("Outdated reference", "Referensi usang")}
+											</label>
+											<button
+												type="button"
+												onClick={() =>
+													edit(selected, {
+														latest: d.latest,
+														latestScope: d.latestScope,
+														stale: d.stale,
+													})
+												}
+											>
+												{t("Update reference", "Perbarui referensi")}
+											</button>
+											<p>
+												{t(
+													"Recorded, not live",
+													"Catatan, bukan data langsung",
+												)}{" "}
+												·{" "}
+												{selected.observed ||
+													t("Date unknown", "Tanggal tidak diketahui")}
+											</p>
+											<p>
+												{gap(selected) === null
+													? !selected.position ||
+														!["confirmed", "imported"].includes(
+															selected.certainty,
+														)
+														? t(
+																"Confirm the position to measure distance.",
+																"Konfirmasi posisi untuk menghitung jarak.",
+															)
+														: !selected.latest
+															? t("Missing reference", "Referensi belum ada")
+															: selected.scope !== selected.latestScope ||
+																	!selected.scope
+																? t(
+																		"Different or unknown editions",
+																		"Edisi berbeda atau belum diketahui",
+																	)
+																: selected.stale ||
+																		Number(selected.latest) <
+																			Number(selected.position)
+																	? t("Outdated reference", "Referensi usang")
+																	: t(
+																			"Irregular numbering",
+																			"Penomoran tidak beraturan",
+																		)
+													: t("Approximate distance", "Perkiraan jarak") +
+														" ≈ " +
+														gap(selected)}
+											</p>
+											<p>
+												{t("Last opened", "Terakhir dibuka")} ·{" "}
+												{selected.opened?.scope} {selected.opened?.label ?? "—"}
+												<br />
+												{t("completed")} · {selected.completed?.scope}{" "}
+												{selected.completed?.label ?? "—"}
+											</p>
+											{estimate(selected) !== null && (
+												<details>
+													<summary>
+														{t("Estimated distance", "Perkiraan jarak")}
+													</summary>
+													≈ {estimate(selected)}
+												</details>
+											)}{" "}
+											{selected.info && (
+												<details>
+													<summary>
+														{t(selected.certainty)} ·{" "}
+														{t("Import notes", "Catatan impor")} ·{" "}
+														{selected.info.shelf}
+													</summary>
+													<p>
+														{selected.info.reason} · {selected.info.answer} ·{" "}
+														{selected.info.archive} tab
+													</p>
+													{selected.info.original && (
+														<p>Asura · {selected.info.original}</p>
 													)}
-												</p>
-											))}
+													<p>{selected.info.comment}</p>
+												</details>
+											)}
+											<details>
+												<summary>
+													{t("References", "Referensi")} (
+													{selected.observations.length})
+												</summary>
+												{selected.observations.map((o, i) => (
+													<p
+														key={
+															JSON.stringify(o) +
+															selected.observations.slice(0, i).length
+														}
+													>
+														{o.date || "—"} · {o.scope} · {o.label}
+														{o.link && (
+															<a
+																href={o.link}
+																target="_blank"
+																rel="noreferrer noopener"
+															>
+																<ArrowUpRight />
+																{t("source")}
+															</a>
+														)}
+													</p>
+												))}
+											</details>
 										</details>
 									</>
 								)}
