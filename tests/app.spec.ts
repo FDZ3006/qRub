@@ -4,7 +4,15 @@ import { once } from "node:events";
 import { resolve } from "node:path";
 let server, origin, temp;
 const shot = (page, name) =>
-	page.screenshot({ path: resolve("../private/work/qa/" + name + ".png") });
+	page.screenshot({
+		path: resolve(
+			"../private/work/QRUB-002/" +
+				(process.env.PASS || "latest") +
+				"/" +
+				name +
+				".png",
+		),
+	});
 test.beforeAll(async () => {
 	server = spawn(process.execPath, ["tests/fixture.mts"], {
 		stdio: ["ignore", "pipe", "inherit"],
@@ -37,8 +45,9 @@ test("slice", async ({ page }) => {
 });
 test("visual matrix", async ({ browser }) => {
 	for (const [width, height, lang, theme, kind] of [
-		[2560, 1440, "id", "light", "home"],
+		[2560, 1351, "id", "light", "home"],
 		[1920, 1080, "en", "dark", "list"],
+		[1920, 1080, "en", "dark", "dark"],
 		[1366, 768, "en", "light", "zero"],
 		[390, 844, "id", "dark", "detail"],
 		[360, 800, "en", "light", "mixed"],
@@ -66,6 +75,13 @@ test("visual matrix", async ({ browser }) => {
 			});
 		await page.goto(origin);
 		await page.locator(".book").first().waitFor();
+		expect(
+			await page
+				.locator(".grid")
+				.evaluate(
+					(el) => getComputedStyle(el).gridTemplateColumns.split(" ").length,
+				),
+		).toBe(width > 1100 ? 5 : width < 500 ? 2 : 3);
 		if (kind === "list") await page.getByTitle("List", { exact: true }).click();
 		if (kind === "detail") await page.locator(".book").first().tap();
 		await page.waitForTimeout(180);
@@ -201,12 +217,12 @@ test("daily use, link interception, settings, archive, backup", async ({
 	await expect(page.getByText("Possible duplicates")).toBeVisible();
 	await page.keyboard.press("Escape");
 	await click("Settings");
-	await page.locator(".settings select").last().selectOption("dark");
+	await page.locator(".settings select").nth(1).selectOption("dark");
 	await page.reload();
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 	await click("Settings");
-	await page.locator(".settings select").last().selectOption("light");
-	await page.locator(".settings select").last().selectOption("system");
+	await page.locator(".settings select").nth(1).selectOption("light");
+	await page.locator(".settings select").nth(1).selectOption("system");
 	await page.locator(".settings select").first().selectOption("id");
 	await expect(page.locator("html")).toHaveAttribute("lang", "id");
 	await click("JSON portabel");
@@ -314,4 +330,270 @@ test("explicit restore preview, cancellation and confirmed replacement on dispos
 	await page.reload();
 	await page.getByRole("searchbox").fill("Disposable addition");
 	await expect(page.getByText(/Tidak ada judul/)).toBeVisible();
+});
+
+test("motion, side panel, filters and layout persistence", async ({ page }) => {
+	await page.setViewportSize({ width: 1920, height: 1080 });
+	await page.addInitScript(() => {
+		localStorage.lang = "en";
+	});
+	await page.goto(origin);
+	const grid = page.locator(".grid");
+	const columns = () =>
+		grid.evaluate(
+			(el) => getComputedStyle(el).gridTemplateColumns.split(" ").length,
+		);
+	await grid.waitFor();
+	expect(await columns()).toBe(5);
+	const jacket = grid.locator(".jacket").first();
+	const transform = () =>
+		jacket.evaluate((el) => getComputedStyle(el).transform);
+	const initial = await transform();
+	await jacket.hover();
+	await page.waitForTimeout(250);
+	expect(await transform()).not.toBe(initial);
+	await shot(page, "hover");
+	await jacket.click();
+	const dialog = page.getByRole("dialog");
+	await expect(dialog).toBeVisible();
+	await page.waitForTimeout(310);
+	expect((await dialog.boundingBox())?.x).toBeGreaterThan(1300);
+	await shot(page, "panel");
+	await page.keyboard.press("Escape");
+	await page.mouse.move(0, 0);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await jacket.hover();
+	expect(await transform()).toBe("none");
+	await page.getByLabel("Position type").selectOption("Estimated");
+	await expect(grid.locator(".pos").first()).toContainText("≈");
+	await page
+		.getByLabel("Hide caught up")
+		.or(page.getByText("Hide caught up"))
+		.first()
+		.click();
+	await page.getByRole("button", { name: "Settings", exact: true }).click();
+	await page.getByText("Home layout").click();
+	await page.getByLabel("Density").selectOption("Comfortable");
+	await page
+		.getByLabel("Favorites", { exact: true })
+		.filter({ visible: true })
+		.last()
+		.uncheck();
+	await page.getByLabel("Library Up").click();
+	await page.reload();
+	await grid.waitFor();
+	expect(await columns()).toBe(4);
+	await expect(page.getByRole("heading", { name: "Favorites" })).toHaveCount(0);
+	await page.getByRole("button", { name: "Settings", exact: true }).click();
+	await page.getByText("Home layout").click();
+	await page.getByLabel("Density").selectOption("Compact");
+	await page.getByRole("button", { name: "Library", exact: true }).click();
+	expect(await columns()).toBe(6);
+	await page.getByRole("button", { name: "Settings", exact: true }).click();
+	await page.getByText("Home layout").click();
+	await page.getByText("Reset layout").click();
+	await page.getByRole("button", { name: "Home", exact: true }).click();
+	expect(await columns()).toBe(5);
+});
+test("inert bookmarks, duplicates, cancellation, selected lines only", async ({
+	page,
+}) => {
+	const external: string[] = [];
+	await page.route("**/*", (r) => {
+		if (
+			r
+				.request()
+				.url()
+				.startsWith(origin + "/")
+		)
+			return r.continue();
+		external.push(r.request().url());
+		return r.abort();
+	});
+	await page.addInitScript(() => {
+		localStorage.lang = "en";
+	});
+	await page.goto(origin);
+	const open = async () => {
+		await page.getByLabel("Quick save").click();
+		await page.getByText("Import titles or bookmarks").click();
+	};
+	await open();
+	const dialog = page.getByRole("dialog");
+	await dialog.locator("input[type=file]").setInputFiles({
+		name: "bookmarks.html",
+		mimeType: "text/html",
+		buffer: Buffer.from(
+			'<img src="https://example.org/probe"><script>throw 42</script><DT><A HREF="javascript:alert(1)">Unsafe</A><A HREF="https://example.org/page">Ocean &amp; Sky</A><A HREF="https://example.org/page">Again</A>',
+		),
+	});
+	await expect(dialog.getByText(/Invalid · Unsafe/)).toBeVisible();
+	await expect(dialog.getByText(/Existing · Again/)).toBeVisible();
+	await expect(dialog.getByText(/Ocean & Sky/)).toBeVisible();
+	await dialog.getByText("Cancel").click();
+	await open();
+	await dialog
+		.locator("textarea")
+		.fill(
+			"New Book\nMoonlit Railway\nhttps://example.org/page\nhttps://example.org/page",
+		);
+	await dialog.getByText("Preview").click();
+	await expect(dialog.getByText(/Ambiguous · Moonlit/)).toBeVisible();
+	await dialog.getByLabel("Select all new").uncheck();
+	await dialog.getByLabel(/New Book/).check();
+	await dialog.getByText("Import selected (1)").click();
+	await expect(dialog).toHaveCount(0);
+	await page.getByRole("searchbox").fill("New Book");
+	await expect(page.locator(".book")).toHaveCount(1);
+	expect(external).toEqual([]);
+});
+test("local batch suggestions, preview and locked covers", async ({ page }) => {
+	await page.addInitScript(() => {
+		localStorage.lang = "en";
+	});
+	await page.goto(origin);
+	const img = await page.locator(".grid .jacket").first().screenshot();
+	await page.getByLabel("Settings", { exact: true }).click();
+	await page.getByText("Upload multiple covers").click();
+	const d = page.getByRole("dialog");
+	await d.locator("input[type=file]").setInputFiles(
+		["Moonlit Railway", "Winter Blue Lantern 21"].map((name) => ({
+			name: name + ".png",
+			mimeType: "image/png",
+			buffer: img,
+		})),
+	);
+	await expect(d.locator("select").first()).toHaveValue("");
+	await expect(d.locator("select").last()).toHaveValue("test20");
+	await d.getByText("Apply and lock (1)").click();
+	await expect(d.getByText("Saved · 1")).toBeVisible();
+	await page.keyboard.press("Escape");
+	await page.getByRole("searchbox").fill("test-alias-20");
+	await expect(page.locator(".book img").first()).toBeVisible();
+});
+test("touch navigation, cover menu, dropped and pasted local images", async ({
+	browser,
+}) => {
+	const page = await browser.newPage({
+		viewport: { width: 360, height: 800 },
+		hasTouch: true,
+	});
+	await page.goto(origin);
+	await page.locator("footer button").nth(1).tap();
+	await page.getByRole("searchbox").fill("test-alias-30");
+	await page.locator(".floating button").last().tap();
+	await page.locator(".bookOptions").getByText("Sampul").tap();
+	const d = page.getByRole("dialog");
+	const png = await d.locator(".jacket").screenshot();
+	for (const type of ["drop", "paste"]) {
+		const response = page.waitForResponse(
+			(r) =>
+				r.request().method() === "POST" &&
+				r.request().postDataJSON().action === "cover",
+		);
+		await d.locator(".drop").evaluate(
+			(el, [type, data]) => {
+				const dt = new DataTransfer();
+				dt.items.add(
+					new File([new Uint8Array(data)], "cover.png", { type: "image/png" }),
+				);
+				el.dispatchEvent(
+					type === "drop"
+						? new DragEvent(type, { bubbles: true, dataTransfer: dt })
+						: new ClipboardEvent(type, { bubbles: true, clipboardData: dt }),
+				);
+			},
+			[type, [...png]],
+		);
+		expect((await response).ok()).toBeTruthy();
+		await expect(d.locator(".jacket img")).toBeVisible();
+		await page.waitForTimeout(220);
+	}
+	await page.close();
+});
+test("zero and many favorites, no implicit provider access", async ({
+	page,
+}) => {
+	let count = 0,
+		requests = 0;
+	await page.route("**/api", async (r) => {
+		if (r.request().method() !== "GET") {
+			requests++;
+			return r.abort();
+		}
+		const data = await (await r.fetch()).json();
+		data.books.forEach((b, i) => {
+			b.favorite = i < count;
+		});
+		await r.fulfill({ json: data });
+	});
+	await page.goto(origin);
+	await expect(page.locator(".shelf")).toHaveCount(1);
+	count = 12;
+	await page.reload();
+	await expect(page.locator(".shelf").first().locator(".strip")).toHaveCount(4);
+	await page
+		.locator(".shelf")
+		.first()
+		.getByLabel("Buka atau tutup rak")
+		.click();
+	await expect(page.locator(".shelf").first().locator(".strip")).toHaveCount(0);
+	await page.getByRole("button", { name: "Pengaturan", exact: true }).click();
+	await expect(page.getByText(/Permintaan online dinonaktifkan/)).toBeVisible();
+	expect(requests).toBe(0);
+});
+
+test("explicit MangaDex trial review with a stubbed local image response", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		localStorage.lang = "en";
+	});
+	let selected: string[] = [];
+	const calls: string[] = [];
+	let img: Buffer;
+	await page.route("**/api", async (r) => {
+		if (r.request().method() === "GET") {
+			const data = await (await r.fetch()).json();
+			data.demo = false;
+			data.dex.mode = selected.length ? "trial" : "off";
+			data.dex.ids = selected;
+			data.dex.entries = [
+				{
+					id: "test42",
+					status: selected.length ? "review" : "ready",
+					options: selected.length
+						? [
+								{
+									title: "Sample Book",
+									language: "ja",
+									format: "comic",
+									year: 2020,
+									id: "mock",
+								},
+							]
+						: [],
+				},
+			];
+			return r.fulfill({ json: data });
+		}
+		const msg = r.request().postDataJSON();
+		calls.push(msg.action);
+		if (msg.action === "dexMode") selected = msg.ids;
+		if (msg.action === "dexImage")
+			return r.fulfill({ contentType: "image/png", body: img });
+		return r.fulfill({ json: {} });
+	});
+	await page.goto(origin);
+	img = await page.locator(".grid .jacket").first().screenshot();
+	await page.getByLabel("Settings", { exact: true }).click();
+	await page.getByText("Try selected titles first", { exact: false }).click();
+	await page.locator(".choices input").first().check();
+	expect(calls).toEqual([]);
+	await page.getByText("Allow selected").click();
+	await page.getByText(/Verify title and edition/).click();
+	await expect(page.locator(".candidate img")).toBeVisible();
+	await page.getByText("Choose and lock").click();
+	await expect.poll(() => calls).toEqual(["dexMode", "dexImage", "dexPick"]);
+	expect(selected).toEqual(["test42"]);
 });
