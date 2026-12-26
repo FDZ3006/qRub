@@ -10,9 +10,11 @@ Use [Development setup](docs/DEVELOPMENT_SETUP.md) for the first run. With the L
 
 Keep all inputs, exports, backups and the entire runtime outside this repository. Treat the database and exports as sensitive. Do not expose the listener to a network.
 
-## Personal alpha · 0.1.0-alpha.1
+## Personal Alpha 2 · Local UAT candidate
 
-This local MVP supports quick saves by title or URL, multiple sources, favorites, search, filters, progress corrections, undo and reversible archiving. It has English and Indonesian interfaces, system and manual themes, local image uploads and optional Open Library lookup. Comic coverage remains unproven. The app has no login or encryption and is unsuitable for public hosting.
+From the prepared workspace root, open the disposable build with `bash alpha2/run-local.sh --demo` at http://localhost:4282. The label **Demo** identifies synthetic data. Use `bash alpha2/run-local.sh` for the existing library only after the previous server has stopped. See [switching and rollback](docs/HANDOFF.md) and [daily use](docs/ALPHA.md).
+
+This local MVP supports quick saves by title or URL, multiple sources, favorites, search, filters, progress corrections, undo and reversible archiving. It has English and Indonesian interfaces, system and manual themes, local image uploads and independent opt-ins for MangaDex and Open Library. Automatic comic identification has limited evidence. The app has no login or encryption and is unsuitable for public hosting.
 
 The React 19 and TypeScript client is built with Vite. A Node HTTP server serves the client and keeps the library in SQLite. On Linux x64 use Node 24, npm 11, Python 3, Bash and the browser libraries listed in [setup](docs/DEVELOPMENT_SETUP.md). Clone into a dedicated parent directory with room for a private sibling. From the checkout run the following for a synthetic check.
 

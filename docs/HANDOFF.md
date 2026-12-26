@@ -1,5 +1,18 @@
 # Operations and handoff
 
+## Switching on this workspace
+
+The original checkout is project. The linked Alpha 2 worktree is alpha2 on feat/qrub-002-personal-alpha. Keep their dist directories separate. Each server serves its own built files. Never rebuild a checkout under a running server. The live database is shared by the two versions. Use a single personal writer.
+
+From the workspace root, run `bash alpha2/run-local.sh --demo` for disposable data on loopback port 4282. The launcher serves a fresh profile on each demo start. Demo mode never runs online discovery. Keep personal files out of this profile. The preview may already be running in tmux session qrub-alpha2-demo.
+
+1. For the personal switch, export portable JSON in the original Settings, finish pending saves and close old qRub tabs. Leave the demo alone.
+2. Run `bash alpha2/run-local.sh` from the workspace root. A busy port stops startup before the database opens. If the original session is running, use `tmux attach -t qrub-personal-4273`, verify the qRub terminal and press Ctrl+C there. If another process owns the port, identify it separately. Repeat the launch command after the original exits.
+3. Open http://localhost:4273 and reload. Check the library and preferences before writing. No import, initialization or migration is needed. Keep this terminal open. Stop with Ctrl+C.
+4. To return to the preserved build, finish saves, close tabs and stop the candidate. Run `bash alpha2/run-local.sh --baseline`. This checks the clean baseline commit in project and uses the original build. The launcher checks the port, obtains an exclusive workspace lock and checks for another process holding the database. Direct starts of the old checkout do not participate in the lock. Never start them in parallel.
+
+This procedure applies only to schema version 1. It changes the running application and keeps current records. It does not undo edits. The older app treats MangaDex references as restricted links. Its next Alpha 2 start can resume prior Alpha 2 consent for the same library generation. Disable discovery before rollback if desired. For newer schemas use a compatible version and a verified backup.
+
 ## Daily use
 
 Open the workspace root. Read the workspace and repository instructions. Run the prepared production build with `npm start` in this repository. The stable state directory is the sibling workspace path `private/runtime/qrub-data/`. Back up before a schema change. Check `/health` for readiness and verify the visible library before making edits. Never repeat ingestion as a startup step.

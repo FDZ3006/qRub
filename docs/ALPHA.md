@@ -1,0 +1,21 @@
+# Daily use
+
+## Find a series and resume
+
+Search the title or an alias. Choose the cover to open details and Escape to return. Use the reading link to open a saved target. Open series goes to a series page. The separate recorded latest link requires a distinct stored source with matching numbering. Neither link marks a chapter complete. Check the source and edition when switching sites. The activity log distinguishes opened, completed and corrected positions.
+
+Use the position button to edit the value. Expand Edition & confidence before saving an uncertain change. Only confirm completion explicitly. Undo is available after eligible changes. Known positions and numeric estimates have separate filters. Imported evidence can distinguish a forgotten position from uncertainty or a plan to read. Estimated distance needs two comparable integer labels, a shared edition and a non-stale reference. Check the observation date. A distance is a numbering difference and may include skipped releases.
+
+## Personalize Home
+
+Settings → Home layout controls order, visibility, item count, density and wide view. Use the arrows to reorder. Reset layout keeps your records. Collapse shelves from their headings. Library remains available through navigation. The menu opens smart collections. Preferences belong to this device, browser and origin.
+
+## Add titles
+
+Quick save accepts a single title or HTTP(S) link. For a batch, choose Import titles or bookmarks. Paste one entry per line or select a browser-exported HTML file with ordinary quoted anchor links and plain titles. The preview reads text only. It cannot read a browser profile or site account. The limits are 200 entries and 2 MB per HTML file. Check the links, select new records and confirm. Use individual review for title collisions. Disable online providers before adding titles if you want all later processing to stay offline.
+
+## Change artwork
+
+Choose the card menu and Cover. Pick, drop or paste a JPEG, PNG or WebP up to 6 MB that you may use. Settings → Upload multiple covers accepts up to 40 files. Review exact filename suggestions, choose other unlocked targets or skip. Apply saves one at a time. If a file fails, earlier saves remain and the remaining rows stay available. Uploaded files are normalized and included in portable backups.
+
+In personal mode Settings offers optional MangaDex lookup. Try selected titles first. Confirm a choice only after checking the title, year, language and artwork. Pause or disable online use at any time. Requeue failed lookups after the waiting period. Previously chosen references remain. Open Library works independently. Both services can see your IP. Online images require connectivity. Arbitrary HTTPS image links are text references. See [provider limits](STATUS.md) and [backup instructions](HANDOFF.md).
