@@ -1,23 +1,18 @@
 # Operations and handoff
 
-## Switching on this workspace
+## Candidate and isolation
 
-The original checkout is project. The linked Alpha 2 worktree is alpha2 on feat/qrub-002-personal-alpha. The candidate now serves alpha2/build. The preserved Alpha 1 serves project/dist and the existing demo on 4282 still serves alpha2/dist. Leave both dist directories untouched. Each server serves its own built files. Never rebuild a checkout under a running server. The live database is shared by the two versions. Use a single personal writer.
+Use the linked alpha3 checkout. Build only with its preview stopped. From the prepared workspace root run `bash alpha3/run-local.sh --preview` and check http://localhost:4284/health. The fixture creates a guarded temporary SQLite library and local images. Reload preserves the running state. A new process starts a separate synthetic profile and revokes pairing. The extension retains its standalone records and profile-specific queues. See [Companion](COMPANION.md).
 
-Use http://localhost:4283 for the illustrated preview. From the workspace root, `bash alpha2/run-local.sh --preview` starts a new preview if it has stopped. Its tmux session is qrub-alpha21-preview when started by the local handoff. Stop only that preview before rebuilding alpha2/build. The fixture contains 225 synthetic records. A restart makes a fresh temporary SQLite profile. Refreshing the browser keeps changes within the current run.
+Leave the older personal service and prior previews unchanged. Their serving roots are project/dist, alpha2/dist and alpha2/build. Do not rebuild or switch them during candidate work.
 
-The older demo on port 4282 stays independent. The current checkout also supports `bash alpha2/run-local.sh --demo` for sparse synthetic data on 4282 when free. The launcher serves a fresh profile on each demo start. Demo mode never runs online discovery. Keep personal files out of this profile. The preview may already be running in tmux session qrub-alpha2-demo.
+## Personal transition gate
 
-1. For the personal switch, export portable JSON in the original Settings, finish pending saves and close old qRub tabs. Leave the demo alone.
-2. Run `bash alpha2/run-local.sh` from the workspace root. A busy port stops startup before the database opens. If the original session is running, use `tmux attach -t qrub-personal-4273`, verify the qRub terminal and press Ctrl+C there. If another process owns the port, identify it separately. Repeat the launch command after the original exits.
-3. Open http://localhost:4273 and reload. Check the library and preferences before writing. No import, initialization or migration is needed. Keep this terminal open. Stop with Ctrl+C.
-4. To return to the preserved build, finish saves, close tabs and stop the candidate. Run `bash alpha2/run-local.sh --baseline`. This checks the clean baseline commit in project and uses the original build. The launcher checks the port, obtains an exclusive workspace lock and checks for another process holding the database. Direct starts of the old checkout do not participate in the lock. Never start them in parallel.
+Keep schema 1 on its existing writer. The candidate requires schema 2. Store.upgrade is limited to disposable fixtures. Before a separately authorized transition, export portable data, stop the writer, preserve the complete original directory and verify a snapshot and independent restore including images. Rehearse migration and selective confidence review on an isolated copy. Validate generation, revisions, counts and relationships. Hold the launcher lock and verify port and database ownership. For rollback stop the candidate and restore the verified original version with its compatible binary. Preserve later changes separately. Never point an older binary at schema 2. No live transition is included here.
 
-This procedure applies only to schema version 1. It changes the running application and keeps current records. It does not undo edits. The older app treats MangaDex references as restricted links. Its next Alpha 2 start can resume prior Alpha 2 consent for the same library generation. Disable discovery before rollback if desired. For newer schemas use a compatible version and a verified backup.
+## Historical operations
 
-## Daily use
-
-Open the workspace root. Read the workspace and repository instructions. Run the prepared production build with `npm start` in this repository. The stable state directory is the sibling workspace path `private/runtime/qrub-data/`. Back up before a schema change. Check `/health` for readiness and verify the visible library before making edits. Never repeat ingestion as a startup step.
+The import and recovery notes below describe protected maintenance procedures. They are outside routine startup and synthetic QA.
 
 ## Import
 
@@ -35,11 +30,9 @@ Use the preview to compare counts and overlapping IDs. Cancel by default, or del
 
 For CLI recovery stop the server. Keep a separate copy of the state directory and use a server-generated export name from the private exports directory. Run `npm run recover -- FILENAME` for a read-only preview and append the exact replacement argument printed by that preview only after verifying its contents. On a new machine, initialize an explicitly empty workspace first, then use a portable file. If the database is damaged, preserve the entire stopped state including sidecars. Use a separate empty workspace with the same runtime and a trusted portable export, or have a verified SQLite snapshot inspected offline. Never overwrite live SQLite files. Protect the original workbook and backups.
 
-## Future work
+## Next steps
 
-For a Chromium MV3 companion on Opera and Chrome, begin with activeTab and optional per-site grants. Quick Save should propose a title, source and chapter for manual linking. A future authenticated event endpoint should accept an idempotency key, series and source IDs, edition, observed time, event type and optional viewport or panel context. Ignore duplicate and older pointer events. Separate background availability, accidental opens, rereads and explicit completion. Require opt-in tracking, manual control over scroll restoration, tab batches and bookmark ingestion. Never close tabs automatically.
-
-For a private hosted edition, evaluate Workers Static Assets with normalized D1 records, optional R2 media, personal Google sign-in and revocable long sessions. Recheck quotas, rights, retention and privacy before deployment. General metadata, automatic latest references and visual review mode remain backlog items.
+See [Roadmap](ROADMAP.md) for release gates and deferred work.
 
 ## Version control and source recovery
 

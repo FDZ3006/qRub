@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Stabilized dialog layout, added motion levels, Cards, quick status filters and categorized settings.
+- Added qRub Companion 0.3.0 for standalone saves, import review, backup, isolated demo pairing and reader checks.
+- Added version 2 evidence, transactional receipts, synthetic migration and legacy confidence review. Existing personal libraries stay on the earlier build.
+
 ### Personal Alpha 2 · Collection navigation · 2026-12-26
 
 - Paginate sorted results in groups of twenty. Add a continuous option, accessible page controls and a range announcement.

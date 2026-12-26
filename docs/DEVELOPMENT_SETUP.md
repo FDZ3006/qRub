@@ -21,20 +21,21 @@ Use Linux Node 24.24 and npm 11 with the prepared Bash environment. From the wor
 
 ```bash
 source private/runtime/env.sh
-cd alpha2
+cd alpha3
 npm run typecheck
 npm run lint
 npm test
 npm run build
 npm run browser
+npm run companion
 bash run-local.sh --preview
 ```
 
 For a new checkout, provision the runtime first and run the dependency and browser setup above before the checks. The local Bash helper is workspace-specific. A compatible Linux environment with the browser cache variable and required libraries also works. The candidate serves built HTML and referenced bundles from build/. Preserve dist/ for existing processes. Rebuild with the server stopped after client changes. Never use a filesystem server on the workspace root. Avoid installing global tools.
 
-In this workspace the candidate is a linked worktree named alpha2 beside project. Start it with Bash, Python 3, flock and fuser available. The normal personal command npm start requires an existing database. For a new, intentionally empty workspace only, run `npm run recover -- --empty` before startup. It refuses an existing state directory. For a first workbook import use the separate procedure in HANDOFF.md. Never initialize over missing or damaged state. Port changes such as `npm start -- 4274` use the same database. Use only one personal process. Stop with Ctrl+C.
+The linked alpha3 worktree uses port 4284 and its own build directory. Stop only that preview before rebuilding. See [Companion](COMPANION.md) for the optional full browser runtime. Do not launch a personal profile for tests.
 
-Unit tests use disposable Linux temporary roots. Browser tests start a dedicated synthetic fixture on an ephemeral port, without the live provider worker. They write synthetic captures outside the repository under the workspace QA directory private/work/QRUB-002.1/latest. Run against the current build. The original smoke fixture is independent. Neither test command initializes, restores or resets a personal profile.
+Unit tests use disposable Linux temporary roots. Browser tests start a dedicated synthetic fixture on an ephemeral port, without the live provider worker. They write synthetic captures outside the repository under the workspace QA directory private/work/QRUB-003/latest. Run against the current build. The original smoke fixture is independent. Neither test command initializes, restores or resets a personal profile.
 
 ## Independent checkout
 

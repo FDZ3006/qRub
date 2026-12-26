@@ -10,7 +10,14 @@ React and TypeScript use a Vite production build behind the same loopback HTTP s
 
 Version 1 uses SQLite user_version, a checked singleton JSON aggregate and a separate content-addressed asset table. Writes take an immediate transaction. The design trades whole-document serialization and history growth for simple atomic recovery at personal scale. State is bounded at 48 MB, 5,000 series and 30,000 history entries. Monitor size as edits accumulate. Split into relational tables before scaling or porting to D1. Keep object storage separate if deployed.
 
+## Current candidate
+
+Gallery uses frame-based motion and a stable root gutter. Cards and List keep explicit reading controls. The extension keeps standalone records separate from each web generation. Web owns paired edits. Browser diagnostics and Linux fixtures establish implementation behavior only. Native Windows permission prompts, real clipboard fidelity and Opera GX remain acceptance gates.
+
 ## Data dictionary
+
+- Version 2 adds optional source evidence, panel anchors and transaction receipts. Restore changes generation and clears receipts. A Continue destination and a Latest observation never establish opened or completed progress. Last Read is separate source evidence. The synthetic reconciliation module can lower confidence for possible legacy destination values after preview without subtracting a chapter. Preserve corrections and require revision checks.
+
 
 - Book identity is an immutable UUID or a namespaced workbook identifier. Title, aliases, notes, favorite, reading status, publication and archive are independent. Imported rows carry an immutable baseline digest.
 - Sources use per-book IDs, explicit URLs and edition labels. Resume uses an explicit selection first. An unexpected edition switch asks for a choice. Never synthesize chapter URLs. Opening records activity and an opened pointer. Completion requires its own action. Future location data reserves percent, offset, panel and context.
@@ -39,7 +46,7 @@ Local candidate for UAT. Synthetic profiles covered an empty library, 225 record
 
 ## Known limits
 
-No authentication, encryption, browser extension, internal reader or remote synchronization. Host, Origin, Fetch Metadata and request headers constrain browser access. A local process or someone with filesystem access can still read sensitive material. Keep backups private. Headless Chromium and Windows HTTP checks do not establish native browser compatibility. Human review is still needed for match quality, keyboard and screen reader coverage, real zoom and physical devices.
+The web UI has no account login, encryption or remote sync. The [MV3 Companion](COMPANION.md) has standalone storage and an authenticated demo-only interface. Host, Origin, Fetch Metadata and request headers constrain browser access. A local process or someone with filesystem access can still read sensitive material. Keep backups private. Headless Chromium and Windows HTTP checks do not establish native browser compatibility. Human review is still needed for match quality, keyboard and screen reader coverage, real zoom and physical devices.
 
 ## QRUB-001.1 baseline
 
@@ -49,4 +56,4 @@ The local MVP is ready for personal evaluation. Early use identified dense large
 
 The server serves built entry files and referenced bundles. GET /health reports readiness. GET /api returns a sanitized application view and POST /api dispatches validated actions. POST /api/preview stages a bounded replacement. The media route resolves local content hashes. Browser mutations require the same origin and an application header. Synthetic profiles use temporary directories and random ports. The live profile alone runs the optional lookup worker.
 
-The server checks SQLite schema version 1 on open. The library table holds the state document and the assets table holds normalized image bytes. Keeping both together allows a restore to commit atomically. Portable JSON avoids machine-specific paths. Separate pointers and edition-aware comparisons prevent an accidental open from becoming a completed chapter. Tests pair data invariants with browser interactions because successful compilation alone cannot establish those behaviors.
+The server checks SQLite and document versions on open and serves version 2. The library table holds the state document and the assets table holds normalized image bytes. Keeping both together allows a restore to commit atomically. Portable JSON avoids machine-specific paths. Separate pointers and edition-aware comparisons prevent an accidental open from becoming a completed chapter. Tests pair data invariants with browser interactions because successful compilation alone cannot establish those behaviors.
