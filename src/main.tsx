@@ -410,6 +410,15 @@ function App() {
 		document.documentElement.lang = localStorage.lang = lang;
 		document.documentElement.dataset.theme = localStorage.theme = theme;
 	}, [lang, theme]);
+	const [pairCode, pair] = useState("");
+	async function manage(action: string) {
+		try {
+			const res = await request({ action });
+			pair(res.code || t("Revoked", "Dicabut"));
+		} catch {
+			warn("offline");
+		}
+	}
 	const categories = [
 		t("General", "Umum"),
 		t("Appearance", "Tampilan"),
@@ -417,6 +426,7 @@ function App() {
 		t("Covers", "Sampul"),
 		t("Import & export", "Impor & ekspor"),
 		t("About", "Tentang"),
+		"Companion",
 	];
 	function row(title: string, hint: string, control: ReactNode) {
 		return (
@@ -459,7 +469,14 @@ function App() {
 		return next;
 	}, []);
 	useEffect(() => {
-		refresh().catch(() => warn("offline"));
+		const load = () => {
+			if (!guard.current) refresh().catch(() => warn("offline"));
+		};
+		load();
+		if (location.port === "4284") {
+			window.addEventListener("focus", load);
+			return () => window.removeEventListener("focus", load);
+		}
 	}, [refresh]);
 	useEffect(() => {
 		if (
@@ -657,17 +674,20 @@ function App() {
 				/(?:^|[/-])(?:chapter|episode|read)(?:[/-]|$)/i.test(
 					new URL(s.url).pathname,
 				));
-		const label = reading
-			? b.position !== null
-				? t("Continue", "Lanjut baca")
-				: s.number === "1" ||
-						s.number === "0" ||
-						/\/(?:chapter|episode|read)[/-](?:1|0)\/?$/i.test(
-							new URL(s.url).pathname,
-						)
-					? t("Start reading", "Mulai baca")
-					: t("Open reader", "Buka bacaan")
-			: t("Open series", "Buka seri");
+		const label =
+			s?.kind === "resume" && s.number
+				? t("Continue Ch. ", "Lanjut Ch. ") + s.number
+				: reading
+					? b.position !== null
+						? t("Continue", "Lanjut baca")
+						: s.number === "1" ||
+								s.number === "0" ||
+								/\/(?:chapter|episode|read)[/-](?:1|0)\/?$/i.test(
+									new URL(s.url).pathname,
+								)
+							? t("Start reading", "Mulai baca")
+							: t("Open reader", "Buka bacaan")
+					: t("Open series", "Buka seri");
 		return s ? (
 			<a
 				className={wide ? "resume wide" : "resume"}
@@ -1377,6 +1397,55 @@ function App() {
 											</label>
 										</>
 									)}
+									{category === 6 && (
+										<>
+											<h2>qRub Companion</h2>
+											{data.demo && location.port === "4284" ? (
+												<>
+													<p>
+														{t(
+															"Demo only. Pairing grants library read, import and position updates for 24 hours or until restart. A new code revokes existing connections.",
+															"Khusus Demo. Pairing memberi akses baca koleksi, impor dan pembaruan posisi selama 24 jam atau hingga restart. Kode baru mencabut koneksi lama.",
+														)}
+													</p>
+													<button
+														type="button"
+														className="primary"
+														onClick={() => manage("pair")}
+													>
+														{t("Create code", "Buat kode")}
+													</button>
+													<button
+														type="button"
+														onClick={() => manage("revoke")}
+													>
+														{t("Revoke", "Cabut akses")}
+													</button>
+													<h2 role="status">{pairCode}</h2>
+													<p>
+														{t(
+															"One use within two minutes. Enter in the extension only.",
+															"Sekali pakai dalam dua menit. Masukkan hanya di ekstensi.",
+														)}
+													</p>
+													<a
+														href="/demo/library/1"
+														target="_blank"
+														rel="noreferrer"
+													>
+														{t("Open sample collection", "Buka koleksi contoh")}
+													</a>
+												</>
+											) : (
+												<p>
+													{t(
+														"Pairing is limited to the 4284 demo.",
+														"Pairing hanya untuk demo 4284.",
+													)}
+												</p>
+											)}
+										</>
+									)}
 									{category === 5 && (
 										<>
 											<h2>qRub · {data.demo ? "Demo" : "Personal"}</h2>
@@ -1878,6 +1947,17 @@ function App() {
 						)}
 						{modal === "detail" && d && selected && (
 							<>
+								{selected.evidence?.map((v) => (
+									<p key={v.source}>
+										{v.via} · {v.edition} · {v.observed.slice(0, 10)} ·{" "}
+										{v.status}
+										<br />
+										{t("Read", "Terbaca")} {v.read ?? "?"} {t("of", "dari")}{" "}
+										{v.latest ?? "?"}{" "}
+										{v.next &&
+											" · " + t("Continue Ch. ", "Lanjut Ch. ") + v.next}
+									</p>
+								))}
 								<div className="summary">
 									<Cover
 										key={selected.id}

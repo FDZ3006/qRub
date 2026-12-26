@@ -113,6 +113,8 @@ export async function stage(store: Store, text: string) {
 		check(buf && sha(buf) === id, "missingAsset");
 		images.set(id, await raster(buf, false));
 	}
+	s.version = 2;
+	delete s.receipts;
 	s.mode = "off";
 	s.generation = randomUUID();
 	for (const b of s.books)
@@ -124,7 +126,11 @@ export function replace(
 	staged: Awaited<ReturnType<typeof stage>>,
 	expected: string,
 ) {
-	check(sha(JSON.stringify(store.read())) === expected, "conflict");
+	check(
+		store.read().version === 2 &&
+			sha(JSON.stringify(store.read())) === expected,
+		"conflict",
+	);
 	store.snapshot();
 	store.transaction((s) => {
 		check(sha(JSON.stringify(s)) === expected, "conflict");

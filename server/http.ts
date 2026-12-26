@@ -1,3 +1,5 @@
+import { bridge } from "./bridge.ts";
+import { demoPage } from "./demo.ts";
 import { Discovery } from "./discovery.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { join } from "node:path";
@@ -24,8 +26,10 @@ export function serve(store: Store, port: number) {
 	check(
 		live
 			? port >= 4200 && port <= 4299
-			: port === 0 || port === 4282 || port === 4283,
+			: port === 0 || port === 4282 || port === 4284,
 	);
+	check(store.read().version === 2, "migration-required");
+	const companion = !live && port === 4284 ? bridge(store) : null;
 	recover(store);
 	let dex = new Discovery(store);
 	let preview:
@@ -65,6 +69,37 @@ export function serve(store: Store, port: number) {
 				addr = server.address();
 			check(addr && typeof addr === "object");
 			if (
+				companion &&
+				req.url === "/companion" &&
+				req.method === "POST" &&
+				host === "localhost:4284"
+			) {
+				const origin = req.headers.origin;
+				if (
+					!origin ||
+					!/^chrome-extension:\/\/[a-p]{32}$/.test(origin) ||
+					req.headers["x-qrub"] !== "companion-v1" ||
+					req.headers["content-type"] !== "application/json"
+				)
+					return send({}, 403);
+				try {
+					return send(
+						await companion.handle(
+							origin,
+							req.headers.authorization,
+							JSON.parse((await body(req, 4e6)).toString()),
+						),
+					);
+				} catch (e) {
+					const reason = e instanceof Error ? e.message : "";
+					return send(
+						{},
+						reason === "conflict" ? 409 : reason === "denied" ? 403 : 400,
+					);
+				}
+			}
+
+			if (
 				!["localhost:" + addr.port, "127.0.0.1:" + addr.port].includes(
 					host || "",
 				) ||
@@ -77,6 +112,10 @@ export function serve(store: Store, port: number) {
 				return send({}, 403);
 			const url = req.url || "";
 			if (req.method === "GET") {
+				if (companion && url.startsWith("/demo/")) {
+					const page = demoPage(url, store);
+					if (page) return send(page, 200, "text/html; charset=utf-8");
+				}
 				if (url === "/") return send(html, 200, "text/html; charset=utf-8");
 				if (staticFiles.has(url)) {
 					const p = join(dist, url);
@@ -127,6 +166,8 @@ export function serve(store: Store, port: number) {
 			}
 			check(url === "/api");
 			const msg = JSON.parse((await body(req, 9e6)).toString());
+			if (companion && ["pair", "revoke"].includes(msg.action))
+				return send(companion.manage(msg.action === "revoke"));
 			if (msg.action === "cancel") {
 				preview = undefined;
 				return send({});

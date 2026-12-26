@@ -1,0 +1,275 @@
+import { randomBytes, randomUUID, randomInt } from "node:crypto";
+import { z } from "zod";
+import {
+	blank,
+	book,
+	key,
+	pointer,
+	target,
+	duplicates,
+} from "../src/domain.ts";
+import { entry, cleanLink, type Entry } from "../src/transfer.ts";
+import { check, record, sha, type Store, type State } from "./state.ts";
+import { raster } from "./covers.ts";
+
+const event = z.strictObject({
+	version: z.literal(1),
+	id: z.uuid(),
+	profile: key,
+	items: z
+		.array(
+			z.strictObject({
+				op: z.enum(["new", "link", "position", "anchor", "open", "complete"]),
+				id: key,
+				rev: z.int().nonnegative(),
+				row: z.record(z.string(), z.string()).optional(),
+				value: z.string().trim().max(80).optional(),
+				anchor: pointer.optional(),
+				separate: z.boolean().optional(),
+			}),
+		)
+		.min(1)
+		.max(200),
+});
+function safe(url?: string) {
+	try {
+		return cleanLink(url || "");
+	} catch {
+		return "";
+	}
+}
+export function catalog(s: State) {
+	return s.books.map((b) => {
+		const links = b.sources.map((x) => safe(x.url)).filter(Boolean);
+		const proof = b.evidence?.[0];
+		return {
+			id: b.id,
+			rev: b.revision,
+			title: b.title,
+			aliases: b.aliases,
+			links,
+			url: links[0] || "",
+			resume: safe(target(b)?.url),
+			position: b.position || "",
+			edition: b.scope,
+			archived: b.archived,
+			via: "web",
+			next: proof?.next || "",
+			latest: b.latest || "",
+			lastRead: proof?.read || "",
+			status: b.status,
+			anchors: b.anchors || [],
+		};
+	});
+}
+export async function apply(store: Store, raw: unknown) {
+	const e = event.parse(raw),
+		digest = sha(JSON.stringify(e));
+	const seen = (s: State) => {
+		check(s.generation === e.profile, "conflict");
+		const prev = s.receipts?.[e.id];
+		if (prev) check(prev === digest, "conflict");
+		return !!prev;
+	};
+	if (seen(store.read())) return e.id;
+	const assets = new Map<string, Buffer>();
+	for (const item of e.items) {
+		if (item.row) {
+			const row = entry(item.row as Entry);
+			if (row.artwork)
+				assets.set(item.id, await raster(Buffer.from(row.artwork, "base64")));
+		}
+	}
+	if (e.items.some((i) => i.row)) store.snapshot();
+	store.transaction((s) => {
+		if (seen(s)) return;
+		for (const { op, id, rev, row, value, anchor, separate } of e.items) {
+			const old = s.books.find((x) => x.id === id);
+			check(
+				op === "new"
+					? !old && rev === 0
+					: old && old.revision === rev && !old.archived,
+				"conflict",
+			);
+			const before = old ? structuredClone(old) : null;
+			if (op === "new" || op === "link") {
+				check(row);
+				const r = entry(row as Entry);
+				const b = old || blank(id, r.title);
+				const edition = r.edition || (r.url ? new URL(r.url).hostname : "");
+				if (!old)
+					check(
+						separate || !duplicates(s.books, r.title, r.url).length,
+						"conflict",
+					);
+				function add(url: string | undefined, kind: string, number?: string) {
+					if (!url) return null;
+					check(
+						!s.books.some(
+							(x) => x.id !== id && x.sources.some((y) => safe(y.url) === url),
+						),
+						"conflict",
+					);
+					const existing = b.sources.find((x) => x.url === url);
+					if (existing) {
+						check(existing.edition === edition, "conflict");
+						return existing.id;
+					}
+					const source = randomUUID();
+					b.sources.push({
+						id: source,
+						name: new URL(url).hostname,
+						edition,
+						url,
+						kind,
+						number: number || null,
+					});
+					return source;
+				}
+				const source = add(r.url, "primary"),
+					resume = add(r.resume, "resume", r.next);
+				add(r.latestUrl, "latest", r.latest);
+				if (old)
+					check(b.sources.length !== (before?.sources.length ?? 0), "conflict");
+				if (!old) {
+					b.preferred = source || resume;
+					b.resume = resume;
+					b.scope = b.latestScope = edition;
+					b.position = r.position || r.lastRead || null;
+					b.certainty = r.position
+						? "confirmed"
+						: r.lastRead
+							? "imported"
+							: "unknown";
+					b.latest = r.latest || null;
+					b.observed = r.observed || new Date().toISOString();
+					if (r.status === "Reading") b.status = "Reading";
+					s.books.unshift(b);
+				}
+				if (source || resume)
+					(b.evidence ??= []).push({
+						source: source || resume || "",
+						edition,
+						via: r.via,
+						observed: r.observed || new Date().toISOString(),
+						read: r.lastRead || null,
+						next: r.next || null,
+						status: r.status || "",
+						cover: r.cover || null,
+						destination: r.resume || null,
+						latest: r.latest || null,
+						latestUrl: r.latestUrl || null,
+					});
+				const asset = assets.get(id);
+				if (asset && !b.cover.locked && !b.cover.asset)
+					b.cover = {
+						...b.cover,
+						asset: store.put(asset),
+						state: "manual",
+						locked: true,
+					};
+				else if (!old && r.cover?.startsWith("https://"))
+					b.cover = { ...b.cover, state: "restricted", ref: r.cover };
+				book.parse(b);
+				record(s, b, old ? "source" : "import", before);
+			} else {
+				check(old);
+				if (op === "position" || op === "complete") {
+					check(value !== undefined && (op !== "complete" || value));
+					old.position = value || null;
+					old.certainty = value ? "confirmed" : "unknown";
+					if (op === "complete")
+						old.completed = { label: value, scope: old.scope };
+					record(s, old, op === "complete" ? "completed" : "progress", before);
+				} else {
+					check(anchor && cleanLink(anchor.url) === anchor.url);
+					const src = old.sources.find(
+						(x) =>
+							x.url.split("#")[0] === anchor.url.split("#")[0] &&
+							x.number === anchor.chapter,
+					);
+					check(src, "conflict");
+					if (op === "open") {
+						old.opened = { scope: src.edition, label: anchor.chapter };
+						old.last = src.id;
+						record(s, old, "opened", before);
+					} else {
+						old.anchors = [
+							...(old.anchors || []).filter((a) => a.url !== anchor.url),
+							{ ...anchor, edition: src.edition },
+						].slice(-300);
+						old.activity = Date.now();
+						old.revision++;
+					}
+				}
+				book.parse(old);
+			}
+		}
+		(s.receipts ??= {})[e.id] = digest;
+	});
+	return e.id;
+}
+export function bridge(store: Store) {
+	let code = "",
+		expires = 0,
+		attempts = 0,
+		profile = "";
+	const clients = new Map<
+		string,
+		{ origin: string; profile: string; until: number; client: string }
+	>();
+	return {
+		manage(revoke: boolean) {
+			clients.clear();
+			attempts = 0;
+			profile = store.read().generation;
+			code = revoke ? "" : String(randomInt(1e7, 1e8));
+			expires = Date.now() + 120000;
+			return { code, expires };
+		},
+		async handle(origin: string, auth: string | undefined, raw: unknown) {
+			const generation = store.read().generation;
+			if (!auth) {
+				const m = z
+					.strictObject({ code: z.string().regex(/^\d{8}$/), client: z.uuid() })
+					.parse(raw);
+				check(
+					code &&
+						++attempts <= 5 &&
+						Date.now() < expires &&
+						code === m.code &&
+						profile === generation,
+					"denied",
+				);
+				code = "";
+				const token = randomBytes(32).toString("hex");
+				clients.set(sha(token), {
+					origin,
+					profile,
+					until: Date.now() + 86400000,
+					client: m.client,
+				});
+				return { profile, token, books: catalog(store.read()), name: "Demo" };
+			}
+			const m = z
+				.strictObject({
+					profile: key,
+					client: z.uuid(),
+					event: event.optional(),
+				})
+				.parse(raw);
+			const c = clients.get(sha(auth));
+			check(
+				c &&
+					c.client === m.client &&
+					c.origin === origin &&
+					c.profile === generation &&
+					m.profile === generation &&
+					Date.now() < c.until,
+				"denied",
+			);
+			const ack = m.event ? await apply(store, m.event) : null;
+			return { ack, books: catalog(store.read()) };
+		},
+	};
+}

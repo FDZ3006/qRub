@@ -87,6 +87,14 @@ export const cover = z.strictObject({
 	next: z.number().nonnegative().default(0),
 });
 const facts = z.record(z.string().regex(/^[A-Z]{1,3}$/), z.string().max(32768));
+export const pointer = z.strictObject({
+	url,
+	chapter: label.unwrap(),
+	percent: z.number().min(0).max(100),
+	panel: z.number().int().min(0).max(5000),
+	offset: z.number().min(-1).max(1),
+	width: z.number().int().positive().max(50000),
+});
 const point = z.strictObject({ label, scope: short });
 export const book = z
 	.strictObject({
@@ -136,6 +144,28 @@ export const book = z
 			.optional(),
 		activity: z.number().nonnegative(),
 		cover,
+		evidence: z
+			.array(
+				z.strictObject({
+					source: key,
+					edition: short,
+					via: short,
+					observed: short,
+					read: label,
+					next: label,
+					status: short,
+					cover: url.nullable(),
+					destination: url.nullable(),
+					latest: label,
+					latestUrl: url.nullable(),
+				}),
+			)
+			.max(200)
+			.optional(),
+		anchors: z
+			.array(pointer.extend({ edition: short }))
+			.max(300)
+			.optional(),
 		location: z
 			.strictObject({
 				percent: z.number().min(0).max(100),

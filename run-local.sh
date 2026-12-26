@@ -9,7 +9,7 @@ mode=${1:---personal}
 port=4273
 case "$mode" in
   --demo) port=4282 ;;
-  --preview) port=4283 ;;
+  --preview) port=4284 ;;
   42[0-9][0-9]) port=$mode ;;
   --personal|--check) ;;
   --baseline)

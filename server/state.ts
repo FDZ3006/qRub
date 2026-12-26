@@ -45,7 +45,10 @@ export const event = z.strictObject({
 	undone: z.boolean(),
 });
 export const schema = z.strictObject({
-	version: z.literal(1),
+	version: z.union([z.literal(1), z.literal(2)]),
+	receipts: z
+		.record(z.string().uuid(), z.string().regex(/^[a-f0-9]{64}$/))
+		.optional(),
 	generation: key,
 	books: z.array(book).max(5000),
 	history: z.array(event).max(30000),
@@ -57,7 +60,7 @@ export const schema = z.strictObject({
 });
 export type State = z.infer<typeof schema>;
 export const initial = (): State => ({
-	version: 1,
+	version: 2,
 	generation: randomUUID(),
 	books: [],
 	history: [],
@@ -136,14 +139,17 @@ export class Store {
 		this.db.exec("PRAGMA busy_timeout=3000; PRAGMA synchronous=FULL;");
 		if (create) {
 			this.db.exec(
-				"BEGIN; CREATE TABLE library(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL CHECK(json_valid(data))); CREATE TABLE assets(id TEXT PRIMARY KEY, data BLOB NOT NULL); PRAGMA user_version=1;",
+				"BEGIN; CREATE TABLE library(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL CHECK(json_valid(data))); CREATE TABLE assets(id TEXT PRIMARY KEY, data BLOB NOT NULL); PRAGMA user_version=2;",
 			);
 			this.db
 				.prepare("INSERT INTO library VALUES(1,?)")
 				.run(JSON.stringify(initial()));
 			this.db.exec("COMMIT");
 		}
-		check(this.db.prepare("PRAGMA user_version").get()?.user_version === 1);
+		check(
+			this.db.prepare("PRAGMA user_version").get()?.user_version ===
+				this.read().version,
+		);
 		validate(this.read());
 	}
 	read(): State {
@@ -153,11 +159,21 @@ export class Store {
 			),
 		);
 	}
+	upgrade() {
+		check(this.read().version === 1 && this.root.startsWith("/tmp/qrub-"));
+		const snapshot = this.snapshot();
+		this.transaction((s) => {
+			s.version = 2;
+			this.db.exec("PRAGMA user_version=2");
+		});
+		return snapshot;
+	}
 	transaction(fn: (s: State) => void) {
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
 			const s = this.read();
 			fn(s);
+			check(s.version === 2, "migration-required");
 			check(s.history.length <= 30000 && s.books.length <= 5000);
 			const data = JSON.stringify(s);
 			check(Buffer.byteLength(data) < 48e6, "limit");
