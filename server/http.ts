@@ -1,3 +1,4 @@
+import { Discovery } from "./discovery.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { readFileSync, realpathSync } from "node:fs";
@@ -20,8 +21,9 @@ async function body(req: IncomingMessage, max: number) {
 }
 export function serve(store: Store, port: number) {
 	const live = store.root === personal;
-	check(live ? port >= 4200 && port <= 4299 : port === 0);
+	check(live ? port >= 4200 && port <= 4299 : port === 0 || port === 4282);
 	recover(store);
+	let dex = new Discovery(store);
 	let preview:
 		| {
 				token: string;
@@ -87,8 +89,10 @@ export function serve(store: Store, port: number) {
 					const img = store.asset(id);
 					if (img) return send(img, 200, "image/webp");
 				}
-				if (url === "/api" && req.headers["x-qrub"] === "1")
-					return send(view(store.read()));
+				if (url === "/api" && req.headers["x-qrub"] === "1") {
+					const s = store.read();
+					return send({ ...view(s), demo: !live, dex: dex.view(s.books) });
+				}
 				return send({}, 404);
 			}
 			if (
@@ -134,6 +138,7 @@ export function serve(store: Store, port: number) {
 				replace(store, preview.staged, preview.hash);
 				preview = undefined;
 				images.clear();
+				dex = new Discovery(store);
 				return send({});
 			}
 			if (msg.action === "export")
@@ -143,6 +148,12 @@ export function serve(store: Store, port: number) {
 						z.enum(["csv", "json", "portable"]).parse(msg.value),
 					),
 				});
+			if (typeof msg.action === "string" && msg.action.startsWith("dex")) {
+				check(live);
+				if (msg.action === "dexImage")
+					return send(await dex.image(msg), 200, "image/webp");
+				return send(dex.command(msg));
+			}
 			if (msg.action === "image") {
 				const s = store.read();
 				check(
@@ -165,7 +176,8 @@ export function serve(store: Store, port: number) {
 						store.read().mode === "on" &&
 							store.read().generation === s.generation,
 					);
-					if (images.size >= 50) images.delete(images.keys().next().value!);
+					const oldest = images.keys().next().value;
+					if (images.size >= 50 && oldest !== undefined) images.delete(oldest);
 					images.set(msg.value, data);
 				}
 				return send(images.get(msg.value), 200, "image/webp");
@@ -201,7 +213,9 @@ export function serve(store: Store, port: number) {
 				if (busy) return;
 				busy = true;
 				try {
-					await tick(store);
+					const jobs = await Promise.allSettled([tick(store), dex.tick()]);
+					if (jobs.some((j) => j.status === "rejected"))
+						console.warn("Cover queue unavailable");
 				} catch {
 					console.warn("Cover queue unavailable");
 				} finally {
@@ -218,6 +232,7 @@ export function serve(store: Store, port: number) {
 if (import.meta.main) {
 	process.umask(0o077);
 	try {
+		check(process.env.QRUB_LOCAL_LAUNCHER === "1", "launcher");
 		const port = Number(process.argv[2] ?? 4273);
 		const app = serve(new Store(personal), port);
 		app.on("listening", () => console.log("qRub http://localhost:" + port));

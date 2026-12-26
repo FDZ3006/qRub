@@ -3,7 +3,7 @@
 	"private": true,
 	"scripts": {
 		"smoke": "playwright test tests/smoke.spec.js --workers=1",
-		"start": "node server/http.ts",
+		"start": "bash run-local.sh",
 		"build": "vite build",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome lint src server --max-diagnostics=10",
