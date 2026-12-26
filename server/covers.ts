@@ -41,7 +41,13 @@ export function allowed(u: URL) {
 		!u.port &&
 		!u.username &&
 		!u.password &&
-		((u.hostname === "openlibrary.org" && u.pathname === "/search.json") ||
+		((u.hostname === "api.mangadex.org" && u.pathname === "/manga") ||
+			(u.hostname === "uploads.mangadex.org" &&
+				/^\/covers\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(?:jpg|png|jpeg|webp)\.256\.jpg$/.test(
+					u.pathname,
+				) &&
+				!u.search) ||
+			(u.hostname === "openlibrary.org" && u.pathname === "/search.json") ||
 			(u.hostname === "covers.openlibrary.org" &&
 				/^\/b\/id\/\d{1,10}-M\.jpg$/.test(u.pathname)) ||
 			(u.hostname === "archive.org" &&
@@ -67,7 +73,7 @@ export class Slow extends Error {
 		this.delay = delay;
 	}
 }
-async function get(u: URL, hops = 0): Promise<Buffer> {
+export async function get(u: URL, hops = 0): Promise<Buffer> {
 	check(allowed(u) && hops <= 3);
 	const all = await Promise.race([
 		lookup(u.hostname, { all: true, family: 4 }),
@@ -81,10 +87,13 @@ async function get(u: URL, hops = 0): Promise<Buffer> {
 			u,
 			{
 				agent: false,
+				minVersion: u.hostname.endsWith("mangadex.org") ? "TLSv1.3" : "TLSv1.2",
 				family: 4,
 				lookup: (_h, _o, cb) => cb(null, all[0].address, 4),
 				signal: AbortSignal.timeout(12000),
-				headers: { "User-Agent": "qRub/1.0 (personal reading tracker)" },
+				headers: {
+					"User-Agent": "qRub/0.1.0-alpha.2 (personal reading tracker)",
+				},
 			},
 			(res) => {
 				const status = res.statusCode ?? 0;
@@ -101,13 +110,15 @@ async function get(u: URL, hops = 0): Promise<Buffer> {
 								new Slow(
 									Math.max(
 										60000,
+										Number(res.headers["x-ratelimit-retry-after"]) * 1000 -
+											Date.now() || 0,
 										Number(r) * 1000 || Date.parse(r || "") - Date.now() || 0,
 									),
 								),
 							);
 							return;
 						}
-						no(Error("provider"));
+						no(Error("provider " + status));
 					} catch {
 						no(Error("redirect"));
 					}
@@ -130,6 +141,10 @@ async function get(u: URL, hops = 0): Promise<Buffer> {
 	if (Buffer.isBuffer(result)) return result;
 	check(
 		result.hostname !== "openlibrary.org" && u.hostname !== "openlibrary.org",
+	);
+	check(
+		!u.hostname.endsWith("mangadex.org") &&
+			!result.hostname.endsWith("mangadex.org"),
 	);
 	return get(result, hops + 1);
 }
@@ -172,7 +187,9 @@ export async function search(titles: string[]) {
 export function choose(b: Book, options: Candidate[]) {
 	const supported = options.filter(
 		(o) =>
-			normalize(o.title) === normalize(b.title) &&
+			[b.title, ...b.aliases].some(
+				(n) => normalize(o.title) === normalize(n),
+			) &&
 			b.sources.some(
 				(s) =>
 					new URL(s.url).origin === "https://openlibrary.org" &&
@@ -226,7 +243,8 @@ export async function tick(store: Store, provider = search, now = Date.now()) {
 	const token = now + 60000;
 	store.transaction((s) => {
 		for (const job of jobs) {
-			const b = s.books.find((v) => v.id === job.id)!;
+			const b = s.books.find((v) => v.id === job.id);
+			check(b);
 			check(
 				s.mode === "on" &&
 					b.cover.state === "queued" &&
@@ -250,8 +268,7 @@ export async function tick(store: Store, provider = search, now = Date.now()) {
 		for (const job of jobs) {
 			const b = s.books.find((v) => v.id === job.id);
 			if (
-				!b ||
-				b.cover.state !== "loading" ||
+				b?.cover.state !== "loading" ||
 				b.cover.next !== token ||
 				s.generation !== current.generation
 			)
@@ -268,7 +285,12 @@ export async function tick(store: Store, provider = search, now = Date.now()) {
 			}
 			if (result) {
 				const candidates = result
-					.filter((c) => normalize(c.title).includes(normalize(b.title)))
+					.filter(
+						(c) =>
+							[b.title, ...b.aliases].some(
+								(n) => normalize(c.title) === normalize(n),
+							) || normalize(c.title).includes(normalize(b.title)),
+					)
 					.slice(0, 6);
 				const choice = choose(b, candidates);
 				c.state = choice

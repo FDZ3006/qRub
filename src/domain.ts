@@ -213,7 +213,7 @@ export function gap(b: Book) {
 	)
 		return null;
 	if (b.position === b.latest) return 0;
-	if (!/^\d+$/.test(b.position!) || !/^\d+$/.test(b.latest)) return null;
+	if (!/^\d+$/.test(b.position ?? "") || !/^\d+$/.test(b.latest)) return null;
 	return l - p;
 }
 export function shelf(b: Book) {
@@ -231,9 +231,9 @@ export function step(b: Book) {
 		!b.sources.length || (source && source.edition === b.scope);
 	return compatible &&
 		reliable(b) &&
-		/^\d{1,11}$/.test(b.position!) &&
+		/^\d{1,11}$/.test(b.position ?? "") &&
 		b.scope &&
-		(!b.latest || (gap(b) !== null && gap(b)! > 0))
+		(!b.latest || (gap(b) ?? 0) > 0)
 		? String(Number(b.position) + 1)
 		: null;
 }
@@ -254,15 +254,59 @@ export function matches(b: Book, s: string) {
 		normalize(v).includes(normalize(s)),
 	);
 }
+export function linkKey(v: string) {
+	return validURL(v) ? new URL(v).href : v;
+}
 export function duplicates<T extends Book>(
 	books: T[],
 	title: string,
 	link: string,
 ) {
+	const url = linkKey(link);
+	const titleKey = normalize(title);
 	return books.filter(
 		(b) =>
-			b.sources.some((s) => s.url === link) ||
-			(title &&
-				[b.title, ...b.aliases].some((v) => normalize(v) === normalize(title))),
+			(link && b.sources.some((s) => linkKey(s.url) === url)) ||
+			(title && [b.title, ...b.aliases].some((v) => normalize(v) === titleKey)),
 	);
+}
+
+export const positionTypes = [
+	"Known",
+	"Estimated",
+	"Forgotten",
+	"Unsure",
+	"Planned",
+] as const;
+export function positionType(
+	b: Book & { info?: { answer?: string; reason?: string } },
+) {
+	if (reliable(b)) return "Known";
+	if (b.certainty === "estimated" && numeric(b.position) !== null)
+		return "Estimated";
+	if (!b.position && b.status === "Plan to Read") return "Planned";
+	if (
+		!b.position &&
+		/sudah baca.*lupa|lupa posisi/i.test(b.info?.answer || b.info?.reason || "")
+	)
+		return "Forgotten";
+	return "Unsure";
+}
+export function estimate(b: Book) {
+	if (
+		positionType(b) !== "Estimated" ||
+		!b.scope ||
+		b.scope !== b.latestScope ||
+		b.stale
+	)
+		return null;
+	const p = numeric(b.position),
+		l = numeric(b.latest);
+	return p !== null &&
+		l !== null &&
+		l >= p &&
+		/^\d+$/.test(b.position ?? "") &&
+		/^\d+$/.test(b.latest ?? "")
+		? l - p
+		: null;
 }

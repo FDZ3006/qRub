@@ -68,41 +68,52 @@ export function mutate(
 			changeMode(s, z.enum(["on", "off", "paused"]).parse(msg.value));
 			return;
 		}
-		if (msg.action === "add") {
-			const title = z.string().trim().max(512).parse(msg.title),
-				url = z.string().trim().parse(msg.url);
-			check((title || url) && (!url || validURL(url)));
-			check(
-				msg.force === true || !duplicates(s.books, title, url).length,
-				"duplicate",
-			);
-			const b = blank(
-				randomUUID(),
-				title ||
-					"[" +
-						new URL(url).hostname +
-						"] " +
-						new URL(url).pathname.slice(0, 120),
-			);
-			if (url) {
-				const name = new URL(url).hostname;
-				b.sources.push({
-					name,
-					url,
-					id: "main",
-					kind: "page",
-					edition: name,
-					number: null,
-				});
-				b.preferred = "main";
-				b.scope = name;
-				b.latestScope = name;
+		if (msg.action === "add" || msg.action === "bulk") {
+			const rows =
+				msg.action === "add"
+					? [msg]
+					: z
+							.array(z.object({ title: z.string(), url: z.string() }))
+							.min(1)
+							.max(200)
+							.parse(msg.rows);
+			for (const row of rows) {
+				const title = z.string().trim().max(512).parse(row.title),
+					url = z.string().trim().parse(row.url);
+				check((title || url) && (!url || validURL(url)));
+				check(
+					(msg.action === "add" && msg.force === true) ||
+						!duplicates(s.books, title, url).length,
+					"duplicate",
+				);
+				const b = blank(
+					randomUUID(),
+					title ||
+						"[" +
+							new URL(url).hostname +
+							"] " +
+							new URL(url).pathname.slice(0, 120),
+				);
+				if (url) {
+					const name = new URL(url).hostname;
+					b.sources.push({
+						name,
+						url,
+						id: "main",
+						kind: "page",
+						edition: name,
+						number: null,
+					});
+					b.preferred = "main";
+					b.scope = name;
+					b.latestScope = name;
+				}
+				enqueue(b, s.mode);
+				book.parse(b);
+				s.books.unshift(b);
+				record(s, b, "add");
+				selected = b.id;
 			}
-			enqueue(b, s.mode);
-			book.parse(b);
-			s.books.unshift(b);
-			record(s, b, "add");
-			selected = b.id;
 			return;
 		}
 		const b = s.books.find((b) => b.id === msg.id);
@@ -112,7 +123,7 @@ export function mutate(
 		if (msg.action === "undo") {
 			const h = s.history.find((h) => h.id === msg.event && h.book === b.id);
 			check(
-				h && h.before && !h.undone && !["undo", "cover"].includes(h.kind),
+				h?.before && !h.undone && !["undo", "cover"].includes(h.kind),
 				"conflict",
 			);
 			for (const k of [
@@ -141,6 +152,7 @@ export function mutate(
 			kind = "opened";
 		} else if (msg.action === "cover") {
 			kind = "cover";
+			check(!msg.batch || !b.cover.locked, "conflict");
 			const base = { tries: 0, next: 0, locked: false };
 			if (upload)
 				b.cover = {
