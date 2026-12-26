@@ -8,6 +8,8 @@ Group search and Quick Save in the masthead. Keep secondary destinations and exa
 
 Cards lift artwork on focus or hover over 190ms. Persistent actions include resume and a menu available by touch. Details slide from the right over 260ms and become a bottom sheet on small screens. Restore focus and retain scroll on dismissal. Put provenance, edition and confidence behind disclosure. Respect reduced motion, system theme and language. Use --accent and --on for primary actions and --wash for secondary selections. Motion indicates interaction only.
 
-Default to 20 results per page after sorting and filtering. Keep shelves independent. Show the result range above the grid and the full page selector below. Continuous scrolling and Focus are independent device preferences. Keep search terms in memory.
+Default to 20 results per page after sorting and filtering. Keep shelves independent. Show the result range above the grid and the full page selector below. Continuous scrolling and motion are independent device preferences. Keep search terms in memory.
 
-Focus highlights one visible row after scroll settles. Measure card boxes and transform only their artwork. The nearest row stays full size with a small lift. Adjacent media scale to 95%. A moving pointer or keyboard focus takes priority. Reduced motion keeps static emphasis.
+Use a stable root gutter for dialogs. Keep Gallery, Cards and List together and put reading states above position filters. Cards use two columns on desktop, with metadata beside the cover. Group preferences by category with labeled segments and mobile navigation. Shelf size has five discrete choices.
+
+In Appearance, Off preserves a still gallery. Subtle and Expressive scale visible artwork with distance from the reading center down to 95.5% and 90%. Batch reads before writes in each animation frame. Reduced motion uses a static outline. Never transform the hit target.

@@ -1,3 +1,6 @@
+html {
+	scrollbar-gutter: stable;
+}
 :root {
 	--art-ink: #fffaf4;
 	--scrim: #10131c66;
@@ -1104,11 +1107,11 @@ nav button:nth-child(n + 4) span {
 	text-underline-offset: 4px;
 }
 @media (prefers-reduced-motion: no-preference) {
-	.grid[data-focus="on"] article:not([data-current]) .jacket {
-		transform: scale(0.95);
+	.grid[data-focus="on"] article .jacket {
+		transform: scale(var(--scale, 1));
+		transition: none;
 	}
 	.grid[data-focus="on"] article[data-current] .jacket {
-		transform: translateY(-4px);
 		box-shadow: 0 6px 14px var(--lift);
 	}
 	.grid[data-focus="on"] article .book:focus-visible .jacket,
@@ -1253,5 +1256,214 @@ fieldset.pager {
 	}
 	.grid .actions .resume {
 		align-self: stretch;
+	}
+}
+.settings {
+	max-width: 1000px;
+}
+.preferences {
+	display: grid;
+	grid-template-columns: 210px minmax(0, 1fr);
+	gap: 32px;
+}
+.categories {
+	display: flex;
+	flex-direction: column;
+}
+.preferences .categories button {
+	justify-content: start;
+}
+.views,
+.statuses,
+.seg,
+.settingRow {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.views,
+.seg {
+	border: 0;
+	padding: 0;
+	background: var(--rail);
+	border-radius: 10px;
+	margin: 0;
+}
+.statuses {
+	margin-bottom: 12px;
+	gap: 4px;
+}
+.tools + .statuses button {
+	font-size: 14px;
+	padding-inline: 10px;
+}
+:is(.categories, .views, .statuses) button[aria-pressed="true"],
+.options .seg label input:checked + span {
+	color: var(--accent);
+	background: var(--wash);
+}
+.options .settingRow,
+.options .order {
+	padding: 16px 0;
+	justify-content: space-between;
+	gap: 12px;
+	border-bottom: 1px solid var(--line);
+}
+.options .settingRow small {
+	display: block;
+	margin-top: 4px;
+}
+.settings .seg label {
+	margin: 0;
+	position: relative;
+	cursor: pointer;
+}
+.seg input {
+	position: absolute;
+	opacity: 0;
+	inset: 0;
+	width: 100%;
+	margin: 0;
+	cursor: pointer;
+}
+.seg input:focus-visible + span {
+	outline: 2px solid var(--accent);
+}
+.options .seg label span {
+	display: grid;
+	place-items: center;
+	min-height: 44px;
+	min-width: 44px;
+	padding: 6px 10px;
+	border-radius: 9px;
+}
+.preferences .options .order label {
+	flex: 1;
+}
+.preferences .options label.check {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.options .check input {
+	appearance: none;
+	min-height: 24px;
+	width: 44px;
+	flex: none;
+	border-radius: 24px;
+	background: var(--muted);
+	padding: 3px;
+	border: 0;
+}
+.options .check input:checked {
+	background: var(--accent);
+}
+.options .check input:before {
+	display: block;
+	content: "";
+	background: var(--paper);
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+}
+.options .check input:checked:before {
+	transform: translateX(20px);
+	background: var(--on);
+}
+.cards {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 24px;
+}
+.cards article {
+	--thumb: 112px;
+	margin: 0;
+	padding-right: 0;
+	justify-content: center;
+}
+.cards .caption {
+	padding-right: 88px;
+}
+.readingMeta p {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+.quickFilters select:last-child {
+	margin-left: auto;
+}
+.mobileCategories {
+	display: none;
+}
+@media (max-width: 960px) {
+	.cards {
+		grid-template-columns: 1fr;
+	}
+}
+@media (max-width: 760px) {
+	.categories {
+		display: none;
+	}
+	.preferences {
+		display: block;
+	}
+	.mobileCategories {
+		display: flex;
+		gap: 8px;
+	}
+	.cards article {
+		--thumb: 93px;
+	}
+	.cards .caption {
+		padding-right: 0;
+	}
+	.views button {
+		padding-inline: 9px;
+	}
+	.tools select {
+		max-width: 36%;
+	}
+	.statuses {
+		gap: 0;
+	}
+	.tools + .statuses button {
+		padding-inline: 7px;
+		font-size: 13px;
+	}
+	.quickFilters select:last-child {
+		grid-column: 1 / -1;
+	}
+	.options .seg label span {
+		padding: 4px 8px;
+	}
+}
+
+@media (max-width: 760px) {
+	.tools + .statuses {
+		margin-bottom: 6px;
+	}
+	.quickFilters {
+		display: flex;
+		align-items: center;
+	}
+	.quickFilters select:last-child {
+		width: auto;
+		order: -1;
+		margin: 0;
+	}
+	.quickFilters select:first-child {
+		flex: 1;
+	}
+	.quickFilters button {
+		min-height: 36px;
+	}
+}
+@media (max-width: 760px) {
+	.quickFilters select:first-child {
+		flex: 1 0 120px;
+	}
+	.tools .views button {
+		padding-inline: 7px;
 	}
 }

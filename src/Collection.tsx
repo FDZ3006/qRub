@@ -71,66 +71,57 @@ function Pager({
 	);
 }
 
-// Only read visible, untransformed card boxes once scrolling settles.
-function observeRows(grid: HTMLElement) {
+// Measure visible slots together before writing any transforms.
+function observeRows(grid: HTMLElement, strength: number) {
 	const visible = new Set<HTMLElement>();
 	const header = document.querySelector(".top"),
 		footer = document.querySelector("footer");
-	let active: HTMLElement[] = [];
-	let timer = 0;
+	let frame = 0;
 	function measure() {
-		const top = header?.getBoundingClientRect().bottom ?? 0;
-		const bottom = window.innerHeight - (footer?.clientHeight ?? 0);
-		const center = (top + bottom) / 2;
-		const rows = new Map<number, { cards: HTMLElement[]; distance: number }>();
-		for (const card of visible) {
-			const box = card.getBoundingClientRect();
-			if (box.bottom <= top || box.top >= bottom) continue;
-			const y = Math.round(box.top);
-			const row = rows.get(y) ?? {
-				cards: [],
-				distance: Math.abs(box.top + box.height / 2 - center),
-			};
-			row.cards.push(card);
-			rows.set(y, row);
+		frame = 0;
+		const top = header?.getBoundingClientRect().bottom ?? 0,
+			bottom = innerHeight - (footer?.clientHeight ?? 0);
+		const half = Math.max(1, (bottom - top) / 2);
+		const cards = Array.from(visible, (el) => ({
+			el,
+			box: (el.querySelector(".slot") ?? el).getBoundingClientRect(),
+		}));
+		const first = grid.firstElementChild
+			?.querySelector(".slot")
+			?.getBoundingClientRect();
+		const last = grid.lastElementChild
+			?.querySelector(".slot")
+			?.getBoundingClientRect();
+		if (!first || !last) return;
+		const center = Math.max(
+			first.top + first.height / 2,
+			Math.min(last.top + last.height / 2, top + half),
+		);
+		const dist = (b: DOMRect) =>
+			Math.abs(Math.round(b.top) + first.height / 2 - center);
+		const nearest = cards.reduce(
+			(a, b) => (dist(a.box) <= dist(b.box) ? a : b),
+			cards[0],
+		);
+		for (const { el, box } of cards) {
+			const scale = (1 - strength * Math.min(1, dist(box) / half)).toFixed(4);
+			if (el.style.getPropertyValue("--scale") !== scale)
+				el.style.setProperty("--scale", scale);
+			if (Math.abs(box.top - nearest.box.top) < 1) {
+				if (!el.dataset.current) el.dataset.current = "true";
+			} else el.removeAttribute("data-current");
 		}
-		const list = [...rows.values()];
-		if (!list.length) return;
-		const bounds = grid.getBoundingClientRect();
-		const pinned = bounds.top >= top - 10 || bounds.bottom <= bottom + 10;
-		const target =
-			bounds.top >= top - 10
-				? list.find((r) =>
-						r.cards.includes(grid.firstElementChild as HTMLElement),
-					)
-				: bounds.bottom <= bottom + 10
-					? list.find((r) =>
-							r.cards.includes(grid.lastElementChild as HTMLElement),
-						)
-					: undefined;
-		const best =
-			target ?? list.reduce((a, b) => (a.distance < b.distance ? a : b));
-		const old = list.find((r) => r.cards.includes(active[0]));
-		const next = (
-			!pinned && old && old.distance < best.distance + 32 ? old : best
-		).cards;
-		if (
-			next.length === active.length &&
-			next.every((el) => active.includes(el))
-		)
-			return;
-		for (const el of active) el.removeAttribute("data-current");
-		for (const el of next) el.dataset.current = "true";
-		active = next;
 	}
 	function schedule() {
-		window.clearTimeout(timer);
-		timer = window.setTimeout(measure, 85);
+		if (!frame) frame = requestAnimationFrame(measure);
 	}
 	const observer = new IntersectionObserver((entries) => {
 		for (const e of entries)
 			if (e.isIntersecting) visible.add(e.target as HTMLElement);
-			else visible.delete(e.target as HTMLElement);
+			else {
+				visible.delete(e.target as HTMLElement);
+				e.target.removeAttribute("data-current");
+			}
 		schedule();
 	});
 	for (const card of grid.children) observer.observe(card);
@@ -149,29 +140,32 @@ function observeRows(grid: HTMLElement) {
 	window.addEventListener("resize", schedule);
 	grid.addEventListener("pointermove", pointer);
 	return () => {
-		window.clearTimeout(timer);
+		cancelAnimationFrame(frame);
 		observer.disconnect();
 		resize.disconnect();
 		window.removeEventListener("scroll", scroll);
 		window.removeEventListener("resize", schedule);
 		grid.removeEventListener("pointermove", pointer);
 		grid.removeAttribute("data-scrolled");
-		for (const el of active) el.removeAttribute("data-current");
+		for (const el of grid.children) {
+			el.removeAttribute("data-current");
+			(el as HTMLElement).style.removeProperty("--scale");
+		}
 	};
 }
 export function Collection<T extends { id: string }>({
 	items,
-	list,
+	view,
 	continuous,
-	focus,
+	motion,
 	card,
 	t,
 	clear,
 }: {
 	items: T[];
-	list: boolean;
+	view: string;
 	continuous: boolean;
-	focus: boolean;
+	motion: string;
 	card: (v: T) => ReactNode;
 	t: Translate;
 	clear: () => void;
@@ -197,9 +191,9 @@ export function Collection<T extends { id: string }>({
 		window.scrollBy(0, el.getBoundingClientRect().top - header - 12);
 	}, [page, number]);
 	useEffect(() => {
-		if (!grid.current || !focus || list || !ids) return;
-		return observeRows(grid.current);
-	}, [focus, list, ids]);
+		if (!grid.current || motion === "off" || view !== "Gallery" || !ids) return;
+		return observeRows(grid.current, motion === "expressive" ? 0.1 : 0.045);
+	}, [motion, view, ids]);
 	function jump(n: number) {
 		if (n === page || n < 1 || n > total) return;
 		moving.current = true;
@@ -245,8 +239,14 @@ export function Collection<T extends { id: string }>({
 			</div>
 			<div
 				ref={grid}
-				className={list ? "compact" : "grid"}
-				data-focus={focus && !list ? "on" : undefined}
+				className={
+					view === "List"
+						? "compact"
+						: view === "Cards"
+							? "compact cards"
+							: "grid"
+				}
+				data-focus={motion !== "off" && view === "Gallery" ? "on" : undefined}
 			>
 				{shown.map((v) => card(v))}
 			</div>

@@ -14,7 +14,8 @@ import {
 	Archive,
 	Settings,
 	ChevronDown,
-	Focus,
+	PanelsTopLeft,
+	GripVertical,
 	ImagePlus,
 	Ellipsis,
 	Search,
@@ -354,13 +355,32 @@ function App() {
 		[q, search] = useState(""),
 		[filters, filter] = useState(emptyFilters),
 		[sort, order] = useState(sorts[0]),
-		[list, toggle] = usePreference("listView"),
+		[category, choose] = useState(0),
+		[layoutMode, setLayoutMode] = useState(
+			localStorage.collectionView ||
+				(localStorage.listView === "true" ? "List" : "Gallery"),
+		),
 		[continuous, setContinuous] = usePreference("continuous"),
-		[focusMode, setFocusMode] = usePreference(
-			"focusMode",
-			!!data?.demo && location.port === "4283",
+		[preference, pickMotion] = useState(
+			localStorage.motion ||
+				(localStorage.focusMode === "false"
+					? "off"
+					: localStorage.focusMode === "true"
+						? "subtle"
+						: ""),
 		),
 		[drawer, menu] = useState(false);
+	const motion =
+		preference ||
+		(data?.demo && location.port === "4284" ? "expressive" : "off");
+	function setMotion(value: string) {
+		localStorage.motion = value;
+		pickMotion(value);
+	}
+	function changeView(value: string) {
+		localStorage.collectionView = value;
+		setLayoutMode(value);
+	}
 	const [lang, language] = useState(localStorage.getItem("lang") || "id"),
 		[theme, paint] = useState(localStorage.getItem("theme") || "system");
 	const [pending, busy] = useState(false),
@@ -390,6 +410,48 @@ function App() {
 		document.documentElement.lang = localStorage.lang = lang;
 		document.documentElement.dataset.theme = localStorage.theme = theme;
 	}, [lang, theme]);
+	const categories = [
+		t("General", "Umum"),
+		t("Appearance", "Tampilan"),
+		t("Home layout", "Tata letak beranda"),
+		t("Covers", "Sampul"),
+		t("Import & export", "Impor & ekspor"),
+		t("About", "Tentang"),
+	];
+	function row(title: string, hint: string, control: ReactNode) {
+		return (
+			<div className="settingRow">
+				<div>
+					<b>{title}</b>
+					<small>{hint}</small>
+				</div>
+				{control}
+			</div>
+		);
+	}
+	function segments(
+		name: string,
+		value: string,
+		values: string[],
+		labels: string[],
+		change: (v: string) => void,
+	) {
+		return (
+			<fieldset className="seg" aria-label={name}>
+				{values.map((v, i) => (
+					<label key={v}>
+						<input
+							type="radio"
+							name={name}
+							checked={v === value}
+							onChange={() => change(v)}
+						/>
+						<span>{labels[i]}</span>
+					</label>
+				))}
+			</fieldset>
+		);
+	}
 	const refresh = useCallback(async () => {
 		const ticket = ++version.current;
 		const next: Data = await request();
@@ -537,6 +599,13 @@ function App() {
 					b.status === "Reading" &&
 					(!b.favorite || layout.hidden.includes("Favorites")),
 			);
+	const favorites = active.filter((b) => b.favorite);
+	const shared =
+		favorites.length === 1 &&
+		continued.length === 1 &&
+		favorites[0] === continued[0] &&
+		!layout.hidden.includes("Favorites") &&
+		!layout.hidden.includes("Continue reading");
 	const value = (b: Item) =>
 		[
 			null,
@@ -690,6 +759,16 @@ function App() {
 						</a>
 					)}
 				</div>
+				{!strip && layoutMode !== "Gallery" && (
+					<div className="readingMeta">
+						<small>
+							{t(b.status)}
+							{b.latest && " · " + t("Latest", "Terbaru") + " " + b.latest}
+							{gap(b) !== null && " · " + t("Gap", "Jarak") + " " + gap(b)}
+						</small>
+						{layoutMode === "Cards" && b.notes && <p>{b.notes}</p>}
+					</div>
+				)}
 				{!strip && (
 					<button
 						type="button"
@@ -970,242 +1049,347 @@ function App() {
 					) : page === "Settings" ? (
 						<div className="settings">
 							<h1>{t("Settings")}</h1>
-							<div className="pair">
-								<label>
-									{t("Language", "Bahasa")}
-									<select
-										value={lang}
-										onChange={(e) => language(e.target.value)}
-									>
-										<option value="id">Indonesia</option>
-										<option value="en">English</option>
-									</select>
-								</label>
-								<label>
-									{t("Theme", "Tema")}
-									<select value={theme} onChange={(e) => paint(e.target.value)}>
-										<option value="system">{t("System", "Sistem")}</option>
-										<option value="light">{t("Light", "Terang")}</option>
-										<option value="dark">{t("Dark", "Gelap")}</option>
-									</select>
-								</label>
-							</div>
-							<details>
-								<summary>{t("Home layout", "Tata letak beranda")}</summary>
-								{option(
-									t("Density", "Kepadatan"),
-									layout.density,
-									["Comfortable", "Balanced", "Compact"],
-									(density) => update({ ...layout, density }),
-								)}
-								<label className="check">
-									<input
-										type="checkbox"
-										checked={layout.wide}
-										onChange={() => update({ ...layout, wide: !layout.wide })}
-									/>
-									{t("Wide view", "Tampilan lebar")}
-								</label>
-								<label>
-									{t("Items per shelf", "Item per rak")}
-									<input
-										type="range"
-										min="1"
-										max="5"
-										value={layout.limit}
-										onChange={(e) =>
-											update({ ...layout, limit: +e.target.value })
-										}
-									/>
-									{layout.limit}
-								</label>
-								{layout.order.map((v, i) => (
-									<div className="row" key={v}>
-										<label className="check">
-											<input
-												type="checkbox"
-												checked={!layout.hidden.includes(v)}
-												onChange={() =>
-													update({
-														...layout,
-														hidden: layout.hidden.includes(v)
-															? layout.hidden.filter((x) => x !== v)
-															: [...layout.hidden, v],
-													})
-												}
-											/>
-											{t(v)}
-										</label>
-										{[-1, 1].map((n) => (
+
+							<div className="preferences">
+								<div className="categories">
+									{categories.map((v, i) => (
+										<button
+											type="button"
+											aria-pressed={category === i}
+											key={v}
+											onClick={() => choose(i)}
+										>
+											{v}
+										</button>
+									))}
+								</div>
+								<div className="options">
+									<div className="mobileCategories">
+										<button
+											type="button"
+											onClick={() => choose(0)}
+											disabled={!category}
+										>
+											{t("Back", "Kembali")}
+										</button>
+										<select
+											aria-label={t("Category", "Kategori")}
+											value={category}
+											onChange={(e) => choose(+e.target.value)}
+										>
+											{categories.map((v, i) => (
+												<option key={v} value={i}>
+													{v}
+												</option>
+											))}
+										</select>
+									</div>
+									{category === 0 && (
+										<>
+											{row(
+												t("Language", "Bahasa"),
+												t("This device", "Perangkat ini"),
+												segments(
+													"Language",
+													lang,
+													["id", "en"],
+													["Indonesia", "English"],
+													language,
+												),
+											)}
+											{row(
+												t("Theme", "Tema"),
+												t(
+													"System follows your device.",
+													"Sistem mengikuti perangkat.",
+												),
+												segments(
+													"Theme",
+													theme,
+													["system", "light", "dark"],
+													[
+														t("System", "Sistem"),
+														t("Light", "Terang"),
+														t("Dark", "Gelap"),
+													],
+													paint,
+												),
+											)}
+										</>
+									)}
+									{category === 1 && (
+										<>
+											{row(
+												t("Motion", "Gerakan"),
+												t(
+													"Emphasize covers as you scroll in Gallery.",
+													"Tonjolkan sampul saat menggulir Galeri.",
+												),
+												segments(
+													"Motion",
+													motion,
+													["off", "subtle", "expressive"],
+													[
+														t("Off", "Mati"),
+														t("Subtle", "Halus"),
+														t("Expressive", "Ekspresif"),
+													],
+													setMotion,
+												),
+											)}
+											{row(
+												t("Density", "Kepadatan"),
+												t("Gallery columns", "Kolom galeri"),
+												segments(
+													"Density",
+													layout.density,
+													["Comfortable", "Balanced", "Compact"],
+													["Comfortable", "Balanced", "Compact"].map((v) =>
+														t(v),
+													),
+													(density) => update({ ...layout, density }),
+												),
+											)}
+											<label className="check">
+												<input
+													type="checkbox"
+													checked={layout.wide}
+													onChange={() =>
+														update({ ...layout, wide: !layout.wide })
+													}
+												/>
+												{t("Wide view", "Tampilan lebar")}
+											</label>
+										</>
+									)}
+									{category === 2 && (
+										<>
+											{row(
+												t("Items per shelf", "Item per rak"),
+												t(
+													"Favorites and saved positions",
+													"Favorit dan posisi tersimpan",
+												),
+												segments(
+													"Items",
+													String(layout.limit),
+													["1", "2", "3", "4", "5"],
+													["1", "2", "3", "4", "5"],
+													(v) => update({ ...layout, limit: +v }),
+												),
+											)}
+											{layout.order.map((v, i) => (
+												<div className="row order" key={v}>
+													<GripVertical aria-hidden="true" />
+													<label className="check">
+														<input
+															type="checkbox"
+															checked={!layout.hidden.includes(v)}
+															onChange={() =>
+																update({
+																	...layout,
+																	hidden: layout.hidden.includes(v)
+																		? layout.hidden.filter((x) => x !== v)
+																		: [...layout.hidden, v],
+																})
+															}
+														/>
+														{t(v)}
+													</label>
+													{[-1, 1].map((n) => (
+														<button
+															type="button"
+															key={n}
+															aria-label={
+																t(v) +
+																" " +
+																(n === 1 ? t("Down", "Turun") : t("Up", "Naik"))
+															}
+															disabled={!layout.order[i + n]}
+															onClick={() => {
+																const order = layout.order.slice();
+																order.splice(i, 1);
+																order.splice(i + n, 0, v);
+																update({ ...layout, order });
+															}}
+														>
+															{n === 1 ? "↓" : "↑"}
+														</button>
+													))}
+												</div>
+											))}
 											<button
 												type="button"
-												key={n}
-												aria-label={
-													t(v) +
-													" " +
-													(n === 1 ? t("Down", "Turun") : t("Up", "Naik"))
-												}
-												disabled={!layout.order[i + n]}
 												onClick={() => {
-													const order = layout.order.slice();
-													order.splice(i, 1);
-													order.splice(i + n, 0, v);
-													update({ ...layout, order });
+													update(defaultLayout);
+													changeView("Gallery");
+													setContinuous(false);
+													setMotion("");
+													fold([]);
 												}}
 											>
-												{n === 1 ? "↓" : "↑"}
+												{t("Reset layout", "Reset tata letak")}
 											</button>
-										))}
-									</div>
-								))}
-								<button
-									type="button"
-									onClick={() => {
-										update(defaultLayout);
-										toggle(false);
-										setContinuous(false);
-										setFocusMode(!!data?.demo && location.port === "4283");
-										fold([]);
-									}}
-								>
-									{t("Reset layout", "Reset tata letak")}
-								</button>
-							</details>
-							<h2>{t("Import and covers", "Impor dan sampul")}</h2>
-							<button type="button" onClick={() => open("bulk")}>
-								{t("Import titles or bookmarks", "Impor judul atau bookmark")}
-							</button>
-							<button type="button" onClick={() => open("batch")}>
-								{t("Upload multiple covers", "Unggah beberapa sampul")}
-							</button>
-							<Enrich
-								dex={data.dex}
-								books={books}
-								t={t}
-								detail={detail}
-								save={save}
-								demo={data.demo}
-							/>
-							<h2>
-								{t("Open Library fallback", "Cadangan Open Library")} ·{" "}
-								{t(mode)}
-							</h2>
-							<p>
-								{t(
-									"When enabled, qRub sends up to eight eligible titles per minute to openlibrary.org for existing and new entries. Cover IDs go to covers.openlibrary.org and Internet Archive image servers. Your IP is visible. Matches stay local, online images only stay in memory. You can wait or turn this off.",
-									"Jika aktif, qRub mengirim hingga delapan judul yang memenuhi syarat per menit ke openlibrary.org untuk koleksi lama dan baru. ID gambar dikirim ke covers.openlibrary.org dan server gambar Internet Archive. IP terlihat. Hasil pencocokan disimpan lokal, gambar online hanya di memori. Anda bisa menunda atau menonaktifkannya.",
-								)}
-							</p>
-							<div className="row">
-								{(["on", "paused", "off"] as const).map((v) => (
-									<button
-										type="button"
-										key={v}
-										disabled={
-											data.demo ||
-											v === mode ||
-											(mode === "off" && v === "paused")
-										}
-										className={v === "on" ? "primary" : ""}
-										onClick={() => save({ action: "mode", value: v })}
-									>
-										{v === "on"
-											? t("Enable / resume", "Aktifkan / lanjutkan")
-											: v === "paused"
-												? t("Pause", "Jeda")
-												: t("Disable", "Nonaktifkan")}
-									</button>
-								))}
-							</div>
-							<a
-								href="https://openlibrary.org/"
-								target="_blank"
-								rel="noreferrer noopener"
-							>
-								Open Library <ArrowUpRight />
-							</a>
-							<p>
-								{[
-									"queued",
-									"matched",
-									"ambiguous",
-									"failed",
-									"manual",
-									"restricted",
-								]
-									.map(
-										(v) =>
-											t(v) +
-											" " +
-											books.filter(
-												(b) =>
-													b.cover.state === v &&
-													!b.cover.ref?.startsWith(
-														"https://uploads.mangadex.org/",
-													),
-											).length,
-									)
-									.join(" · ")}
-							</p>
-							<details>
-								<summary>
-									{t("Open Library review", "Tinjau Open Library")}
-								</summary>
-								<div className="choices">
-									{books
-										.filter((b) =>
-											["ambiguous", "failed"].includes(b.cover.state),
-										)
-
-										.map((b) => (
-											<button
-												type="button"
-												key={b.id}
-												onClick={() => detail(b, "cover")}
+										</>
+									)}
+									{category === 3 && (
+										<>
+											<button type="button" onClick={() => open("batch")}>
+												{t("Upload multiple covers", "Unggah beberapa sampul")}
+											</button>
+											<Enrich
+												dex={data.dex}
+												books={books}
+												t={t}
+												detail={detail}
+												save={save}
+												demo={data.demo}
+											/>
+											<h2>
+												{t("Open Library fallback", "Cadangan Open Library")} ·{" "}
+												{t(mode)}
+											</h2>
+											<p>
+												{t(
+													"When enabled, qRub sends up to eight eligible titles per minute to openlibrary.org for existing and new entries. Cover IDs go to covers.openlibrary.org and Internet Archive image servers. Your IP is visible. Matches stay local, online images only stay in memory. You can wait or turn this off.",
+													"Jika aktif, qRub mengirim hingga delapan judul yang memenuhi syarat per menit ke openlibrary.org untuk koleksi lama dan baru. ID gambar dikirim ke covers.openlibrary.org dan server gambar Internet Archive. IP terlihat. Hasil pencocokan disimpan lokal, gambar online hanya di memori. Anda bisa menunda atau menonaktifkannya.",
+												)}
+											</p>
+											<div className="row">
+												{(["on", "paused", "off"] as const).map((v) => (
+													<button
+														type="button"
+														key={v}
+														disabled={
+															data.demo ||
+															v === mode ||
+															(mode === "off" && v === "paused")
+														}
+														className={v === "on" ? "primary" : ""}
+														onClick={() => save({ action: "mode", value: v })}
+													>
+														{v === "on"
+															? t("Enable / resume", "Aktifkan / lanjutkan")
+															: v === "paused"
+																? t("Pause", "Jeda")
+																: t("Disable", "Nonaktifkan")}
+													</button>
+												))}
+											</div>
+											<a
+												href="https://openlibrary.org/"
+												target="_blank"
+												rel="noreferrer noopener"
 											>
-												{t(b.cover.state)} · {b.title}
+												Open Library <ArrowUpRight />
+											</a>
+											<p>
+												{[
+													"queued",
+													"matched",
+													"ambiguous",
+													"failed",
+													"manual",
+													"restricted",
+												]
+													.map(
+														(v) =>
+															t(v) +
+															" " +
+															books.filter(
+																(b) =>
+																	b.cover.state === v &&
+																	!b.cover.ref?.startsWith(
+																		"https://uploads.mangadex.org/",
+																	),
+															).length,
+													)
+													.join(" · ")}
+											</p>
+											<details>
+												<summary>
+													{t("Open Library review", "Tinjau Open Library")}
+												</summary>
+												<div className="choices">
+													{books
+														.filter((b) =>
+															["ambiguous", "failed"].includes(b.cover.state),
+														)
+
+														.map((b) => (
+															<button
+																type="button"
+																key={b.id}
+																onClick={() => detail(b, "cover")}
+															>
+																{t(b.cover.state)} · {b.title}
+															</button>
+														))}
+												</div>
+											</details>
+										</>
+									)}
+									{category === 4 && (
+										<>
+											<button type="button" onClick={() => open("bulk")}>
+												{t(
+													"Import titles or bookmarks",
+													"Impor judul atau bookmark",
+												)}
 											</button>
-										))}
+											<hr />
+											<h2>{t("Backup and restore", "Backup dan pemulihan")}</h2>
+											<p>
+												{t(
+													"Personal exports go to private/exports/ in WSL. Demo exports are temporary. Portable JSON includes local uploads. Plain JSON requires those images to already exist. CSV is a summary only.",
+													"Ekspor pribadi di private/exports/ di WSL. Ekspor demo bersifat sementara. JSON portabel berisi gambar unggahan. JSON biasa memerlukan gambar yang sudah ada. CSV hanya ringkasan.",
+												)}
+											</p>
+											<div className="row">
+												{["portable", "json", "csv"].map((v) => (
+													<button
+														type="button"
+														key={v}
+														onClick={() => save({ action: "export", value: v })}
+													>
+														<ArrowDownToLine />
+														{v === "portable"
+															? t("Portable JSON", "JSON portabel")
+															: v.toUpperCase()}
+													</button>
+												))}
+											</div>
+											<label>
+												{t(
+													"Preview full replacement from JSON",
+													"Pratinjau penggantian seluruh koleksi dari JSON",
+												)}
+												<input
+													type="file"
+													accept=".json"
+													disabled={pending}
+													onChange={(e) => {
+														const f = e.target.files?.[0];
+														if (f) save({}, undefined, undefined, f);
+														e.target.value = "";
+													}}
+												/>
+											</label>
+										</>
+									)}
+									{category === 5 && (
+										<>
+											<h2>qRub · {data.demo ? "Demo" : "Personal"}</h2>
+											<p>
+												{t(
+													"Local library. Portable backups include uploads and are unencrypted.",
+													"Koleksi lokal. Backup portabel memuat unggahan dan tidak terenkripsi.",
+												)}
+											</p>
+										</>
+									)}
 								</div>
-							</details>
-							<hr />
-							<h2>{t("Backup and restore", "Backup dan pemulihan")}</h2>
-							<p>
-								{t(
-									"Personal exports go to private/exports/ in WSL. Demo exports are temporary. Portable JSON includes local uploads. Plain JSON requires those images to already exist. CSV is a summary only.",
-									"Ekspor pribadi di private/exports/ di WSL. Ekspor demo bersifat sementara. JSON portabel berisi gambar unggahan. JSON biasa memerlukan gambar yang sudah ada. CSV hanya ringkasan.",
-								)}
-							</p>
-							<div className="row">
-								{["portable", "json", "csv"].map((v) => (
-									<button
-										type="button"
-										key={v}
-										onClick={() => save({ action: "export", value: v })}
-									>
-										<ArrowDownToLine />
-										{v === "portable"
-											? t("Portable JSON", "JSON portabel")
-											: v.toUpperCase()}
-									</button>
-								))}
 							</div>
-							<label>
-								{t(
-									"Preview full replacement from JSON",
-									"Pratinjau penggantian seluruh koleksi dari JSON",
-								)}
-								<input
-									type="file"
-									accept=".json"
-									disabled={pending}
-									onChange={(e) => {
-										const f = e.target.files?.[0];
-										if (f) save({}, undefined, undefined, f);
-										e.target.value = "";
-									}}
-								/>
-							</label>
 						</div>
 					) : (
 						<>
@@ -1236,13 +1420,46 @@ function App() {
 														</option>
 													))}
 												</select>
-												<button
-													type="button"
-													onClick={() => toggle(!list)}
-													title={list ? "Grid" : "List"}
-												>
-													{list ? <LayoutGrid /> : <List />}
-												</button>
+												<div className="views">
+													{[LayoutGrid, PanelsTopLeft, List].map((Icon, i) => {
+														const v = ["Gallery", "Cards", "List"][i];
+														return (
+															<button
+																key={v}
+																type="button"
+																title={v}
+																aria-label={t(
+																	v,
+																	["Galeri", "Kartu", "Daftar"][i],
+																)}
+																aria-pressed={layoutMode === v}
+																onClick={() => changeView(v)}
+															>
+																<Icon />
+															</button>
+														);
+													})}
+												</div>
+											</div>
+											<div className="statuses">
+												{[
+													"",
+													"Reading",
+													"Plan to Read",
+													"On Hold",
+													"Completed",
+													"Dropped",
+													"Unknown",
+												].map((v) => (
+													<button
+														type="button"
+														key={v}
+														aria-pressed={filters.status === v}
+														onClick={() => filter({ ...filters, status: v })}
+													>
+														{v ? t(v) : t("All", "Semua")}
+													</button>
+												))}
 											</div>
 											<div className="quickFilters">
 												<select
@@ -1276,16 +1493,6 @@ function App() {
 														{t("Clear filters", "Hapus filter")}
 													</button>
 												)}
-												<button
-													type="button"
-													className="focusToggle"
-													disabled={list}
-													aria-pressed={focusMode && !list}
-													onClick={() => setFocusMode(!focusMode)}
-												>
-													<Focus />
-													{t("Focus", "Fokus")}
-												</button>
 												<select
 													aria-label={t("Browsing mode", "Mode jelajah")}
 													value={continuous ? "scroll" : "pages"}
@@ -1307,16 +1514,15 @@ function App() {
 												t={t}
 												clear={clear}
 												card={card}
-												list={list}
-												focus={focusMode}
+												view={layoutMode}
+												motion={motion}
 												continuous={continuous}
 											/>
 										</section>
 									);
 								const fav = widget === "Favorites";
-								const items = fav
-									? active.filter((b) => b.favorite)
-									: continued;
+								if (shared && !fav) return null;
+								const items = fav ? favorites : continued;
 								if (!items.length) return null;
 								return (
 									<section
@@ -1327,11 +1533,18 @@ function App() {
 									>
 										<div className="heading">
 											<h2>
-												{fav
-													? t("Favorites")
-													: recent.length
-														? t("Continue reading", "Lanjut baca")
-														: t("Saved positions", "Posisi tersimpan")}
+												{shared ? (
+													<>
+														<Heart fill="currentColor" />
+														{t("Continue reading")}
+													</>
+												) : fav ? (
+													t("Favorites")
+												) : recent.length ? (
+													t("Continue reading", "Lanjut baca")
+												) : (
+													t("Saved positions", "Posisi tersimpan")
+												)}
 											</h2>
 											{fav && items.length > layout.limit && (
 												<button

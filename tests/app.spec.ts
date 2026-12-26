@@ -6,7 +6,7 @@ let server, origin, temp;
 const shot = (page, name) =>
 	page.screenshot({
 		path: resolve(
-			"../private/work/QRUB-002.1/" +
+			"../private/work/QRUB-002.2/" +
 				(process.env.PASS || "latest") +
 				"/" +
 				name +
@@ -88,7 +88,7 @@ test("visual matrix", async ({ browser }) => {
 		await shot(page, kind);
 		expect(
 			await page.evaluate(() => document.documentElement.scrollWidth),
-		).toBe(width);
+		).toBeLessThanOrEqual(width);
 		expect(errors).toEqual([]);
 		await page.close();
 	}
@@ -217,14 +217,15 @@ test("daily use, link interception, settings, archive, backup", async ({
 	await expect(page.getByText("Possible duplicates")).toBeVisible();
 	await page.keyboard.press("Escape");
 	await click("Settings");
-	await page.locator(".settings select").nth(1).selectOption("dark");
+	await page.getByRole("radio", { name: "Dark" }).check();
 	await page.reload();
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 	await click("Settings");
-	await page.locator(".settings select").nth(1).selectOption("light");
-	await page.locator(".settings select").nth(1).selectOption("system");
-	await page.locator(".settings select").first().selectOption("id");
+	await page.getByRole("radio", { name: "Light" }).check();
+	await page.getByRole("radio", { name: "System" }).check();
+	await page.getByRole("radio", { name: "Indonesia" }).check();
 	await expect(page.locator("html")).toHaveAttribute("lang", "id");
+	await click("Impor & ekspor");
 	await click("JSON portabel");
 	await expect(page.getByText(/qrub-portable-/)).toBeVisible();
 	expect(outside).toBe(1);
@@ -310,6 +311,7 @@ test("explicit restore preview, cancellation and confirmed replacement on dispos
 }) => {
 	await page.goto(origin);
 	await page.locator("nav button").last().click();
+	await page.locator(".categories button").nth(4).click();
 	await page.getByText("JSON portabel", { exact: true }).click();
 	await expect(page.locator(".feedback")).toContainText("qrub-portable-");
 	const name = await page.locator(".feedback").innerText();
@@ -320,6 +322,7 @@ test("explicit restore preview, cancellation and confirmed replacement on dispos
 	await page.getByRole("button", { name: "Simpan", exact: true }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await page.locator("nav button").last().click();
+	await page.locator(".categories button").nth(4).click();
 	const upload = page.locator(".settings input[type=file]");
 	await upload.setInputFiles(resolve(temp, "exports", file));
 	await page.getByText("Batal", { exact: true }).click();
@@ -372,8 +375,9 @@ test("motion, side panel, filters and layout persistence", async ({ page }) => {
 		.first()
 		.click();
 	await page.getByRole("button", { name: "Settings", exact: true }).click();
-	await page.getByText("Home layout").click();
-	await page.getByLabel("Density").selectOption("Comfortable");
+	await page.locator(".categories button").nth(1).click();
+	await page.getByRole("radio", { name: "Comfortable" }).check();
+	await page.locator(".categories button").nth(2).click();
 	await page
 		.getByLabel("Favorites", { exact: true })
 		.filter({ visible: true })
@@ -385,12 +389,12 @@ test("motion, side panel, filters and layout persistence", async ({ page }) => {
 	expect(await columns()).toBe(4);
 	await expect(page.getByRole("heading", { name: "Favorites" })).toHaveCount(0);
 	await page.getByRole("button", { name: "Settings", exact: true }).click();
-	await page.getByText("Home layout").click();
-	await page.getByLabel("Density").selectOption("Compact");
+	await page.locator(".categories button").nth(1).click();
+	await page.getByRole("radio", { name: "Compact" }).check();
 	await page.getByRole("button", { name: "Library", exact: true }).click();
 	expect(await columns()).toBe(6);
 	await page.getByRole("button", { name: "Settings", exact: true }).click();
-	await page.getByText("Home layout").click();
+	await page.locator(".categories button").nth(2).click();
 	await page.getByText("Reset layout").click();
 	await page.getByRole("button", { name: "Home", exact: true }).click();
 	expect(await columns()).toBe(5);
@@ -454,6 +458,7 @@ test("local batch suggestions, preview and locked covers", async ({ page }) => {
 	await page.goto(origin);
 	const img = await page.locator(".grid .jacket").first().screenshot();
 	await page.getByLabel("Settings", { exact: true }).click();
+	await page.locator(".categories button").nth(3).click();
 	await page.getByText("Upload multiple covers").click();
 	const d = page.getByRole("dialog");
 	await d.locator("input[type=file]").setInputFiles(
@@ -539,6 +544,7 @@ test("zero and many favorites, no implicit provider access", async ({
 		.click();
 	await expect(page.locator(".shelf").first().locator(".strip")).toHaveCount(0);
 	await page.getByRole("button", { name: "Pengaturan", exact: true }).click();
+	await page.locator(".categories button").nth(3).click();
 	await expect(page.getByText(/Permintaan online dinonaktifkan/)).toBeVisible();
 	expect(requests).toBe(0);
 });
@@ -587,6 +593,7 @@ test("explicit MangaDex trial review with a stubbed local image response", async
 	await page.goto(origin);
 	img = await page.locator(".grid .jacket").first().screenshot();
 	await page.getByLabel("Settings", { exact: true }).click();
+	await page.locator(".categories button").nth(3).click();
 	await page.getByText("Try selected titles first", { exact: false }).click();
 	await page.locator(".choices input").first().check();
 	expect(calls).toEqual([]);
@@ -747,8 +754,21 @@ test("focus follows visible rows without moving hit targets or document", async 
 	await page.setViewportSize({ width: 1920, height: 1080 });
 	await page.goto(origin);
 	await page.locator("nav button").nth(1).click();
-	const focus = page.getByRole("button", { name: "Fokus", exact: true });
-	await expect(focus).toHaveAttribute("aria-pressed", "false");
+	const motion = async (value: string) => {
+		await page
+			.locator("nav:visible button, footer:visible button")
+			.last()
+			.click();
+		if (await page.locator(".categories").isVisible())
+			await page.locator(".categories button").nth(1).click();
+		else await page.locator(".mobileCategories select").selectOption("1");
+		await page.getByRole("radio", { name: value }).check();
+		await page
+			.locator("nav:visible button, footer:visible button")
+			.nth(1)
+			.click();
+	};
+	await expect(page.locator(".grid")).not.toHaveAttribute("data-focus", "on");
 	const layout = () =>
 		page.evaluate(() => [
 			document.body.scrollHeight,
@@ -768,7 +788,7 @@ test("focus follows visible rows without moving hit targets or document", async 
 			.evaluateAll((rows) => rows.map((el) => el.dataset.id));
 	const settle = () => page.waitForTimeout(420);
 	const geometry = await layout();
-	await focus.click();
+	await motion("Ekspresif");
 	await settle();
 	const ids = await active();
 	expect(ids.length).toBe(5);
@@ -811,14 +831,17 @@ test("focus follows visible rows without moving hit targets or document", async 
 	await page.getByLabel("Mode jelajah").selectOption("scroll");
 	await page.reload();
 	await expect(page.locator(".grid article")).toHaveCount(225);
-	await expect(focus).toHaveAttribute("aria-pressed", "true");
+	await expect(page.locator(".grid")).toHaveAttribute("data-focus", "on");
 	await page.getByTitle("List", { exact: true }).click();
 	await expect(page.locator(".compact [data-current]")).toHaveCount(0);
-	await expect(focus).toBeDisabled();
-	await page.getByTitle("Grid", { exact: true }).click();
-	await focus.click();
+	await expect(page.locator(".compact")).not.toHaveAttribute(
+		"data-focus",
+		"on",
+	);
+	await page.getByTitle("Gallery", { exact: true }).click();
+	await motion("Mati");
 	await page.reload();
-	await expect(focus).toHaveAttribute("aria-pressed", "false");
+	await expect(page.locator(".grid")).not.toHaveAttribute("data-focus", "on");
 });
 
 test("fixed slots for missing, pending, decoded, broken and sparse results", async ({
@@ -954,7 +977,10 @@ test("touch paging, focus, density, review shortcut and valid reading labels", a
 	await cards.nth(2).locator(".changeArt").tap();
 	await expect(page.locator(".artState")).toContainText("Tinjau kandidat");
 	await page.keyboard.press("Escape");
-	await page.getByRole("button", { name: "Fokus", exact: true }).tap();
+	await page.locator("footer button").last().tap();
+	await page.locator(".mobileCategories select").selectOption("1");
+	await page.getByRole("radio", { name: "Ekspresif" }).tap();
+	await page.locator("footer button").nth(1).tap();
 	await page.locator('.pager [aria-label="Halaman 12"]').tap();
 	await expect(cards).toHaveCount(5);
 	await expect(page.locator("article[data-current]")).toHaveCount(2);
@@ -962,13 +988,40 @@ test("touch paging, focus, density, review shortcut and valid reading labels", a
 	await page.getByLabel("Berikutnya", { exact: true }).tap();
 	await page.getByLabel("Berikutnya", { exact: true }).tap();
 	await page.getByLabel("Berikutnya", { exact: true }).tap();
-	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-		360,
-	);
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(360);
 	await page.locator("footer button").last().tap();
-	await page.getByText("Tata letak beranda").tap();
-	await page.getByLabel("Kepadatan").selectOption("Compact");
+	await page.getByRole("radio", { name: "Padat" }).tap();
 	await page.locator("footer button").nth(1).tap();
 	await expect(page.locator("article[data-current]")).toHaveCount(3);
 	await page.close();
+});
+
+test("views and quick status keep the selected page and dialog anchor", async ({
+	page,
+}) => {
+	await page.route("**/api", async (r) => {
+		const data = await (await r.fetch()).json();
+		for (const b of data.books) b.activity = 0;
+		await r.fulfill({ json: data });
+	});
+	await page.goto(origin);
+	await page.locator("nav button").nth(1).click();
+	await page.locator(".range button").last().click();
+	for (const title of ["Cards", "List", "Gallery"]) {
+		await page.getByTitle(title, { exact: true }).click();
+		await expect(page.locator(".range")).toContainText("21–40");
+		const first = page.locator(".results .book").first();
+		await first.press("Enter");
+		await page.keyboard.press("Escape");
+		await expect(first).toBeFocused();
+	}
+	await page.locator(".statuses button").nth(1).click();
+	await expect(page.locator(".range")).toContainText("1–20");
+	await page.locator("nav button").last().click();
+	await page.locator(".categories button").nth(2).click();
+	await page.getByRole("radio", { name: "2", exact: true }).check();
+	await page.reload();
+	await expect(page.locator(".shelf").last().locator("article")).toHaveCount(2);
 });
