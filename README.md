@@ -12,6 +12,14 @@ Your host will send you a link after adding your email. No installation, GitHub 
 4. Go to **Settings → Import & export → Portable JSON**. Check your downloads for `qrub-portable-….json`. Keep this unencrypted backup private. It includes uploaded covers. Export before switching browsers or clearing site data.
 5. Use **☰ → Sign out** when finished. This leaves browser data on the device. If the session locks, reconnect and reload.
 
+### Show covers from your reading sites
+
+1. Open **Settings → Covers** after saving a series. Look for **Online covers** and the image hostname. Sites often use a separate CDN. If you recognize it and have permission to display the images, select **Allow** for that specific host, or **Load Asura covers**. The tab reloads.
+2. Check **Home**. The browser requests saved images as cards come into view. The host receives your IP address and image path and may receive cookies. Each permission applies to that host in this browser, profile and library. Return to **Covers** to turn it off.
+3. No image? Open the title's **Cover** tab and check for an HTTPS image URL. Missing links, unsupported formats, expired addresses and sites that block embedding can leave a title card. Upload a permitted file, or for titles without links enable **Load Open Library covers → Find missing covers**. Choose which titles to send, then review suggestions.
+
+A browser bookmark file often contains only titles and links. For better results open a collection page with visible book cards, use Companion on that tab and review the selections. Try one page first. Smart Resume for scrolling is currently specific to supported Asura chapters. Other sites can still use saved links and manual progress.
+
 ### Use your library on another device
 
 **Already have a collection? Start in the browser where you can see it.** Use the same link and login. Do not import bookmarks again. If the count is wrong, stop and check the browser profile, demo and filters.
@@ -30,7 +38,7 @@ Use the **beta ZIP from your host** in a fresh Chrome profile. The preview build
 1. Extract the ZIP into a permanent folder. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin qRub Companion.
 2. Stay in **Standalone**. Open a permitted bookmarks page, click Companion in the toolbar and choose **Import this page**. Repeat for each page, then check **Import → Confirm import**. If the site layout is unsupported, use **Quick save** in the web app instead.
 3. Open the original beta link in the same profile, outside the demo. Click the toolbar icon there. Under **Send to qRub**, select up to 200 series, verify the address and transfer code under **Settings → Companion**, then choose **Send for review**.
-4. Close the popup. Choose **Review → Save selection → View library** in qRub. Check a few links and positions. The extension retains its own copy. Later edits inside Companion do not sync automatically. Scroll resume on supported pages stays in Companion. Online covers stay as references in the browser beta.
+4. Close the popup. Choose **Review → Save selection → View library** in qRub. Check a few links and positions. The extension retains its own copy. Later edits inside Companion do not sync automatically. Scroll resume on supported pages stays in Companion. Follow the cover setup below to display imported links.
 
 If **Send to qRub** is missing, reopen the exact invite link without any extra path, query or fragment and click the icon again. Check that you installed the beta ZIP. For feedback, include the browser, site name, steps, expected result and what happened. Omit private links, login codes and backup files.
 

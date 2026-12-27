@@ -43,6 +43,8 @@ const ctx = await chromium.launchPersistentContext(tmp + "/browser", {
 ctx.setDefaultTimeout(4500);
 const events: string[] = [];
 const savedLink = "https://cdn.asurascans.com/asura-images/covers/demo.webp";
+const otherLink = "https://art.example.org/images/comic-2.jpg";
+let otherAllowed = false;
 let coverAllowed = false;
 const covers: string[] = [];
 let account = "a";
@@ -67,8 +69,14 @@ if (release) {
 				})
 			: route.fulfill({ status: 403 }),
 	);
+const probe = "https://unapproved.example.org/images/probe.png";
 ctx.on("request", (r) => {
-	if (coverAllowed && r.url() === savedLink && !r.headers().referer) {
+	if (r.url() === probe) return;
+	if (
+		((coverAllowed && r.url() === savedLink) ||
+			(otherAllowed && r.url() === otherLink)) &&
+		!r.headers().referer
+	) {
 		covers.push(r.url());
 		return;
 	}
@@ -131,6 +139,12 @@ try {
 					latest: "11",
 					latestUrl: url + "/chapter/11",
 					...(n === 0 ? { artwork } : {}),
+					...(n === 2
+						? { cover: "https://art.example.org/images/comic-2.jpg" }
+						: {}),
+					...(n === 3
+						? { cover: "https://unapproved.example.org/images/comic-3.jpg" }
+						: {}),
 					...(n === 1
 						? {
 								cover:
@@ -188,21 +202,36 @@ try {
 	await button("Save selection (55)").click();
 	await button("View library").click();
 	await shot(web, "library");
+	await web.route(otherLink, (r) =>
+		r.fulfill({
+			contentType: "image/webp",
+			body: Buffer.from(artwork, "base64"),
+		}),
+	);
 	await web.route(savedLink, (r) =>
 		r.fulfill({
 			contentType: "image/webp",
 			body: Buffer.from(artwork, "base64"),
 		}),
 	);
+	const checkImage = async (src: string) => {
+		const image = web.locator('img[src="' + src + '"]').first();
+		await image.scrollIntoViewIfNeeded();
+		await web.waitForFunction(
+			(url) =>
+				Array.from(document.images).some(
+					(i) => i.src === url && i.naturalWidth > 0,
+				),
+			src,
+			{ timeout: 4500 },
+		);
+	};
 	assert.equal(covers.length, 0);
 	await button("Set up covers").click();
 	coverAllowed = true;
 	await button("Load Asura covers").click();
 	await web.getByText("Home", { exact: true }).first().click();
-	await web
-		.locator('img[src="' + savedLink + '"]')
-		.first()
-		.evaluate((img) => img.decode());
+	await checkImage(savedLink);
 	assert.ok(covers.length);
 	await web.locator("nav button").last().click();
 	await web.locator(".categories button").nth(3).click();
@@ -210,6 +239,27 @@ try {
 	coverAllowed = false;
 	await web.getByText("Home", { exact: true }).first().click();
 	assert.equal(await web.locator('img[src="' + savedLink + '"]').count(), 0);
+	await button("Set up covers").click();
+	await web.setViewportSize({ width: 390, height: 844 });
+	await shot(web, "cover-settings");
+	otherAllowed = true;
+	await button("Allow art.example.org").click();
+	await checkImage(otherLink);
+	assert.ok(covers.includes(otherLink));
+	await web.reload();
+	await checkImage(otherLink);
+	const blocked = web.waitForEvent("requestfailed", (r) => r.url() === probe);
+	await web.evaluate((src) => {
+		const img = new Image();
+		img.src = src;
+		document.body.appendChild(img);
+	}, probe);
+	assert.equal((await blocked).failure()?.errorText, "csp");
+	await button("Set up covers").click();
+	await button("Turn off art.example.org").click();
+	otherAllowed = false;
+	await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
+	assert.equal(await web.locator('img[src="' + otherLink + '"]').count(), 0);
 	await web.setViewportSize({ width: 390, height: 844 });
 	await shot(web, "mobile");
 	await web.setViewportSize({ width: 1440, height: 900 });

@@ -4,10 +4,13 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 let issuerCache, keys;
 const headers = {
 	"cache-control": "private, no-store",
-	"referrer-policy": "no-referrer",
+	// Preserve same-origin POST Origin checks without exposing callback paths.
+	"referrer-policy": "same-origin",
+	"cross-origin-resource-policy": "same-origin",
+	"x-frame-options": "DENY",
 	"x-content-type-options": "nosniff",
 	"content-security-policy":
-		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; img-src 'self' blob: https://covers.openlibrary.org/b/id/ https://cdn.asurascans.com/asura-images/covers/; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
+		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; img-src blob: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
 };
 async function identity(request, env, resolve) {
 	const issuer = env.ACCESS_ISSUER;
@@ -33,7 +36,10 @@ async function identity(request, env, resolve) {
 		s.trim().toLowerCase(),
 	);
 	if (
+		typeof p.sub !== "string" ||
 		!p.sub ||
+		!Number.isSafeInteger(p.iat) ||
+		p.iat > Date.now() / 1000 + 30 ||
 		typeof p.email !== "string" ||
 		!p.email ||
 		allowed.length > 2 ||
@@ -59,7 +65,19 @@ export default {
 		if (url.origin !== env.BETA_ORIGIN || url.protocol !== "https:")
 			return denied;
 		try {
-			const enabled = env.AUTH_MODE && env.AUTH_MODE !== "access";
+			const enabled = env.AUTH_MODE !== undefined && env.AUTH_MODE !== "access";
+			if (
+				url.pathname === "/library" &&
+				!["HEAD", "GET", "PUT", "DELETE"].includes(request.method)
+			)
+				return denied;
+			if (
+				["PUT", "DELETE", "POST"].includes(request.method) &&
+				request.headers.get("origin") !== url.origin
+			)
+				return denied;
+			if (url.pathname === "/session" && request.method !== "GET")
+				return denied;
 			if (!enabled && url.pathname !== "/library" && request.method !== "GET")
 				return denied;
 			const user = enabled
@@ -71,6 +89,7 @@ export default {
 			if (
 				enabled &&
 				url.pathname === "/library" &&
+				request.headers.get("x-qrub-profile") === user.subject &&
 				["PUT", "DELETE"].includes(request.method) &&
 				!(await within(env.DB, "write:" + user.subject, 30))
 			)

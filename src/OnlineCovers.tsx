@@ -1,12 +1,19 @@
 import { useState, useRef, useEffect } from "react";
 import type { Book } from "./domain.ts";
-import { imageLink, lookup, searchable, type Match } from "./coverLinks.ts";
+import {
+	domains,
+	imageLink,
+	lookup,
+	searchable,
+	type Match,
+} from "./coverLinks.ts";
 import { jacketReference } from "./reading.ts";
 type Translate = (en: string, id: string) => string;
 export function OnlineCovers({
 	books,
 	t,
 	asura,
+	hosts,
 	library,
 	toggle,
 	apply,
@@ -15,6 +22,7 @@ export function OnlineCovers({
 	books: Book[];
 	t: Translate;
 	asura: boolean;
+	hosts: Set<string>;
 	library: boolean;
 	toggle: (source: string, on: boolean) => void;
 	apply: (id: string, url: string) => void;
@@ -78,6 +86,37 @@ export function OnlineCovers({
 	}
 	return (
 		<>
+			<h3>{t("Online covers", "Sampul online")}</h3>
+			<p>
+				{t(
+					"Enable only sites you trust and have permission to use. Your browser requests visible images directly. Hosts see your IP and image paths and may receive cookies. Changes reload this tab.",
+					"Aktifkan hanya situs tepercaya yang boleh kamu gunakan. Browser memuat gambar yang terlihat langsung dari sumber. Situs melihat IP dan lokasi gambar serta mungkin menerima cookie. Tab akan dimuat ulang.",
+				)}
+			</p>
+			{Array.from(domains(books, location.origin), ([host, n]) => (
+				<section key={host} className="coverChoice">
+					<div style={{ overflowWrap: "anywhere", minWidth: 0 }}>
+						<strong>{host}</strong>
+						<small>
+							{n}{" "}
+							{t(n === 1 ? "saved link" : "saved links", "tautan tersimpan")}
+						</small>
+					</div>
+					<button
+						type="button"
+						aria-label={
+							(hosts.has(host)
+								? t("Turn off", "Matikan")
+								: t("Allow", "Izinkan")) +
+							" " +
+							host
+						}
+						onClick={() => toggle(host, !hosts.has(host))}
+					>
+						{hosts.has(host) ? t("Turn off", "Matikan") : t("Allow", "Izinkan")}
+					</button>
+				</section>
+			))}
 			{count > 0 && (
 				<section className="coverChoice">
 					<div>

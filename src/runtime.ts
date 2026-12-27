@@ -6,13 +6,18 @@ export let authMode = "";
 export let profile = "";
 export let run: ReturnType<typeof browserStore>;
 export let media = (id: string) => "/media/" + id;
+export function notifyLogout() {
+	localStorage.setItem("qrub-logout", crypto.randomUUID());
+}
 export async function start() {
 	let locked = false;
 	let expiry = 0;
 	let enabled = false;
 	let timer = 0;
 	const lock = () => {
+		if (locked) return;
 		locked = true;
+		clearTimeout(timer);
 		delete document.documentElement.dataset.qrub;
 		delete document.documentElement.dataset.profile;
 		window.dispatchEvent(new Event("qrub-locked"));
@@ -60,6 +65,9 @@ export async function start() {
 		throw Error("unavailable");
 	});
 	await authorize();
+	window.addEventListener("storage", (e) => {
+		if (e.key === "qrub-logout" || e.key === null) lock();
+	});
 	media = runtime.media;
 	run = runtime.browserStore(
 		profile + (demo ? ":demo" : ":library"),

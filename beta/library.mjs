@@ -75,7 +75,8 @@ async function validSnapshot(encoded) {
 	try {
 		const raw = atob(encoded);
 		if (raw.length > 1200000 || btoa(raw) !== encoded) return false;
-		const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+		const bytes = new Uint8Array(raw.length);
+		for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
 		const reader = new Blob([bytes])
 			.stream()
 			.pipeThrough(new DecompressionStream("gzip"))

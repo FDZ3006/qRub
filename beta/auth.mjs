@@ -45,7 +45,13 @@ export async function authenticate(req, env, headers, access) {
 		GOOGLE_CLIENT_ID: client_id,
 		GOOGLE_CLIENT_SECRET: secret,
 	} = env;
-	check(db && client_id && secret && ["link", "google"].includes(mode));
+	check(
+		db &&
+			client_id &&
+			secret &&
+			["link", "google"].includes(mode) &&
+			/^[a-f0-9]{64}$/.test(env.LEGACY_OWNER),
+	);
 	const url = new URL(req.url),
 		path = url.pathname,
 		now = Date.now();
@@ -64,6 +70,7 @@ export async function authenticate(req, env, headers, access) {
 				status,
 				headers: {
 					...headers,
+					"referrer-policy": "strict-origin",
 					"content-type": "text/html; charset=utf-8",
 					...extra,
 				},
@@ -82,7 +89,7 @@ export async function authenticate(req, env, headers, access) {
 	const session = await digest(read(req, sid));
 	if (path === "/privacy")
 		return page(
-			"<h1>Privacy</h1>Google verifies your identity. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. If enabled, your browser requests images directly from the selected provider (Asura or Open Library), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
+			"<h1>Privacy</h1>Google verifies your identity. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
 		);
 	if (path === "/terms")
 		return page(
@@ -97,6 +104,7 @@ export async function authenticate(req, env, headers, access) {
 		);
 	}
 	const legacy = mode === "link" ? await access() : null;
+	if (legacy) check(legacy.subject === env.LEGACY_OWNER);
 	const proof = async () => {
 		check(
 			legacy &&
@@ -116,7 +124,10 @@ export async function authenticate(req, env, headers, access) {
 				403,
 			);
 		const link = path === "/auth/link" ? await proof() : "";
-		if (!(await within(db, "login:" + req.headers.get("cf-connecting-ip"), 10)))
+		if (
+			!(await within(db, "login-global", 30)) ||
+			!(await within(db, "login:" + req.headers.get("cf-connecting-ip"), 10))
+		)
 			return page("Too many attempts. Try again in a minute.", 429);
 		const state = random(),
 			verifier = random(),
@@ -161,7 +172,15 @@ export async function authenticate(req, env, headers, access) {
 	if (path === "/auth/google/callback" && !post) {
 		const state = url.searchParams.get("state"),
 			code = url.searchParams.get("code");
-		check(browser && state && code && code.length < 4096);
+		check(
+			/^[\w-]{43}$/.test(browser) &&
+				/^[\w-]{43}$/.test(state) &&
+				code &&
+				code.length < 4096 &&
+				url.searchParams.getAll("code").length === 1 &&
+				url.searchParams.getAll("state").length === 1 &&
+				!url.searchParams.has("error"),
+		);
 		const txn = await sql(
 			"DELETE FROM login_attempts WHERE digest=? AND browser=? AND expires>? AND google='' RETURNING *",
 			await digest(state),
@@ -196,8 +215,11 @@ export async function authenticate(req, env, headers, access) {
 				(!p.azp || p.azp === client_id) &&
 				typeof p.sub === "string" &&
 				p.sub &&
+				p.sub.length <= 255 &&
 				p.email_verified === true &&
-				typeof p.email === "string",
+				typeof p.email === "string" &&
+				p.email.length > 0 &&
+				p.email.length <= 320,
 		);
 		google = await digest("https://accounts.google.com|" + p.sub);
 		if (txn.proof) {
@@ -244,11 +266,13 @@ export async function authenticate(req, env, headers, access) {
 			);
 	} else if (post && path === "/auth/confirm") {
 		check(
-			Number(req.headers.get("content-length")) <= 128 &&
+			browser &&
+				Number(req.headers.get("content-length")) > 0 &&
+				Number(req.headers.get("content-length")) <= 128 &&
 				req.headers.get("content-type") === "application/x-www-form-urlencoded",
 		);
 		const ticket = new URLSearchParams(await req.text()).get("ticket");
-		check(ticket);
+		check(/^[\w-]{43}$/.test(ticket));
 		const txn = await sql(
 			"DELETE FROM login_attempts WHERE digest=? AND browser=? AND proof=? AND expires>? AND google<>'' RETURNING google",
 			await digest(ticket),
@@ -268,7 +292,7 @@ export async function authenticate(req, env, headers, access) {
 	} else {
 		check(!post && !path.startsWith("/auth/"));
 		const row =
-			read(req, sid) &&
+			/^[\w-]{43}$/.test(read(req, sid)) &&
 			(await sql(
 				"SELECT * FROM sessions WHERE digest=? AND started>? AND touched>?",
 				session,

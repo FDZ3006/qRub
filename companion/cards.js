@@ -13,16 +13,20 @@ export function readCards(expected, fragment) {
 	const ignore =
 		"nav,footer,header,form,aside,[hidden],[aria-hidden=true],script,style,template";
 	const text = (e) => e?.textContent?.replace(/\s+/g, " ").trim() || "";
-	function address(value) {
+	function address(value, image = false) {
 		try {
 			if (!value || value.length > 2048) return "";
 			const url = new URL(value, live ? location.href : undefined);
 			if (!/^https?:$/.test(url.protocol) || url.username || url.password)
 				return "";
-			if (url.hash !== "#resume") url.hash = "";
+			if (image || url.hash !== "#resume") url.hash = "";
 			for (const key of [...url.searchParams.keys()])
 				if (
-					!/^(id|series|book|chapter|episode|comic|manga|lang)$/i.test(key) ||
+					!(
+						image
+							? /^(id|w|h|width|height|quality|q|v|format|fit)$/i
+							: /^(id|series|book|chapter|episode|comic|manga|lang)$/i
+					).test(key) ||
 					!/^[\w.-]{1,64}$/.test(url.searchParams.get(key))
 				)
 					url.searchParams.delete(key);
@@ -139,10 +143,13 @@ export function readCards(expected, fragment) {
 		const src =
 			img?.getAttribute("data-src") ||
 			img?.getAttribute("data-original") ||
-			(live && img?.currentSrc) ||
+			img?.getAttribute("data-lazy-src") ||
+			img?.getAttribute("data-srcset")?.trim().split(/[ ,]/)[0] ||
+			(live && /^https?:/.test(img?.currentSrc) && img.currentSrc) ||
+			img?.getAttribute("srcset")?.trim().split(/[ ,]/)[0] ||
 			img?.getAttribute("src");
 		if (src) {
-			const cover = address(src);
+			const cover = address(src, true);
 			if (cover) row.cover = cover;
 			else if (!live && !/^[a-z]+:|^\/\//i.test(src)) {
 				try {

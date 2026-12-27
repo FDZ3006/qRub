@@ -10,7 +10,7 @@ export function preview() {
 		res.setHeader("Referrer-Policy", "no-referrer");
 		res.setHeader(
 			"Content-Security-Policy",
-			"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; img-src 'self' blob: https://covers.openlibrary.org/b/id/ https://cdn.asurascans.com/asura-images/covers/; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+			"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; img-src blob: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 		);
 		const host = "localhost:" + server.address().port;
 		if (

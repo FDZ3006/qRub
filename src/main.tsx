@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import { knownCover } from "./coverLinks.ts";
+import { installPolicy, activeHosts } from "./imagePolicy.ts";
+import { knownCover, coverHost, domains } from "./coverLinks.ts";
 import { OnlineCovers } from "./OnlineCovers.tsx";
 import {
 	beta,
@@ -9,6 +10,7 @@ import {
 	profile,
 	demo,
 	authMode,
+	notifyLogout,
 	localPreview,
 } from "./runtime.ts";
 import {
@@ -182,7 +184,11 @@ function displayTitle(b: Item) {
 }
 const cache = new Map<number, string>();
 let chain = Promise.resolve();
-const HostedCovers = createContext({ asura: false, library: false });
+const HostedCovers = createContext({
+	asura: false,
+	library: false,
+	hosts: new Set<string>(),
+});
 function Cover({
 	b,
 	mode,
@@ -237,10 +243,13 @@ function Cover({
 		!image && b.cover.asset
 			? media(b.cover.asset)
 			: jacket.url ||
+				(!image &&
+					online.hosts.has(coverHost(b.cover, location.origin)) &&
+					b.cover.ref) ||
 				(!image && knownCover(b.cover, online.asura, online.library)) ||
 				(mode === "on" ? src : "");
 	const dex =
-		!image && b.cover.ref?.startsWith("https://uploads.mangadex.org/");
+		!beta && !image && b.cover.ref?.startsWith("https://uploads.mangadex.org/");
 	const [broken, fail] = useState("");
 	const state =
 		jacket.failed || remoteError || (url && broken === url)
@@ -369,7 +378,7 @@ function CoverProviders({
 	permission,
 	children,
 }: {
-	hosted: { asura: boolean; library: boolean };
+	hosted: { asura: boolean; library: boolean; hosts: Set<string> };
 	dex: Data["dex"] | undefined;
 	permission: string;
 	children: ReactNode;
@@ -512,7 +521,15 @@ function App() {
 	const refresh = useCallback(async () => {
 		const ticket = ++version.current;
 		const next: Data = await request();
-		if (ticket === version.current) set(next);
+		if (ticket === version.current) {
+			if (beta)
+				installPolicy(
+					next.books,
+					"qrub-covers:" + profile + ":" + next.generation + ":",
+					demo,
+				);
+			set(next);
+		}
 		return next;
 	}, []);
 	useEffect(() => {
@@ -569,7 +586,20 @@ function App() {
 	const coverKey = beta
 		? "qrub-covers:" + profile + ":" + data?.generation + ":"
 		: "asura-covers:" + data?.generation;
+	useEffect(() => {
+		if (
+			beta &&
+			!demo &&
+			data &&
+			sessionStorage.getItem("qrub-open-covers") === coverKey
+		) {
+			sessionStorage.removeItem("qrub-open-covers");
+			go("Settings");
+			choose(3);
+		}
+	}, [data, coverKey]);
 	const hosted = {
+		hosts: beta && !demo ? activeHosts(coverKey) : new Set<string>(),
 		asura: beta && !demo && localStorage.getItem(coverKey + "asura") === "yes",
 		library:
 			beta && !demo && localStorage.getItem(coverKey + "library") === "yes",
@@ -593,17 +623,20 @@ function App() {
 		localStorage.setItem(coverKey, allow ? "yes" : "no");
 		retryCovers((n) => n + 1);
 	}
+	const selected = books.find((b) => b.id === id);
 	const coverPanel = beta ? (
 		demo ? null : (
 			<OnlineCovers
 				key={coverKey}
-				books={books}
+				books={modal === "detail" && selected ? [selected] : books}
 				t={t}
 				{...hosted}
 				compact={page !== "Settings" || modal === "detail"}
 				toggle={(source, on) => {
 					localStorage.setItem(coverKey + source, on ? "yes" : "no");
-					retryCovers((n) => n + 1);
+					if (source === "library" && on)
+						sessionStorage.setItem("qrub-open-covers", coverKey);
+					location.reload();
 				}}
 				apply={(id, value) => {
 					const book = books.find((b) => b.id === id);
@@ -654,7 +687,7 @@ function App() {
 	);
 	const readingSpot = data?.reading;
 	const [coverStatus, reportCover] = useState("");
-	const selected = books.find((b) => b.id === id);
+
 	const selectedSource = selected && target(selected);
 	const nextStep = selected && step(selected);
 	const proof = selected && selectedEvidence(selected);
@@ -1241,12 +1274,16 @@ function App() {
 											</form>
 										)}
 										{authMode === "google" && (
-											<form method="post" action="/auth/logout">
+											<form
+												onSubmit={notifyLogout}
+												method="post"
+												action="/auth/logout"
+											>
 												<button type="submit">{t("Sign out", "Keluar")}</button>
 											</form>
 										)}
 										{!localPreview && authMode !== "google" && (
-											<a href="/cdn-cgi/access/logout">
+											<a onClick={notifyLogout} href="/cdn-cgi/access/logout">
 												{t("Sign out", "Keluar")}
 											</a>
 										)}
@@ -2066,8 +2103,11 @@ function App() {
 							{beta &&
 								!demo &&
 								(home || page === "Library") &&
-								!localStorage.getItem(coverKey + "asura") &&
-								books.some((b) => jacketReference(b.cover)) && (
+								((!localStorage.getItem(coverKey + "asura") &&
+									books.some((b) => jacketReference(b.cover))) ||
+									[...domains(books, location.origin).keys()].some(
+										(h) => !localStorage.getItem(coverKey + h),
+									)) && (
 									<button
 										type="button"
 										onClick={() => {
@@ -3243,7 +3283,8 @@ function App() {
 														))}
 										</p>
 										{data?.candidate &&
-											jacketReference(selected.cover) &&
+											(jacketReference(selected.cover) ||
+												(beta && coverHost(selected.cover, location.origin))) &&
 											coverPanel}
 										{data && !data.candidate && (
 											<Candidates

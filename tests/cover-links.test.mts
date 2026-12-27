@@ -47,3 +47,42 @@ test("title search sends no credentials and returns bounded suggestions for revi
 	);
 	assert.equal(mock.mock.callCount(), 1);
 });
+
+test("generic images need canonical HTTPS paths on distinct hostnames", async () => {
+	const { coverHost, domains } = await import("../src/coverLinks.ts");
+	const self = "https://reader.example.org";
+	const ref = "https://cdn.books.example.org/manga/title-1.jpg?w=180";
+	const c = { ref, state: "restricted" };
+	assert.equal(coverHost(c, self), "cdn.books.example.org");
+	for (const ref of [
+		"https://localhost/a.png",
+		"http://other.org/a.jpg",
+		self + "/a.png",
+		"https://login@other.org/a.png",
+		"https://127.0.0.1/a.jpg",
+		"https://[::1]/a.jpg",
+		"https://reader.local/a.png",
+		"https://x.org:8443/a.jpg",
+		"https://cdn.asurascans.com/other.jpg",
+		"https://x.org/a.jpg?key=private",
+		"https://x.org/a.svg",
+		"https://x.org/a.jpg#secret",
+		"https://x.org/../a.jpg",
+	])
+		assert.equal(coverHost({ ...c, ref }, self), "");
+	assert.deepEqual(
+		[
+			...domains(
+				[
+					{ cover: c },
+					{ cover: c },
+					{ cover: { ...c, asset: "own" } },
+					{ cover: { ...c, state: "skipped" } },
+					{ archived: true, cover: c },
+				],
+				self,
+			),
+		],
+		[["cdn.books.example.org", 2]],
+	);
+});

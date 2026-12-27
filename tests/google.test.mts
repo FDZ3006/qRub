@@ -132,7 +132,14 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 		).status,
 		403,
 	);
+	const original = assertion;
+	assertion = await token("wrong-owner", issuer, "access");
+	assert.equal((await call("/session")).status, 403);
+	assert.equal((await call("/auth/link", "", "POST")).status, 403);
+	assertion = original;
 	const [callback, browser] = await begin("/auth/link");
+	assert.equal((await call(callback + "&state=second", browser)).status, 403);
+	assert.equal((await call(callback + "&error=denied", browser)).status, 403);
 	assert.equal((await call(callback)).status, 403);
 	const confirmation = await call(callback, browser);
 	assert.equal(confirmation.status, 200);
@@ -141,6 +148,19 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 		"ticket=" +
 		(await confirmation.text()).match(/name="ticket" value="([\w-]+)"/)[1];
 	const confirm = () => call("/auth/confirm", browser, "POST", body);
+	assert.equal(
+		(
+			await call(
+				"/auth/confirm",
+				browser,
+				"POST",
+				body,
+				owner,
+				"https://other.example",
+			)
+		).status,
+		403,
+	);
 	const linked = await confirm();
 	assert.equal(linked.status, 303);
 	assert.equal((await confirm()).status, 403);
@@ -148,6 +168,24 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	env.AUTH_MODE = "google";
 	assertion = "";
 	const session = first(linked);
+	assert.match(
+		linked.headers.getSetCookie()[0],
+		/^__Host-qrub=.+; Path=\/; Secure; HttpOnly; SameSite=Lax/,
+	);
+	assert.equal((await call("/session", "__Host-qrub=fake")).status, 403);
+	assert.equal(
+		(
+			await call(
+				"/auth/logout",
+				session,
+				"POST",
+				undefined,
+				owner,
+				"https://other.example",
+			)
+		).status,
+		403,
+	);
 	assert.equal((await (await call("/session", session)).json()).subject, owner);
 	const stored = await call("/library", session);
 	assert.equal(stored.headers.get("x-revision"), "unchanged");
@@ -181,4 +219,11 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	assert.equal(await (await call("/library", old)).text(), payload);
 	db.prepare("UPDATE sessions SET touched=?").bind(0).run();
 	assert.equal((await call("/session", old)).status, 403);
+	const expired = await begin();
+	db.prepare("UPDATE login_attempts SET expires=?").bind(0).run();
+	assert.equal((await call(...expired)).status, 403);
+	env.GOOGLE_CLIENT_SECRET = "";
+	assert.equal((await call("/")).status, 403);
+	env.AUTH_MODE = "unexpected";
+	assert.equal((await call("/session")).status, 403);
 });

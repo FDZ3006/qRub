@@ -66,3 +66,51 @@ export async function lookup(
 	}
 	return [...matches.values()];
 }
+
+// This is an image permission, never a server fetch target or a wildcard.
+// Only canonical public-looking DNS names and ordinary image paths qualify.
+export function coverHost(c: Book["cover"], self: string) {
+	if (c.asset || !c.ref || c.state !== "restricted" || c.ref.length > 2048)
+		return "";
+	try {
+		const u = new URL(c.ref),
+			h = u.hostname;
+		if (
+			u.protocol !== "https:" ||
+			u.port ||
+			u.username ||
+			u.password ||
+			u.origin === self ||
+			u.href !== c.ref ||
+			u.href.includes("#") ||
+			h.length > 253 ||
+			!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(h) ||
+			/(?:^|\.)(?:localhost|local|internal|lan|home|corp|onion|arpa|nip\.io|sslip\.io|lvh\.me|localtest\.me)$/.test(
+				h,
+			) ||
+			h === "cdn.asurascans.com" ||
+			h === "covers.openlibrary.org" ||
+			!/\.(?:avif|webp|png|jpe?g|gif)$/i.test(u.pathname) ||
+			/%(?:00|2f|5c|0a|0d)/i.test(u.pathname)
+		)
+			return "";
+		for (const [k, v] of u.searchParams)
+			if (
+				!/^(?:w|h|width|height|q|quality|v|id|format|fit)$/i.test(k) ||
+				!/^[a-zA-Z0-9_-]{1,32}$/.test(v)
+			)
+				return "";
+		return h;
+	} catch {
+		return "";
+	}
+}
+export function domains(books: Book[], self: string) {
+	const counts = new Map<string, number>();
+	for (const b of books) {
+		if (b.archived) continue;
+		const host = coverHost(b.cover, self);
+		if (host) counts.set(host, (counts.get(host) ?? 0) + 1);
+	}
+	return counts;
+}

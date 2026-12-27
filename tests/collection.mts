@@ -188,6 +188,20 @@ try {
 	await scan();
 	assert.equal((await view()).inbox.length, 2);
 	await send("clear");
+	await source.setContent(`<article><a href="/catalog/frost"><img data-lazy-src="https://media.example.org/art/frost.jpg?w=300&token=no#resume" alt="Frost"></a></article>
+<li><a href="/manga/rain"><img data-srcset="/images/rain.avif 1x, /images/rain-2.avif 2x" alt="Rain"></a></li>`);
+	await scan();
+	const generic = (await view()).inbox;
+	assert.equal(generic.length, 2);
+	assert.equal(
+		generic.find((x) => x.title === "Frost").cover,
+		"https://media.example.org/art/frost.jpg?w=300",
+	);
+	assert.equal(
+		generic.find((x) => x.title === "Rain").cover,
+		"https://library.test/images/rain.avif",
+	);
+	await send("clear");
 	console.log(
 		"Active page, chapter association, counts, stale page and batch, list, no added requests PASS",
 	);
