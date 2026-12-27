@@ -305,7 +305,7 @@ export function Candidates({ dex, b, t, save }: Props & { b: Book }) {
 							{o.title} ↗
 						</a>
 						<p>
-							{o.language} · {o.year ?? "—"} ·{" "}
+							{o.language} · {o.year ?? "-"} ·{" "}
 							{o.format === "comic"
 								? t("Comic", "Komik")
 								: t("Other", "Lainnya")}

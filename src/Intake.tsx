@@ -141,7 +141,7 @@ export function CompanionImport({
 				{owner && (
 					<small>
 						{t("Existing", "Sudah ada")} · {owner.title} · {owner.scope} ·{" "}
-						{owner.position ?? "—"}
+						{owner.position ?? "-"}
 					</small>
 				)}
 				{p.kind === "invalid" ? (

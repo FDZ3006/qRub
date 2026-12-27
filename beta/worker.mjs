@@ -118,6 +118,26 @@ export default {
 			for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
 			return out;
 		} catch {
+			if (
+				env.AUTH_MODE === "link" &&
+				[
+					"/auth/google/callback",
+					"/auth/confirm",
+					"/auth/link",
+					"/auth/google",
+				].includes(url.pathname)
+			)
+				return new Response(
+					'<!doctype html><meta charset="utf-8"><title>qRub</title><h1>Sign-in could not finish</h1><p>Your library has not been replaced. Return to qRub and try again with a fresh Access session.</p><a href="/">Return to qRub</a>',
+					{
+						status: 403,
+						headers: {
+							...headers,
+							"content-type": "text/html; charset=utf-8",
+							"referrer-policy": "no-referrer",
+						},
+					},
+				);
 			return denied;
 		}
 	},

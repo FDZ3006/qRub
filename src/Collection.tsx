@@ -213,7 +213,7 @@ export function Collection<T extends { id: string }>({
 		<div ref={results} className="results" tabIndex={-1}>
 			<div className="range">
 				<span key={page} role="status" aria-live="polite" aria-atomic="true">
-					{start + 1}–{start + shown.length} {t("of", "dari")} {items.length}
+					{start + 1}-{start + shown.length} {t("of", "dari")} {items.length}
 					{paged && " · " + t("Page", "Halaman") + " " + page + "/" + total}
 				</span>
 				{paged && (

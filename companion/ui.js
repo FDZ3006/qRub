@@ -770,7 +770,7 @@ function inbox() {
 				? t("Review title, links or edition", "Tinjau judul, tautan atau edisi")
 				: names[match.kind]) +
 				(match.book
-					? " · " + match.book.title + " · " + (match.book.position || "—")
+					? " · " + match.book.title + " · " + (match.book.position || "-")
 					: ""),
 		);
 		const detail = node(d, "details");
@@ -832,7 +832,7 @@ function inbox() {
 				target = select(
 					d,
 					[
-						["", "—"],
+						["", "-"],
 						...state.books
 							.filter((b) => !b.archived)
 							.map((b) => [b.id, b.title]),

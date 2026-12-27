@@ -137,8 +137,8 @@ export function ImportList({
 					</label>
 					{error &&
 						t(
-							"Choose 1–200 entries within the size limit.",
-							"Pilih 1–200 entri sesuai batas ukuran.",
+							"Choose 1 to 200 entries within the size limit.",
+							"Pilih 1 sampai 200 entri sesuai batas ukuran.",
 						)}
 				</>
 			) : (

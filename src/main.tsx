@@ -1266,7 +1266,7 @@ function App() {
 												? t("My library", "Koleksi saya")
 												: t("Try demo", "Coba demo")}
 										</a>
-										{authMode === "link" && (
+										{!demo && authMode === "link" && (
 											<form method="post" action="/auth/link">
 												<button type="submit">
 													{t("Link Google account", "Hubungkan akun Google")}
@@ -2896,7 +2896,7 @@ function App() {
 													"Latest reference and history",
 													"Referensi terbaru dan riwayat",
 												)}{" "}
-												{selected.latest ?? "—"}{" "}
+												{selected.latest ?? "-"}{" "}
 												{selected.stale && t("Outdated", "Usang")}{" "}
 												{selected.observed}
 											</summary>
@@ -2982,10 +2982,10 @@ function App() {
 											</p>
 											<p>
 												{t("Last opened", "Terakhir dibuka")} ·{" "}
-												{selected.opened?.scope} {selected.opened?.label ?? "—"}
+												{selected.opened?.scope} {selected.opened?.label ?? "-"}
 												<br />
 												{t("completed")} · {selected.completed?.scope}{" "}
-												{selected.completed?.label ?? "—"}
+												{selected.completed?.label ?? "-"}
 											</p>
 											{estimate(selected) !== null && (
 												<details>
@@ -3024,7 +3024,7 @@ function App() {
 															selected.observations.slice(0, i).length
 														}
 													>
-														{o.date || "—"} · {o.scope} · {o.label}
+														{o.date || "-"} · {o.scope} · {o.label}
 														{o.link && (
 															<a
 																href={o.link}

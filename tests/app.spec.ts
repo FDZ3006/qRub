@@ -697,7 +697,7 @@ test("whole-library search, filters, sort, keyboard paging and scroll restoratio
 	await expect(range).toContainText("Page 12/12");
 	await page.locator('.pager [aria-label="Page 1"]').click();
 	await page.getByLabel("Next", { exact: true }).press("Enter");
-	await expect(range).toContainText("21–40");
+	await expect(range).toContainText("21-40");
 	const anchor = await page.evaluate(
 		() =>
 			document.querySelector(".range").getBoundingClientRect().top -
@@ -1025,14 +1025,14 @@ test("views and quick status keep the selected page and dialog anchor", async ({
 	await page.locator(".range button").last().click();
 	for (const title of ["Cards", "List", "Gallery"]) {
 		await page.getByTitle(title, { exact: true }).click();
-		await expect(page.locator(".range")).toContainText("21–40");
+		await expect(page.locator(".range")).toContainText("21-40");
 		const first = page.locator(".results .book").first();
 		await first.press("Enter");
 		await page.keyboard.press("Escape");
 		await expect(first).toBeFocused();
 	}
 	await page.locator(".statuses button").nth(1).click();
-	await expect(page.locator(".range")).toContainText("1–20");
+	await expect(page.locator(".range")).toContainText("1-20");
 	await page.locator("nav button").last().click();
 	await page.locator(".categories button").nth(2).click();
 	await page.getByRole("radio", { name: "2", exact: true }).check();

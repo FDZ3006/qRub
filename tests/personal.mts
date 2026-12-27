@@ -31,7 +31,7 @@ const launch = () =>
 		],
 	});
 const config = JSON.parse(original.toString());
-assert.equal(config.version, "0.5.2");
+assert.equal(config.version, "0.5.3");
 config.host_permissions = config.optional_host_permissions;
 delete config.optional_host_permissions;
 writeFileSync(manifest, JSON.stringify(config));
