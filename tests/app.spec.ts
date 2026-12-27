@@ -6,7 +6,7 @@ let server, origin, temp;
 const shot = (page, name) =>
 	page.screenshot({
 		path: resolve(
-			"../private/work/QRUB-004.2/" +
+			"../private/work/QRUB-005A/" +
 				(process.env.PASS || "latest") +
 				"/" +
 				name +
@@ -232,7 +232,9 @@ test("daily use, link interception, settings, archive, backup", async ({
 	await page.getByRole("radio", { name: "Indonesia" }).check();
 	await expect(page.locator("html")).toHaveAttribute("lang", "id");
 	await click("Impor & ekspor");
+	const download = page.waitForEvent("download");
 	await click("JSON portabel");
+	expect((await download).suggestedFilename()).toMatch(/^qrub-portable-/);
 	await expect(page.getByText(/qrub-portable-/)).toBeVisible();
 	expect(outside).toBe(1);
 	expect(errors).toEqual([]);

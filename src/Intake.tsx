@@ -1,3 +1,4 @@
+import { beta, run as localReview } from "./runtime.ts";
 import { useEffect, useState } from "react";
 import type { Intake } from "../server/intake.ts";
 import type { Book } from "./domain.ts";
@@ -11,6 +12,12 @@ type Props = {
 	done: () => void;
 };
 async function request(body: unknown): Promise<Report> {
+	if (beta)
+		return localReview(
+			body as Record<string, unknown>,
+			undefined,
+			true,
+		) as Promise<Report>;
 	const res = await fetch("/api/intake", {
 		method: "POST",
 		headers: { "X-qrub": "1", "Content-Type": "application/json" },
@@ -184,7 +191,7 @@ export function CompanionImport({
 	return (
 		<div className="intake">
 			<small>
-				{t("Personal candidate", "Kandidat personal")} ·{" "}
+				{beta ? "Beta" : t("Personal candidate", "Kandidat personal")} ·{" "}
 				{generation.slice(0, 8)} · {books.length} {t("series", "seri")}
 			</small>
 			<p role="status">{message}</p>

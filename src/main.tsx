@@ -1,4 +1,13 @@
 import {
+	beta,
+	media,
+	run,
+	start,
+	profile,
+	demo,
+	localPreview,
+} from "./runtime.ts";
+import {
 	useState,
 	useCallback,
 	useEffect,
@@ -63,6 +72,7 @@ import "./style.css";
 type Data = ReturnType<typeof view> & {
 	demo: boolean;
 	candidate: boolean;
+	storageRevision?: number;
 	pending: number;
 	reading?: { id: string; url: string; chapter: string; percent: number };
 	dex: ReturnType<Discovery["view"]>;
@@ -144,6 +154,7 @@ const dict: Record<string, string> = {
 };
 const headers = { "X-qrub": "1" };
 async function request(msg?: Msg, raw?: File) {
+	if (beta) return run(msg, raw);
 	const r = await fetch(raw ? "/api/preview" : "/api", {
 		headers,
 		method: msg ? "POST" : "GET",
@@ -216,7 +227,7 @@ function Cover({
 	);
 	const url =
 		!image && b.cover.asset
-			? "/media/" + b.cover.asset
+			? media(b.cover.asset)
 			: jacket.url || (mode === "on" ? src : "");
 	const dex =
 		!image && b.cover.ref?.startsWith("https://uploads.mangadex.org/");
@@ -303,6 +314,7 @@ function Dialog({
 					<X />
 				</button>
 			</header>
+
 			{children}
 		</dialog>
 	);
@@ -493,11 +505,27 @@ function App() {
 			if (!guard.current) refresh().catch(() => warn("offline"));
 		};
 		load();
-		if (location.port === "4285" || location.port === "4286") {
+		if (beta || location.port === "4285" || location.port === "4286") {
 			window.addEventListener("focus", load);
-			return () => window.removeEventListener("focus", load);
+			const incoming = () => {
+				refresh()
+					.then(() => {
+						if (!guard.current)
+							say(
+								lang === "id"
+									? "Impor menunggu tinjauan di Beranda"
+									: "Import awaiting review on Home",
+							);
+					})
+					.catch(() => warn("offline"));
+			};
+			window.addEventListener("qrub-review", incoming);
+			return () => {
+				window.removeEventListener("focus", load);
+				window.removeEventListener("qrub-review", incoming);
+			};
 		}
-	}, [refresh]);
+	}, [refresh, lang]);
 	useEffect(() => {
 		if (
 			data?.mode === "on" ||
@@ -533,15 +561,24 @@ function App() {
 		window.addEventListener("storage", reload);
 		return () => window.removeEventListener("storage", reload);
 	}, [coverKey]);
-	const consent = data?.candidate ? localStorage.getItem(coverKey) : null;
-	const eligible = data?.candidate
-		? books.filter((b) => !b.archived && jacketReference(b.cover)).length
-		: 0;
+	const consent =
+		!beta && data?.candidate ? localStorage.getItem(coverKey) : null;
+	const eligible =
+		!beta && data?.candidate
+			? books.filter((b) => !b.archived && jacketReference(b.cover)).length
+			: 0;
 	function chooseCovers(allow: boolean) {
 		localStorage.setItem(coverKey, allow ? "yes" : "no");
 		retryCovers((n) => n + 1);
 	}
-	const coverPanel = (
+	const coverPanel = beta ? (
+		<p>
+			{t(
+				"Beta uses local uploads. Online covers stay as links.",
+				"Beta menggunakan unggahan lokal. Sampul online tetap berupa tautan.",
+			)}
+		</p>
+	) : (
 		<div className="coverChoice">
 			<div>
 				<strong>
@@ -635,6 +672,22 @@ function App() {
 		try {
 			const out = await request(payload, raw);
 			retry.current = null;
+			if (msg.action === "export") {
+				const url = URL.createObjectURL(
+					new Blob([out.text], {
+						type: msg.value === "csv" ? "text/csv" : "application/json",
+					}),
+				);
+				const a = document.createElement("a");
+				a.download = out.name;
+				a.href = url;
+				document.body.append(a);
+				a.click();
+				a.remove();
+				setTimeout(() => URL.revokeObjectURL(url), 60000);
+				say(t("Download requested · ", "Unduhan diminta · ") + out.name);
+				return;
+			}
 			if (raw) {
 				plan(out);
 				open("replace");
@@ -921,22 +974,35 @@ function App() {
 				t("Saving…", "Menyimpan…")
 			) : error ? (
 				<div className="error">
-					{error === "conflict"
+					{error === "limit"
 						? t(
-								"Changes detected. Reopen to review.",
-								"Ada perubahan. Buka ulang untuk meninjau.",
+								"Storage or size limit. Export a portable backup.",
+								"Batas penyimpanan atau ukuran. Ekspor backup portabel.",
 							)
-						: error === "missingAsset"
+						: error === "conflict"
 							? t(
-									"Use portable backup for missing uploads",
-									"Gunakan backup portabel untuk gambar yang hilang",
+									"Changes detected. Reopen to review.",
+									"Ada perubahan. Buka ulang untuk meninjau.",
 								)
-							: error === "offline"
-								? t("Local server unavailable", "Server lokal tidak tersedia")
-								: t(
-										"Failed. Check input and library.",
-										"Gagal. Periksa isian dan koleksi.",
-									)}{" "}
+							: error === "missingAsset"
+								? t(
+										"Use portable backup for missing uploads",
+										"Gunakan backup portabel untuk gambar yang hilang",
+									)
+								: error === "offline"
+									? beta
+										? t(
+												"Browser storage unavailable",
+												"Penyimpanan browser tidak tersedia",
+											)
+										: t(
+												"Local server unavailable",
+												"Server lokal tidak tersedia",
+											)
+									: t(
+											"Failed. Check input and library.",
+											"Gagal. Periksa isian dan koleksi.",
+										)}{" "}
 					<button
 						type="button"
 						onClick={() => {
@@ -1116,7 +1182,9 @@ function App() {
 							</aside>
 						)}
 						{data?.candidate && (
-							<small className="demo">{t("Candidate", "Kandidat")}</small>
+							<small className="demo">
+								{beta ? (demo ? "Demo" : "Beta") : t("Candidate", "Kandidat")}
+							</small>
 						)}
 						{data?.demo && <small className="demo">Demo</small>}
 
@@ -1155,6 +1223,30 @@ function App() {
 							{idn ? "EN" : "ID"}
 						</button>
 					</header>
+					{beta && (
+						<div className="betaBar">
+							<strong>
+								{localPreview ? "Local preview" : "Private beta"} ·{" "}
+								{profile.slice(0, 10)}
+							</strong>
+							<span>
+								{demo
+									? t("Sample library", "Koleksi contoh")
+									: t(
+											"This browser only · Back up before clearing site data",
+											"Hanya browser ini · Backup sebelum menghapus data situs",
+										)}
+							</span>
+							<a href={demo ? "/" : "/demo"}>
+								{demo
+									? t("My library", "Koleksi saya")
+									: t("Try demo", "Coba demo")}
+							</a>
+							{!localPreview && (
+								<a href="/cdn-cgi/access/logout">{t("Sign out", "Keluar")}</a>
+							)}
+						</div>
+					)}
 					{!data ? (
 						<p>{!error && t("Loading…", "Memuat…")}</p>
 					) : page === "Activity" ? (
@@ -1481,15 +1573,15 @@ function App() {
 											<hr />
 											<h2>{t("Backup and restore", "Backup dan pemulihan")}</h2>
 											<p>
-												{data.candidate
-													? t(
-															"Unencrypted candidate exports in private/runtime/qrub-candidate-041/exports. Choose portable JSON to include uploads.",
-															"Ekspor kandidat tanpa enkripsi di private/runtime/qrub-candidate-041/exports. Pilih JSON portabel untuk menyertakan unggahan.",
-														)
-													: t(
-															"Personal exports go to private/exports/ in WSL. Demo exports are temporary. Portable JSON includes local uploads. Plain JSON requires those images to already exist. CSV is a summary only.",
-															"Ekspor pribadi di private/exports/ di WSL. Ekspor demo bersifat sementara. JSON portabel berisi gambar unggahan. JSON biasa memerlukan gambar yang sudah ada. CSV hanya ringkasan.",
-														)}
+												{t(
+													"Downloads are unencrypted. Portable JSON includes uploaded covers. Plain JSON requires the same uploads. CSV is a summary. Remote covers and Companion scroll points are excluded.",
+													"Unduhan tidak terenkripsi. JSON portabel memuat sampul unggahan. JSON biasa memerlukan unggahan yang sama. CSV hanya ringkasan. Sampul daring dan posisi gulir Companion tidak disertakan.",
+												)}
+												{!beta &&
+													t(
+														" A second copy stays on the local server.",
+														" Salinan kedua disimpan di server lokal.",
+													)}
 											</p>
 											<div className="row">
 												{["portable", "json", "csv"].map((v) => (
@@ -1521,16 +1613,74 @@ function App() {
 													}}
 												/>
 											</label>
+											{beta && (
+												<details>
+													<summary>
+														{t(
+															"Clear this browser library",
+															"Kosongkan koleksi browser ini",
+														)}
+													</summary>
+													<p>
+														{t(
+															"Download a backup first. This removes this profile's collection, uploads and pending imports.",
+															"Unduh backup dahulu. Koleksi, unggahan, dan antrean impor profil ini akan dihapus.",
+														)}
+													</p>
+													<button
+														type="button"
+														onClick={() => {
+															if (
+																prompt(
+																	t(
+																		"Type CLEAR to permanently empty this library.",
+																		"Ketik CLEAR untuk menghapus koleksi ini secara permanen.",
+																	),
+																) === "CLEAR"
+															)
+																save(
+																	{
+																		action: "erase",
+																		revision: data.storageRevision,
+																	},
+																	undefined,
+																	() => location.reload(),
+																);
+														}}
+													>
+														{t("Clear library", "Hapus koleksi")}
+													</button>
+												</details>
+											)}
 										</>
 									)}
-									{category === 6 && (
+									{beta && category === 6 && (
+										<>
+											<h2>qRub Companion</h2>
+											<p>
+												{t(
+													"Save selected pages in Standalone, open this tab and choose Send to beta in the extension. Review before saving. No automatic sync.",
+													"Simpan pilihan di Mandiri, buka tab ini lalu pilih Kirim ke beta di ekstensi. Tinjau sebelum menyimpan. Tanpa sinkronisasi otomatis.",
+												)}
+											</p>
+											<button type="button" onClick={() => open("intake")}>
+												{t("Import Companion", "Impor Companion")}
+											</button>
+										</>
+									)}
+									{!beta && category === 6 && (
 										<>
 											<h2>qRub Companion</h2>
 											{data.candidate && (
 												<>
 													<p>
-														{t("Personal candidate", "Kandidat personal")} ·{" "}
-														{data.generation.slice(0, 8)} · {books.length}{" "}
+														{beta
+															? "Beta"
+															: t(
+																	"Personal candidate",
+																	"Kandidat personal",
+																)}{" "}
+														· {data.generation.slice(0, 8)} · {books.length}{" "}
 														{t("series", "seri")} · {data.pending}{" "}
 														{t("awaiting review", "menunggu tinjauan")}
 													</p>
@@ -1539,8 +1689,8 @@ function App() {
 													</button>
 													<p>
 														{t(
-															"Pair Companion 0.4.2 to read your library, review imports and sync progress for up to 24 hours. Pair again after restarting the server.",
-															"Pasangkan Companion 0.4.2 untuk membaca koleksi, meninjau impor dan menyinkronkan progres hingga 24 jam. Pasangkan ulang setelah server dimulai ulang.",
+															"Pair Companion 0.5.0 to read your library, review imports and sync progress for up to 24 hours. Pair again after restarting the server.",
+															"Pasangkan Companion 0.5.0 untuk membaca koleksi, meninjau impor dan menyinkronkan progres hingga 24 jam. Pasangkan ulang setelah server dimulai ulang.",
 														)}
 													</p>
 												</>
@@ -1606,7 +1756,9 @@ function App() {
 												{data.demo
 													? "Demo"
 													: data.candidate
-														? t("Personal candidate", "Kandidat personal")
+														? beta
+															? "Beta"
+															: t("Personal candidate", "Kandidat personal")
 														: "Personal"}
 											</h2>
 											<p>
@@ -1645,10 +1797,15 @@ function App() {
 															" entries awaiting review",
 															" entri menunggu tinjauan",
 														)
-													: t(
-															"Pair from Settings → Companion, or import a standalone backup.",
-															"Pasangkan lewat Pengaturan → Companion atau impor backup Mandiri.",
-														)}
+													: beta
+														? t(
+																"Save pages in Companion Standalone, then open the extension here to send your selection. Or start with Quick save.",
+																"Simpan halaman di Companion Mandiri, lalu buka ekstensi di sini untuk mengirim pilihan. Atau gunakan Simpan cepat.",
+															)
+														: t(
+																"Pair from Settings → Companion, or import a standalone backup.",
+																"Pasangkan lewat Pengaturan → Companion atau impor backup Mandiri.",
+															)}
 											</p>
 										</div>
 										<button
@@ -2148,10 +2305,15 @@ function App() {
 						{modal === "replace" && preview && (
 							<>
 								<p>
-									{t(
-										"All current entries will be replaced. A safety snapshot is created first. Online lookup turns off.",
-										"Seluruh isi koleksi akan diganti setelah snapshot dibuat. Pencarian online dinonaktifkan.",
-									)}
+									{beta
+										? t(
+												"This will replace this browser library. Download a portable backup first. There is no automatic rollback.",
+												"Seluruh koleksi browser ini akan diganti. Unduh backup portabel dahulu. Tidak ada pemulihan otomatis.",
+											)
+										: t(
+												"All current entries will be replaced. A safety snapshot is created first. Online lookup turns off.",
+												"Seluruh isi koleksi akan diganti setelah snapshot dibuat. Pencarian online dinonaktifkan.",
+											)}
 								</p>
 								<p>
 									{preview.current} → {preview.incoming} · {preview.overlap}{" "}
@@ -2809,7 +2971,7 @@ function App() {
 														)
 													? "MangaDex"
 													: t(selected.cover.state)}{" "}
-											· Open Library {t(mode)}
+											{!beta && <>· Open Library {t(mode)}</>}
 											{selected.cover.state === "failed" &&
 												(selected.cover.options
 													? t(
@@ -2904,10 +3066,15 @@ function App() {
 											/>
 										</label>
 										<small>
-											{t(
-												"Supported references need online permission. Upload a file for offline access.",
-												"Referensi yang didukung perlu izin online. Unggah file untuk akses offline.",
-											)}
+											{beta
+												? t(
+														"URL saved as a reference only. Upload a file to show a cover.",
+														"URL hanya menjadi referensi. Unggah file untuk menampilkan sampul.",
+													)
+												: t(
+														"Supported references need online permission. Upload a file for offline access.",
+														"Referensi yang didukung perlu izin online. Unggah file untuk akses offline.",
+													)}
 										</small>
 										<div className="row">
 											<button
@@ -2986,4 +3153,11 @@ function newSource(url: string) {
 	};
 }
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+if (root) {
+	const mount = () => createRoot(root).render(<App />);
+	if (beta)
+		start()
+			.then(mount)
+			.catch(() => {});
+	else mount();
+}

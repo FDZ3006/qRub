@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+
 import {
 	check,
 	privateDir,
@@ -9,46 +9,14 @@ import {
 	saveFile,
 	sha,
 	validate,
-	type State,
 	type Store,
 } from "./state.ts";
 import { raster } from "./covers.ts";
-const assets = (s: State) =>
-	new Set(
-		[
-			...s.books,
-			...s.history.flatMap((h) => (h.before ? [h.before, h.after] : [h.after])),
-		]
-			.map((b) => b.cover.asset)
-			.filter((v): v is string => !!v),
-	);
-export function csvField(s: string) {
-	return (
-		'"' +
-		(/^[\s\p{Cc}]*[=+@-]/u.test(s) ? "'" : "") +
-		s.replaceAll('"', '""') +
-		'"'
-	);
-}
+import { archive, assets, csv } from "../src/portable.ts";
+export { csvField } from "../src/portable.ts";
 export function pack(store: Store, format: string) {
 	const s = store.read();
-	if (format === "csv")
-		return [
-			"Title,Position,Confidence,Latest,Status,Notes,Archived",
-			...s.books.map((b) =>
-				[
-					b.title,
-					b.position ?? "",
-					b.certainty,
-					b.latest ?? "",
-					b.status,
-					b.notes,
-					String(b.archived),
-				]
-					.map(csvField)
-					.join(","),
-			),
-		].join("\r\n");
+	if (format === "csv") return csv(s);
 	const library = JSON.stringify(s);
 	const files: Record<string, string> = {};
 	let total = Buffer.byteLength(library);
@@ -71,7 +39,11 @@ export function pack(store: Store, format: string) {
 		assets: files,
 	});
 }
-export function exportData(store: Store, format: string) {
+export function exportData(
+	store: Store,
+	format: string,
+	text = pack(store, format),
+) {
 	const dir =
 		store.root === personal
 			? join(privateDir, "exports")
@@ -79,23 +51,12 @@ export function exportData(store: Store, format: string) {
 	secureDir(dir);
 	const name =
 		"qrub-" + format + "-" + Date.now() + (format === "csv" ? ".csv" : ".json");
-	saveFile(join(dir, name), pack(store, format));
+	saveFile(join(dir, name), text);
 	return name;
 }
 export async function stage(store: Store, text: string) {
 	check(Buffer.byteLength(text) <= 200e6);
-	const p = z
-		.strictObject({
-			"manifest.json": z.strictObject({
-				version: z.literal(1),
-				format: z.enum(["json", "portable"]),
-				checksum: z.string(),
-				rights: z.string(),
-			}),
-			"library.json": z.string().max(48e6),
-			assets: z.record(z.string().regex(/^[a-f0-9]{64}$/), z.string().max(8e6)),
-		})
-		.parse(JSON.parse(text));
+	const p = archive.parse(JSON.parse(text));
 	const m = p["manifest.json"],
 		raw = p["library.json"];
 	check(sha(raw) === m.checksum);

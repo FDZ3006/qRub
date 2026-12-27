@@ -11,6 +11,7 @@ const files = [
 	"index.html",
 	"style.css",
 	"ui.js",
+	"beta.js",
 	"worker.js",
 	"reader.js",
 	"import.js",
@@ -32,7 +33,18 @@ for (const name of files) {
 			: name === "transfer.js"
 				? stripTypeScriptTypes(readFileSync("src/transfer.ts", "utf8"))
 				: readFileSync("companion/" + name);
-	writeFileSync(dir + "/" + name, bytes);
+	let output = bytes;
+	if (name === "beta.js" && process.env.QRUB_BETA_ORIGIN) {
+		const origin = new URL(process.env.QRUB_BETA_ORIGIN);
+		if (
+			origin.protocol !== "https:" ||
+			origin.origin !== process.env.QRUB_BETA_ORIGIN ||
+			origin.port
+		)
+			throw Error("Invalid release origin");
+		output = bytes.toString().replace("http://localhost:4287", origin.origin);
+	}
+	writeFileSync(dir + "/" + name, output);
 }
 execFileSync("python3", [
 	"-c",

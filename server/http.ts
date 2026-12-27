@@ -11,7 +11,7 @@ import { z } from "zod";
 import { Store, candidateRoot, personal, check, sha } from "./state.ts";
 import { mutate, view } from "./service.ts";
 import { tick, recover, raster, fetchImage, Slow } from "./covers.ts";
-import { stage, replace, exportData } from "./backup.ts";
+import { stage, replace, pack, exportData } from "./backup.ts";
 
 async function body(req: IncomingMessage, max: number) {
 	let size = 0;
@@ -216,13 +216,11 @@ export function serve(store: Store, port: number) {
 				dex = new Discovery(store);
 				return send({});
 			}
-			if (msg.action === "export")
-				return send({
-					name: exportData(
-						store,
-						z.enum(["csv", "json", "portable"]).parse(msg.value),
-					),
-				});
+			if (msg.action === "export") {
+				const format = z.enum(["csv", "json", "portable"]).parse(msg.value);
+				const text = pack(store, format);
+				return send({ name: exportData(store, format, text), text });
+			}
 			if (typeof msg.action === "string" && msg.action.startsWith("dex")) {
 				check(live);
 				if (msg.action === "dexImage")

@@ -1,0 +1,92 @@
+// Pin a single release destination. The tab must be granted by the user.
+const origin = "http://localhost:4287";
+export const betaTab = (tab) => !tab?.incognito && tab?.url === origin + "/";
+export async function reviewTarget(tab) {
+	const [shot] = await chrome.scripting.executeScript({
+		target: { tabId: tab.id },
+		func: () => ({
+			origin: location.origin,
+			ticket: document.documentElement.dataset.qrub,
+			profile: document.documentElement.dataset.profile,
+		}),
+	});
+	const target = shot.result;
+	if (
+		!shot.documentId ||
+		target?.origin !== origin ||
+		!target.ticket ||
+		!target.profile
+	)
+		throw Error("denied");
+	return { documentId: shot.documentId, ...target };
+}
+export async function sendSelection(tab, target, books) {
+	const [now] = await chrome.tabs.query({ active: true, currentWindow: true });
+	if (!betaTab(now) || now.id !== tab.id) throw Error("conflict");
+	if (!books.length || books.length > 200) throw Error("limit");
+	const fields = [
+		"id",
+		"title",
+		"url",
+		"via",
+		"resume",
+		"next",
+		"latest",
+		"latestUrl",
+		"lastRead",
+		"status",
+		"cover",
+		"artwork",
+		"edition",
+		"position",
+		"observed",
+		"ratio",
+		"manual",
+		"links",
+	];
+	const payload = {
+		format: "qrub-1",
+		profile: "local",
+		queue: [],
+		inbox: [],
+		books: books.map((b) => ({
+			...Object.fromEntries(
+				fields.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]),
+			),
+			anchors: [],
+		})),
+	};
+	if (new Blob([JSON.stringify(payload)]).size > 15e6) throw Error("limit");
+	const [reply] = await chrome.scripting.executeScript({
+		target: { tabId: tab.id, documentIds: [target.documentId] },
+		args: [target, payload],
+		func: async ({ origin, ticket, profile }, payload) => {
+			const d = document.documentElement.dataset;
+			if (
+				location.origin !== origin ||
+				location.pathname !== "/" ||
+				d.qrub !== ticket ||
+				d.profile !== profile ||
+				document.hidden
+			)
+				return false;
+			const id = crypto.randomUUID();
+			return new Promise((resolve) => {
+				function finish(ok) {
+					clearTimeout(timer);
+					document.removeEventListener("qrub-response", receive);
+					resolve(ok);
+				}
+				function receive(e) {
+					if (e.detail?.id === id) finish(e.detail.ok);
+				}
+				const timer = setTimeout(() => finish(false), 25000);
+				document.addEventListener("qrub-response", receive);
+				document.dispatchEvent(
+					new CustomEvent("qrub-transfer", { detail: { id, ticket, payload } }),
+				);
+			});
+		},
+	});
+	if (reply?.result !== true) throw Error("conflict");
+}

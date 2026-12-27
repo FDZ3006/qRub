@@ -1,5 +1,7 @@
 # Local release status
 
+The SQLite build is described here. See [the browser beta](BETA.md) for the separate IndexedDB build and release checks.
+
 This is a single-user local build. The core use cases are quick saving, finding a series across names, resuming a specific source, distinguishing opened from completed, correcting progress, archiving and portable recovery. The browser is a client. SQL state lives outside the checkout.
 
 ## Decision record

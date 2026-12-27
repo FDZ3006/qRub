@@ -60,26 +60,8 @@ html {
 	box-sizing: border-box;
 	min-width: 0;
 }
-/* Warm reflected light along the shelf, with a cooler edge on the reading side. */
 body {
 	min-height: 100vh;
-	background-image:
-		radial-gradient(
-			ellipse 54% 72% at 5% 0%,
-			color-mix(in srgb, var(--accent) 14%, transparent),
-			transparent
-		),
-		radial-gradient(
-			ellipse 48% 75% at 99% 44%,
-			color-mix(in srgb, #5687aa 16%, transparent),
-			transparent
-		),
-		radial-gradient(
-			ellipse 50% 58% at 16% 104%,
-			color-mix(in srgb, #94659e 11%, transparent),
-			transparent
-		);
-	background-attachment: fixed;
 	background-color: var(--paper);
 	color: var(--ink);
 	overflow-wrap: anywhere;
@@ -1584,5 +1566,36 @@ fieldset.pager {
 @media (max-width: 380px) {
 	.top .demo {
 		display: none;
+	}
+}
+
+.betaBar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	padding: 10px 0;
+	font-size: 13px;
+	gap: 6px 16px;
+	border-bottom: 1px solid var(--line);
+}
+.betaBar span {
+	flex: 1 1 230px;
+	color: var(--muted);
+}
+.betaBar a {
+	color: var(--accent);
+	padding: 6px 0;
+}
+@media (max-width: 630px) {
+	.betaBar {
+		gap: 4px 12px;
+		padding: 0 0 12px;
+	}
+	.betaBar span {
+		order: 1;
+		flex-basis: 100%;
+	}
+	.betaBar strong {
+		margin-right: auto;
 	}
 }

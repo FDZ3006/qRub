@@ -9,7 +9,7 @@ import {
 	type Candidate,
 	type Book,
 } from "../src/domain.ts";
-import { check, type Store, type State } from "./state.ts";
+import { check, type Store } from "./state.ts";
 
 export async function raster(buf: Buffer, encode = true) {
 	check(buf.length <= 6e6 && buf.length > 0);
@@ -156,11 +156,8 @@ export async function get(u: URL, hops = 0): Promise<Buffer> {
 }
 export const fetchImage = async (id: number) =>
 	raster(await get(new URL(art(id))));
-export function safeQuery(title: string) {
-	return (
-		title.length <= 160 && !/(https?:|www\.|@|[?&=\/\\]|\btoken\b)/i.test(title)
-	);
-}
+import { safeQuery, changeMode } from "../src/coverState.ts";
+export * from "../src/coverState.ts";
 export async function search(titles: string[]) {
 	check(titles.length > 0 && titles.length <= 8 && titles.every(safeQuery));
 	const q = titles
@@ -204,29 +201,6 @@ export function choose(b: Book, options: Candidate[]) {
 			),
 	);
 	return supported.length === 1 ? supported[0] : undefined;
-}
-export function enqueue(b: Book, mode: State["mode"]) {
-	if (
-		mode !== "on" ||
-		b.archived ||
-		b.cover.locked ||
-		b.cover.state !== "missing"
-	)
-		return;
-	b.cover = {
-		state:
-			safeQuery(b.title) && !b.title.startsWith("[") ? "queued" : "restricted",
-		locked: false,
-		tries: 0,
-		next: 0,
-	};
-}
-export function changeMode(s: State, mode: State["mode"]) {
-	s.mode = mode;
-	for (const b of s.books) {
-		if (b.cover.state === "loading") b.cover.state = "queued";
-		enqueue(b, mode);
-	}
 }
 export function recover(store: Store) {
 	if (store.read().books.some((b) => b.cover.state === "loading"))

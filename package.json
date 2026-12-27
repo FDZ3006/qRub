@@ -12,7 +12,10 @@
 		"browser": "playwright test tests/app.spec.ts --workers=1",
 		"recover": "node server/recovery.ts",
 		"companion": "node companion/build.mjs",
-		"extension-test": "node tests/companion.mts && node tests/collection.mts"
+		"extension-test": "node tests/companion.mts && node tests/collection.mts",
+		"beta": "node beta/build.mjs",
+		"preview": "node beta/preview.mjs",
+		"beta-test": "node tests/beta.mts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.12",
@@ -24,7 +27,9 @@
 		"vite": "8.4.6"
 	},
 	"dependencies": {
+		"@noble/hashes": "2.5.1",
 		"ipaddr.js": "2.5.0",
+		"jose": "6.3.1",
 		"lucide-react": "1.96.0",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",

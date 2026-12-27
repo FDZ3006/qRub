@@ -1,3 +1,4 @@
+import { betaTab, reviewTarget, sendSelection } from "./beta.js";
 import {
 	safeCandidate,
 	parse,
@@ -144,6 +145,7 @@ function fileDownload(name, data) {
 	setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 function describe(p, r) {
+	if (!r.artwork) node(p, "span", r.title.slice(0, 1).toUpperCase(), "spine");
 	if (r.artwork) {
 		const img = node(p, "img");
 		img.width = 54;
@@ -199,7 +201,107 @@ function describe(p, r) {
 		);
 	return d;
 }
+function betaPanel() {
+	const panel = node(main, "section", "", "capture transfer");
+	node(panel, "strong", t("Send to beta", "Kirim ke beta"));
+	if (state.mode !== "local" || !state.books.length) {
+		node(
+			panel,
+			"small",
+			t(
+				"Import pages in Standalone first. Paired libraries stay separate.",
+				"Impor halaman di Mandiri dahulu. Koleksi terhubung tetap terpisah.",
+			),
+		);
+		return;
+	}
+	node(
+		panel,
+		"small",
+		t(
+			"Select saved series. Check the destination, then review in the web app.",
+			"Pilih seri tersimpan. Periksa tujuan, lalu tinjau di web.",
+		),
+	);
+	const list = node(panel, "div", "", "picks");
+	const choices = state.books
+		.filter((b) => !b.archived)
+		.map((book) => {
+			const label = node(list, "label");
+			const check = node(label, "input");
+			check.type = "checkbox";
+			label.append(book.title);
+			return { book, check };
+		});
+	const controls = group(panel);
+	button(controls, t("Select all", "Pilih semua"), () => {
+		for (const c of choices) c.check.checked = true;
+		count();
+	});
+	button(controls, t("Clear", "Kosongkan"), () => {
+		for (const c of choices) c.check.checked = false;
+		count();
+	});
+	const count = () => {
+		submit.disabled = !choices.some((c) => c.check.checked);
+		submit.textContent =
+			t("Send for review", "Kirim untuk ditinjau") +
+			" · " +
+			choices.filter((c) => c.check.checked).length;
+	};
+	list.onchange = count;
+	const status = node(panel, "small");
+	let target;
+	const submit = button(
+		panel,
+		"",
+		async () => {
+			if (!target) throw Error("denied");
+			const current = await send("view");
+			if (current.mode !== "local" || current.version !== state.version)
+				throw Error("conflict");
+			await sendSelection(
+				tab,
+				target,
+				choices.filter((c) => c.check.checked).map((c) => c.book),
+			);
+			panel.replaceChildren();
+			node(
+				panel,
+				"strong",
+				t("Sent · Awaiting review", "Terkirim · Menunggu tinjauan"),
+			);
+			node(
+				panel,
+				"small",
+				t(
+					"Close this popup and select Review in qRub. Your standalone copy stays here.",
+					"Tutup popup dan pilih Tinjau di qRub. Salinan Mandiri tetap di sini.",
+				),
+			);
+		},
+		true,
+	);
+	submit.disabled = true;
+	reviewTarget(tab)
+		.then((x) => {
+			target = x;
+			status.textContent = x.origin + " · " + x.profile;
+			count();
+		})
+		.catch(() => {
+			status.textContent = t(
+				"Reload qRub and reopen Companion.",
+				"Muat ulang qRub dan buka kembali Companion.",
+			);
+		});
+}
 function library() {
+	if (betaTab(tab)) {
+		betaPanel();
+		return;
+	}
+
 	const collection = active?.url.startsWith(root + "/demo/library/");
 	const current = active && readerMatch(state.books, active.url);
 	const reader = current || fixture.test(active?.resume);
@@ -241,14 +343,18 @@ function library() {
 		);
 	}
 	if (!collection && !current) {
+		const quick = node(main, "section", "", "capture quick");
 		node(
-			main,
+			quick,
 			"h2",
 			reader ? t("Reader", "Pembaca") : t("Quick save", "Simpan cepat"),
 		);
-		const title = input(main, t("Title", "Judul"), active?.title);
-		const url = input(main, "URL", active?.url);
-		const position = input(main, t("Position (optional)", "Posisi (opsional)"));
+		const title = input(quick, t("Title", "Judul"), active?.title);
+		const url = input(quick, "URL", active?.url);
+		const position = input(
+			quick,
+			t("Position (optional)", "Posisi (opsional)"),
+		);
 		const row = () => ({
 			...(url.value === active?.url ? active : {}),
 			title: title.value,
@@ -256,7 +362,7 @@ function library() {
 			position: position.value,
 			via: "quick",
 		});
-		const g = group(main);
+		const g = group(quick);
 		button(
 			g,
 			state.mode === "local"
@@ -299,7 +405,7 @@ function library() {
 		);
 	node(main, "h2", t("Library", "Koleksi") + " · " + state.books.length);
 	const filter = input(main, t("Find a series", "Cari seri"));
-	const list = node(main, "section");
+	const list = node(main, "section", "", "results");
 	function fill() {
 		list.replaceChildren();
 		const books = state.books.filter((x) =>
@@ -314,6 +420,17 @@ function library() {
 					Number(
 						current ? current.book.id === a.id : a.links.includes(active.url),
 					),
+			);
+		if (!books.length)
+			node(
+				list,
+				"p",
+				filter.value
+					? t("No matching series.", "Tidak ada seri yang cocok.")
+					: t(
+							"Save a title above or open Import to add your collection.",
+							"Simpan judul atau buka Impor untuk menambah koleksi.",
+						),
 			);
 		for (const book of books) {
 			const box = node(list, "article"),
@@ -360,8 +477,11 @@ function library() {
 						" / " +
 						(book.completed || "?"),
 				);
-			const pos = input(d, t("Position", "Posisi"), book.position);
-			const g = group(d);
+			const progress = node(d, "details");
+			progress.open = books.length === 1 || current?.book.id === book.id;
+			node(progress, "summary", t("Edit progress", "Ubah progres"));
+			const pos = input(progress, t("Position", "Posisi"), book.position);
+			const g = group(progress);
 			if (point && point.chapter !== book.position)
 				button(g, t("Use chapter ", "Gunakan bab ") + point.chapter, () => {
 					pos.value = point.chapter;
@@ -452,6 +572,17 @@ document.addEventListener("paste", (e) => {
 	).catch(fail);
 });
 function inbox() {
+	if (active && !betaTab(tab) && !readerMatch(state.books, active.url)) {
+		const panel = node(main, "section", "", "capture");
+		node(panel, "strong", new URL(active.url).hostname);
+		button(
+			panel,
+			t("Import this page", "Impor halaman ini"),
+			() => update("direct", { tab: tab.id, expected: tab.url }, "import"),
+			true,
+		);
+	}
+
 	const source = node(main, "details", "", "source");
 	source.open = !state.inbox.length;
 	node(
@@ -613,7 +744,7 @@ function inbox() {
 	}
 
 	const g = group(main),
-		list = node(main, "section");
+		list = node(main, "section", "", "results");
 	const names = {
 		new: t("New", "Baru"),
 		same: t("Existing", "Sudah ada"),
@@ -876,40 +1007,51 @@ function readerSettings() {
 }
 function settings() {
 	if (state.connected) readerSettings();
-	node(main, "h2", "Personal · localhost:4286");
+	const connection = node(main, "section", "", "capture");
 	node(
-		main,
+		connection,
+		"h2",
+		t("Local pairing · localhost:4286", "Koneksi lokal · localhost:4286"),
+	);
+	node(
+		connection,
 		"p",
 		t(
-			"Connect to the personal candidate. Pair again after a web restart. The browser grants localhost across ports. The client uses port 4286 only.",
-			"Hubungkan ke kandidat personal. Pasangkan ulang jika server dimulai ulang. Browser memberi izin localhost lintas port. Klien hanya menggunakan 4286.",
+			"For beta, stay in Standalone and open Companion on the beta tab. Pair only for the local web app. Browser permission covers localhost, qRub uses port 4286.",
+			"Untuk beta, gunakan Mandiri dan buka Companion di tab beta. Pairing khusus web lokal. Izin browser berlaku untuk localhost, qRub memakai port 4286.",
 		),
 	);
-	if (state.profiles.length)
-		button(main, t("Export all queues", "Ekspor semua antrean"), async () =>
-			fileDownload("qrub-queues", await send("archiveQueues")),
-		);
+	if (state.mode !== "local") {
+		link(connection, "qRub Web", root);
+		button(connection, t("On device", "Di perangkat"), () => update("local"));
+	}
 	if (state.status === "conflict")
 		button(
-			main,
+			connection,
 			t(
 				"Keep pending copy and reload web",
 				"Simpan salinan tertunda dan muat web",
 			),
 			() => update("park", { id: state.first }),
 		);
+	const pairing = state.connected ? node(connection, "details") : connection;
+	if (state.connected) {
+		node(pairing, "summary", t("Change connection", "Ganti koneksi"));
+		pairing.open = !!state.proposal;
+	}
+	const form = node(pairing, "div", "", "pair");
 	const code = input(
-		main,
+		form,
 		t("Web settings → Companion · code", "Pengaturan web → Companion · kode"),
 	);
-	button(main, t("Preview pairing", "Tinjau pairing"), async () => {
+	button(form, t("Preview pairing", "Tinjau pairing"), async () => {
 		await grant();
 		await update("pair", { code: code.value.trim() });
 	});
 	if (state.proposal) {
-		node(main, "h2", t("Confirm connection", "Konfirmasi koneksi"));
+		node(pairing, "h2", t("Confirm connection", "Konfirmasi koneksi"));
 		node(
-			main,
+			pairing,
 			"p",
 			t("Personal · separate profile ", "Personal · profil terpisah ") +
 				state.proposal.slice(0, 8) +
@@ -922,14 +1064,14 @@ function settings() {
 				t(" pending", " tertunda"),
 		);
 		button(
-			main,
+			pairing,
 			t("Connect only", "Hubungkan saja"),
 			() => update("accept", { profile: state.proposal }, "library"),
 			true,
 		);
 		if (state.summary[1])
 			button(
-				main,
+				pairing,
 				t(
 					"Connect and preview local imports",
 					"Hubungkan dan tinjau impor lokal",
@@ -937,27 +1079,28 @@ function settings() {
 				() =>
 					update("accept", { profile: state.proposal, merge: true }, "import"),
 			);
-		button(main, t("Cancel", "Batal"), () => update("cancel"));
-	}
-	if (state.mode !== "local") {
-		link(main, "qRub Web", root);
-		button(main, t("On device", "Di perangkat"), () => update("local"));
+		button(pairing, t("Cancel", "Batal"), () => update("cancel"));
 	}
 	if (!state.connected) readerSettings();
-	node(main, "h2", t("Local recovery", "Pemulihan lokal"));
+	const recovery = node(main, "section", "", "capture");
+	node(recovery, "h2", t("Local recovery", "Pemulihan lokal"));
 	node(
-		main,
+		recovery,
 		"p",
 		t(
 			"Export before uninstall or changing profiles. Backups are unencrypted. Restore standalone backups in an empty local library only.",
 			"Ekspor sebelum menghapus atau pindah profil. Backup tidak terenkripsi. Pulihkan backup mandiri hanya di koleksi lokal kosong.",
 		),
 	);
-	button(main, t("Export backup", "Ekspor backup"), async () =>
+	if (state.profiles.length)
+		button(recovery, t("Export all queues", "Ekspor semua antrean"), async () =>
+			fileDownload("qrub-queues", await send("archiveQueues")),
+		);
+	button(recovery, t("Export backup", "Ekspor backup"), async () =>
 		fileDownload("qrub-companion", await send("export")),
 	);
 	if (state.mode === "local") {
-		const f = input(main, t("Restore JSON", "Pulihkan JSON"), "", "file");
+		const f = input(recovery, t("Restore JSON", "Pulihkan JSON"), "", "file");
 		f.onchange = async () => {
 			try {
 				const file = f.files[0];
@@ -984,7 +1127,7 @@ function settings() {
 							throw Error("invalid");
 					}
 				button(
-					main,
+					recovery,
 					t("Confirm restore ", "Konfirmasi pemulihan ") + data.books.length,
 					() => update("recover", { data, validated: true }, "library"),
 				);
@@ -1007,8 +1150,9 @@ async function render(next = section) {
 	$("#language").onclick = () =>
 		update("lang", { lang: t("id", "en") }).catch(fail);
 	main.replaceChildren();
+	const status = node(main, "div", "", "profile");
 	const indicator = node(
-		main,
+		status,
 		"small",
 		state.mode === "local"
 			? t("Standalone · On device", "Mandiri · Di perangkat")
@@ -1041,18 +1185,18 @@ async function render(next = section) {
 	indicator.className = "connection";
 	if (state.mode !== "local" && state.reviewCount)
 		link(
-			main,
+			status,
 			t("Review in qRub Web · ", "Tinjau di qRub Web · ") + state.reviewCount,
 			root,
 		);
 	if (state.status === "denied")
 		node(
-			main,
+			status,
 			"small",
 			t("Pair again in Settings", "Pasangkan ulang di Setelan"),
 		);
 	node(
-		main,
+		status,
 		"small",
 		state.books.length +
 			t(" series · ", " seri · ") +
@@ -1060,11 +1204,11 @@ async function render(next = section) {
 			t(" in inbox", " dalam antrean impor"),
 	);
 	if (state.proposal && section !== "settings")
-		button(main, t("Confirm connection", "Konfirmasi koneksi"), () =>
+		button(status, t("Confirm connection", "Konfirmasi koneksi"), () =>
 			render("settings"),
 		);
 	if (state.connected)
-		button(main, t("Sync", "Sinkronkan"), () => update("sync"));
+		button(status, t("Sync", "Sinkronkan"), () => update("sync"));
 	const nav = node(main, "nav");
 	for (const [key, title] of [
 		["library", t("Library", "Koleksi")],
@@ -1081,10 +1225,13 @@ async function render(next = section) {
 			}),
 		).setAttribute("aria-label", t("Open full page", "Buka halaman penuh"));
 	({ library, import: inbox, settings })[section]();
+	if (document.activeElement === document.body && prior)
+		nav.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
 }
 try {
 	[tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 	active = context(tab);
+	document.body.classList.toggle("popup", !!active);
 	await render(
 		["#settings", "#import"].includes(location.hash)
 			? location.hash.slice(1)
