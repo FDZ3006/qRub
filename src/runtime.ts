@@ -14,6 +14,8 @@ export async function start() {
 	const lock = () => {
 		locked = true;
 		delete document.documentElement.dataset.qrub;
+		delete document.documentElement.dataset.profile;
+		window.dispatchEvent(new Event("qrub-locked"));
 		const button = document.createElement("button");
 		button.textContent = "Session locked · Reload to sign in / Muat ulang";
 		button.onclick = () => location.reload();

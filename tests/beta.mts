@@ -42,6 +42,9 @@ const ctx = await chromium.launchPersistentContext(tmp + "/browser", {
 });
 ctx.setDefaultTimeout(4500);
 const events: string[] = [];
+const savedLink = "https://cdn.asurascans.com/asura-images/covers/demo.webp";
+let coverAllowed = false;
+const covers: string[] = [];
 let account = "a";
 // Exercise the release bundles without contacting a real Access account.
 let serve;
@@ -65,6 +68,10 @@ if (release) {
 			: route.fulfill({ status: 403 }),
 	);
 ctx.on("request", (r) => {
+	if (coverAllowed && r.url() === savedLink && !r.headers().referer) {
+		covers.push(r.url());
+		return;
+	}
 	if (
 		r.url().startsWith("http") &&
 		!(release && r.url() === origin + "/library") &&
@@ -124,6 +131,12 @@ try {
 					latest: "11",
 					latestUrl: url + "/chapter/11",
 					...(n === 0 ? { artwork } : {}),
+					...(n === 1
+						? {
+								cover:
+									"https://cdn.asurascans.com/asura-images/covers/demo.webp",
+							}
+						: {}),
 				};
 			});
 			const state = await send("view");
@@ -175,6 +188,28 @@ try {
 	await button("Save selection (55)").click();
 	await button("View library").click();
 	await shot(web, "library");
+	await web.route(savedLink, (r) =>
+		r.fulfill({
+			contentType: "image/webp",
+			body: Buffer.from(artwork, "base64"),
+		}),
+	);
+	assert.equal(covers.length, 0);
+	await button("Set up covers").click();
+	coverAllowed = true;
+	await button("Load Asura covers").click();
+	await web.getByText("Home", { exact: true }).first().click();
+	await web
+		.locator('img[src="' + savedLink + '"]')
+		.first()
+		.evaluate((img) => img.decode());
+	assert.ok(covers.length);
+	await web.locator("nav button").last().click();
+	await web.locator(".categories button").nth(3).click();
+	await button("Turn off Asura covers").click();
+	coverAllowed = false;
+	await web.getByText("Home", { exact: true }).first().click();
+	assert.equal(await web.locator('img[src="' + savedLink + '"]').count(), 0);
 	await web.setViewportSize({ width: 390, height: 844 });
 	await shot(web, "mobile");
 	await web.setViewportSize({ width: 1440, height: 900 });

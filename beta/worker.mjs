@@ -7,7 +7,7 @@ const headers = {
 	"referrer-policy": "no-referrer",
 	"x-content-type-options": "nosniff",
 	"content-security-policy":
-		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
+		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; img-src 'self' blob: https://covers.openlibrary.org/b/id/ https://cdn.asurascans.com/asura-images/covers/; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
 };
 async function identity(request, env, resolve) {
 	const issuer = env.ACCESS_ISSUER;

@@ -1,0 +1,222 @@
+import { useState, useRef, useEffect } from "react";
+import type { Book } from "./domain.ts";
+import { imageLink, lookup, searchable, type Match } from "./coverLinks.ts";
+import { jacketReference } from "./reading.ts";
+type Translate = (en: string, id: string) => string;
+export function OnlineCovers({
+	books,
+	t,
+	asura,
+	library,
+	toggle,
+	apply,
+	compact = false,
+}: {
+	books: Book[];
+	t: Translate;
+	asura: boolean;
+	library: boolean;
+	toggle: (source: string, on: boolean) => void;
+	apply: (id: string, url: string) => void;
+	compact?: boolean;
+}) {
+	const controller = useRef<AbortController | null>(null);
+	const [running, setRunning] = useState(false);
+	const [selected, select] = useState<string[]>([]);
+	const [results, show] = useState<Record<string, Match[]>>({});
+	const [stats, report] = useState({ checked: 0, failed: 0 });
+	const eligible = books.filter(searchable);
+	const count = books.filter(
+		(b) => !b.archived && jacketReference(b.cover),
+	).length;
+	const cancel = () => {
+		controller.current?.abort();
+		controller.current = null;
+		setRunning(false);
+	};
+	useEffect(() => {
+		const stop = () => controller.current?.abort();
+		window.addEventListener("qrub-locked", stop);
+		return () => {
+			stop();
+			window.removeEventListener("qrub-locked", stop);
+		};
+	}, []);
+	useEffect(() => {
+		if (!library) {
+			controller.current?.abort();
+			show({});
+			select([]);
+		}
+	}, [library]);
+	async function find() {
+		const job = new AbortController();
+		controller.current = job;
+		setRunning(true);
+		let checked = 0,
+			failed = 0;
+		report({ checked, failed });
+		for (const b of eligible.filter((b) => selected.includes(b.id))) {
+			if (job.signal.aborted) break;
+			try {
+				const list = await lookup(b.title, job.signal);
+				if (job.signal.aborted) break;
+				show((old) => ({ ...old, [b.id]: list }));
+			} catch (e) {
+				if (job.signal.aborted) break;
+				failed++;
+				if (e instanceof Error && e.message === "429") {
+					report({ checked: checked + 1, failed });
+					break;
+				}
+			}
+			report({ checked: ++checked, failed });
+			if (checked < selected.length)
+				await new Promise((resolve) => setTimeout(resolve, 1250));
+		}
+		if (controller.current === job) cancel();
+	}
+	return (
+		<>
+			{count > 0 && (
+				<section className="coverChoice">
+					<div>
+						<strong>
+							{t("Asura covers", "Sampul Asura")} · {count}
+						</strong>
+						<small>
+							{t(
+								"Show saved links as you browse. Only enable this if you have permission. Asura’s CDN sees your IP and image paths. No images are uploaded to qRub.",
+								"Tampilkan tautan tersimpan saat menjelajah. Aktifkan hanya jika kamu punya izin. CDN Asura melihat IP dan lokasi gambar. Gambar tidak diunggah ke qRub.",
+							)}
+						</small>
+					</div>
+					<button type="button" onClick={() => toggle("asura", !asura)}>
+						{asura
+							? t("Turn off Asura covers", "Matikan sampul Asura")
+							: t("Load Asura covers", "Muat sampul Asura")}
+					</button>
+				</section>
+			)}
+			{!compact && (
+				<>
+					<section className="coverChoice">
+						<div>
+							<strong>
+								<a
+									href="https://openlibrary.org/"
+									target="_blank"
+									rel="noreferrer"
+								>
+									Open Library
+								</a>
+							</strong>
+							<small>
+								{t(
+									"Show known cover IDs automatically. The image host sees your IP and cover IDs. Title search is separate.",
+									"Tampilkan ID sampul yang dikenal otomatis. Penyedia gambar melihat IP dan ID sampul. Pencarian judul terpisah.",
+								)}
+							</small>
+						</div>
+						<button type="button" onClick={() => toggle("library", !library)}>
+							{library
+								? t("Turn off Open Library", "Matikan Open Library")
+								: t("Load Open Library covers", "Muat sampul Open Library")}
+						</button>
+					</section>
+					{library && (
+						<details>
+							<summary>
+								{t("Find missing covers", "Cari sampul yang belum ada")} ·{" "}
+								{eligible.length}
+							</summary>
+							<p>
+								{t(
+									"Select titles to send to Open Library. Review suggestions before saving. No reading history is sent.",
+									"Pilih judul untuk dikirim ke Open Library. Tinjau hasil sebelum menyimpan. Riwayat baca tidak dikirim.",
+								)}
+							</p>
+							<div className="row">
+								<button
+									type="button"
+									disabled={running}
+									onClick={() => select(eligible.map((b) => b.id))}
+								>
+									{t("Select all", "Pilih semua")}
+								</button>
+								<button
+									type="button"
+									disabled={running}
+									onClick={() => select([])}
+								>
+									{t("Clear selection", "Batal pilih")}
+								</button>
+								{running ? (
+									<button type="button" onClick={cancel}>
+										{t("Cancel", "Batal")}
+									</button>
+								) : (
+									<button
+										type="button"
+										className="primary"
+										disabled={!selected.length}
+										onClick={find}
+									>
+										{t("Search", "Cari")} · {selected.length}
+									</button>
+								)}
+							</div>
+							<p role="status">
+								{t("Checked", "Diperiksa")} {stats.checked} ·{" "}
+								{t("Failed", "Gagal")} {stats.failed}
+							</p>
+							{eligible.map((b) => (
+								<div key={b.id}>
+									<label className="row">
+										<input
+											type="checkbox"
+											disabled={running}
+											checked={selected.includes(b.id)}
+											onChange={(e) =>
+												select(
+													e.target.checked
+														? [...selected, b.id]
+														: selected.filter((id) => id !== b.id),
+												)
+											}
+										/>
+										{b.title}
+									</label>
+									{results[b.id]?.length === 0 && (
+										<small>{t("No matches", "Tidak ada hasil")}</small>
+									)}
+									{results[b.id]?.map((m) => (
+										<button
+											type="button"
+											className="row"
+											key={m.image}
+											onClick={() => {
+												apply(b.id, imageLink(m.image));
+												select(selected.filter((id) => id !== b.id));
+											}}
+										>
+											<img
+												width="48"
+												height="72"
+												loading="lazy"
+												referrerPolicy="no-referrer"
+												alt=""
+												src={imageLink(m.image)}
+											/>
+											{t("Use cover", "Pakai sampul")} · {m.title} {m.author}
+										</button>
+									))}
+								</div>
+							))}
+						</details>
+					)}
+				</>
+			)}
+		</>
+	);
+}

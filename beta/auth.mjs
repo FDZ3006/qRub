@@ -82,7 +82,7 @@ export async function authenticate(req, env, headers, access) {
 	const session = await digest(read(req, sid));
 	if (path === "/privacy")
 		return page(
-			"<h1>Privacy</h1>Google verifies your identity. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. Optional cover searches send selected titles to Open Library.",
+			"<h1>Privacy</h1>Google verifies your identity. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. If enabled, your browser requests images directly from the selected provider (Asura or Open Library), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
 		);
 	if (path === "/terms")
 		return page(
@@ -110,6 +110,11 @@ export async function authenticate(req, env, headers, access) {
 	};
 	const browser = read(req, flow);
 	if (post && (path === "/auth/google" || path === "/auth/link")) {
+		if (path === "/auth/link" && legacy && legacy.issued < now - 900000)
+			return page(
+				'<h1>Sign in again to link Google</h1><p>For this change, start with a fresh Access session. Your library is unchanged.</p><a href="/cdn-cgi/access/logout">Sign out of Access</a>',
+				403,
+			);
 		const link = path === "/auth/link" ? await proof() : "";
 		if (!(await within(db, "login:" + req.headers.get("cf-connecting-ip"), 10)))
 			return page("Too many attempts. Try again in a minute.", 429);

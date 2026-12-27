@@ -1,3 +1,6 @@
+import { createContext, useContext } from "react";
+import { knownCover } from "./coverLinks.ts";
+import { OnlineCovers } from "./OnlineCovers.tsx";
 import {
 	beta,
 	media,
@@ -179,6 +182,7 @@ function displayTitle(b: Item) {
 }
 const cache = new Map<number, string>();
 let chain = Promise.resolve();
+const HostedCovers = createContext({ asura: false, library: false });
 function Cover({
 	b,
 	mode,
@@ -190,6 +194,7 @@ function Cover({
 	image?: number;
 	status?: (state: string) => void;
 }) {
+	const online = useContext(HostedCovers);
 	const jacket = useJacket(b.id, b.cover);
 	const [loaded, ready] = useState("");
 	const [remoteError, remoteFail] = useState(false);
@@ -231,7 +236,9 @@ function Cover({
 	const url =
 		!image && b.cover.asset
 			? media(b.cover.asset)
-			: jacket.url || (mode === "on" ? src : "");
+			: jacket.url ||
+				(!image && knownCover(b.cover, online.asura, online.library)) ||
+				(mode === "on" ? src : "");
 	const dex =
 		!image && b.cover.ref?.startsWith("https://uploads.mangadex.org/");
 	const [broken, fail] = useState("");
@@ -266,6 +273,7 @@ function Cover({
 			{url && broken !== url && (
 				<img
 					src={url}
+					referrerPolicy="no-referrer"
 					alt=""
 					loading={status ? "eager" : "lazy"}
 					onLoad={() => ready(url)}
@@ -356,17 +364,21 @@ const defaultLayout = {
 	limit: 4,
 };
 function CoverProviders({
+	hosted,
 	dex,
 	permission,
 	children,
 }: {
+	hosted: { asura: boolean; library: boolean };
 	dex: Data["dex"] | undefined;
 	permission: string;
 	children: ReactNode;
 }) {
 	return (
 		<Jackets.Provider value={permission}>
-			<Online.Provider value={dex}>{children}</Online.Provider>
+			<Online.Provider value={dex}>
+				<HostedCovers.Provider value={hosted}>{children}</HostedCovers.Provider>
+			</Online.Provider>
 		</Jackets.Provider>
 	);
 }
@@ -554,11 +566,18 @@ function App() {
 	const books = data?.books ?? [],
 		history = data?.history ?? [],
 		mode = data?.mode ?? "off";
-	const coverKey = "asura-covers:" + data?.generation;
+	const coverKey = beta
+		? "qrub-covers:" + profile + ":" + data?.generation + ":"
+		: "asura-covers:" + data?.generation;
+	const hosted = {
+		asura: beta && !demo && localStorage.getItem(coverKey + "asura") === "yes",
+		library:
+			beta && !demo && localStorage.getItem(coverKey + "library") === "yes",
+	};
 	const [attempt, retryCovers] = useState(0);
 	useEffect(() => {
 		const reload = (event: StorageEvent) => {
-			if (event.key === coverKey || event.key === null)
+			if (event.key?.startsWith(coverKey) || event.key === null)
 				retryCovers((n) => n + 1);
 		};
 		window.addEventListener("storage", reload);
@@ -575,12 +594,24 @@ function App() {
 		retryCovers((n) => n + 1);
 	}
 	const coverPanel = beta ? (
-		<p>
-			{t(
-				"Upload a cover to display it here. Online covers stay as links.",
-				"Unggah sampul untuk menampilkannya. Sampul online tetap berupa tautan.",
-			)}
-		</p>
+		demo ? null : (
+			<OnlineCovers
+				key={coverKey}
+				books={books}
+				t={t}
+				{...hosted}
+				compact={page !== "Settings" || modal === "detail"}
+				toggle={(source, on) => {
+					localStorage.setItem(coverKey + source, on ? "yes" : "no");
+					retryCovers((n) => n + 1);
+				}}
+				apply={(id, value) => {
+					const book = books.find((b) => b.id === id);
+					if (book)
+						void save({ action: "cover", op: "ref", value, batch: true }, book);
+				}}
+			/>
+		)
 	) : (
 		<div className="coverChoice">
 			<div>
@@ -1122,6 +1153,7 @@ function App() {
 		edit(b, { position: p, scope: b.scope, certainty: "confirmed" });
 	return (
 		<CoverProviders
+			hosted={hosted}
 			dex={data?.dex}
 			permission={consent === "yes" ? data?.generation + ":" + attempt : ""}
 		>
@@ -1203,14 +1235,14 @@ function App() {
 										</a>
 										{authMode === "link" && (
 											<form method="post" action="/auth/link">
-												<button>
+												<button type="submit">
 													{t("Link Google account", "Hubungkan akun Google")}
 												</button>
 											</form>
 										)}
 										{authMode === "google" && (
 											<form method="post" action="/auth/logout">
-												<button>{t("Sign out", "Keluar")}</button>
+												<button type="submit">{t("Sign out", "Keluar")}</button>
 											</form>
 										)}
 										{!localPreview && authMode !== "google" && (
@@ -2031,6 +2063,21 @@ function App() {
 										</button>
 									</div>
 								))}
+							{beta &&
+								!demo &&
+								(home || page === "Library") &&
+								!localStorage.getItem(coverKey + "asura") &&
+								books.some((b) => jacketReference(b.cover)) && (
+									<button
+										type="button"
+										onClick={() => {
+											navigate("Settings");
+											choose(3);
+										}}
+									>
+										{t("Set up covers", "Atur sampul")}
+									</button>
+								)}
 							{(home || page === "Library") &&
 								eligible > 0 &&
 								!consent &&
@@ -3280,8 +3327,8 @@ function App() {
 										<small>
 											{beta
 												? t(
-														"URL saved as a reference only. Upload a file to show a cover.",
-														"URL hanya menjadi referensi. Unggah file untuk menampilkan sampul.",
+														"Enable supported sources in Settings → Covers. Other links stay as text.",
+														"Aktifkan sumber yang didukung di Pengaturan → Sampul. Tautan lain tetap berupa teks.",
 													)
 												: t(
 														"Supported references need online permission. Upload a file for offline access.",
