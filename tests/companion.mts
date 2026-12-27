@@ -164,6 +164,7 @@ try {
 	await p.evaluate(() => {
 		chrome.permissions.request = async () => false;
 	});
+	await p.getByText("Paste, file or open tabs").click();
 	await button("Preview open tabs").click();
 	await p.getByText(/Access denied/).waitFor();
 	assert.equal((await view()).inbox.length, 24);

@@ -1,0 +1,277 @@
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+import { mkdtempSync, readFileSync, writeFileSync, cpSync } from "node:fs";
+import { join } from "node:path";
+import sharp from "sharp";
+
+// Grant only the offline fixture origin in a disposable copy. Never change the package.
+const work = mkdtempSync("/tmp/qrub-cards-"),
+	ext = join(work, "extension"),
+	profile = join(work, "profile");
+cpSync(process.env.QRUB_TEST_PACKAGE || "build/companion", ext, {
+	recursive: true,
+});
+const manifest = JSON.parse(readFileSync(ext + "/manifest.json", "utf8"));
+assert(!manifest.host_permissions);
+manifest.host_permissions = ["https://library.test/*"];
+writeFileSync(ext + "/manifest.json", JSON.stringify(manifest));
+const launch = () =>
+	chromium.launchPersistentContext(profile, {
+		headless: true,
+		executablePath: process.env.QRUB_TEST_CHROME,
+		args: [
+			"--disable-extensions-except=" + ext,
+			"--load-extension=" + ext,
+			"--host-resolver-rules=MAP * ~NOTFOUND",
+			"--disable-background-networking",
+		],
+	});
+function page(start: number, n: number, saved = false) {
+	const rack = Array.from(
+		{ length: 4 },
+		(_, i) =>
+			'<a href="https://library.test/comics/other' +
+			i +
+			'/chapter/1#resume">Extra ' +
+			i +
+			"13%Ch. 5Ch. 40</a>",
+	).join("");
+	return (
+		rack +
+		"<main>" +
+		Array.from({ length: n }, (_, i) => {
+			const id = start + i,
+				url = "https://library.test/comics/story-" + id;
+			const ch = id === 1 ? "15.5" : String(id);
+			return `<div><a href="${url}"><img loading="lazy" src="${saved ? "file_files/" : "https://library.test/art/"}${id}.webp"><span>7/19</span><span>Reading</span></a><div><a href="${url}"><h3>Seasons ${id}</h3></a><div>${i < 12 ? `<a href="${url}/chapter/${ch}#resume"><div>Ch. ${ch}</div><div>Continue</div></a>` : ""}<a href="${url}/chapter/19"><div>Ch. 19</div><div>${i < 12 ? "Latest" : "Up to Date"}</div></a></div></div></div>`;
+		}).join("") +
+		"</main><nav><a href='https://library.test/comics/home'>Home</a></nav>"
+	);
+}
+let ctx = await launch();
+try {
+	const worker =
+		ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
+	const base = new URL("index.html", worker.url()).href;
+	let ui = await ctx.newPage();
+	await ui.goto(base + "#import");
+	const button = (name: string) =>
+		ui.getByRole("button", { name, exact: true });
+	const send = (op: string, params = {}) =>
+		ui.evaluate(
+			async ([op, params]: any) => {
+				const x = (globalThis as any).chrome.runtime;
+				const s = (await x.sendMessage({ op: "view" })).data;
+				const r = await x.sendMessage({
+					op,
+					mode: s.mode,
+					version: s.version,
+					...params,
+				});
+				if (r.error) throw Error(r.error);
+				return r.data;
+			},
+			[op, params],
+		);
+	const view = () => send("view");
+	// Simulate an old local library with a pending pairing and a stale demo key.
+	await ui.evaluate(async () => {
+		const state = {
+			mode: "old",
+			client: crypto.randomUUID(),
+			lang: "id",
+			track: "smart",
+			profiles: { old: { books: [], queue: [], inbox: [] } },
+			key: "obsolete",
+			pending: { profile: "old" },
+			local: {
+				books: [],
+				inbox: [
+					{ via: "paste", url: "https://library.test/old", title: "Legacy" },
+				],
+				queue: [],
+			},
+		};
+		await (globalThis as any).chrome.storage.local.set({ state });
+	});
+	const upgraded = await view();
+	assert.equal(upgraded.mode, "local");
+	assert(!upgraded.connected && !upgraded.proposal && upgraded.inbox[0].review);
+	await send("clear");
+	await send("stage", {
+		rows: [
+			{
+				via: "test",
+				url: "https://library.test/edition",
+				title: "Book",
+				edition: "One",
+			},
+			{
+				via: "test",
+				url: "https://library.test/edition",
+				title: "Book",
+				edition: "Two",
+				lastRead: "100",
+			},
+		],
+	});
+	const clash = (await view()).inbox[0];
+	assert(clash.review && !clash.lastRead);
+	await assert.rejects(
+		send("apply", { choices: [{ i: 0, key: clash.url }] }),
+		/conflict/,
+	);
+	await send("clear");
+	console.log("Legacy isolation and conflicting editions PASS");
+	const source = await ctx.newPage();
+	let requests = 0;
+	await ctx.route(/^https:/, (r) => {
+		if (r.request().isNavigationRequest())
+			return r.fulfill({ contentType: "text/html", body: page(1, 20) });
+		requests++;
+		return r.abort();
+	});
+	await source.goto("https://library.test/bookmarks");
+	await source.bringToFront();
+	const tab = await worker.evaluate(
+		async () =>
+			(
+				await (globalThis as any).chrome.tabs.query({
+					active: true,
+					currentWindow: true,
+				})
+			)[0].id,
+	);
+	await assert.rejects(
+		send("direct", { tab, expected: "https://library.test/other" }),
+		/conflict/,
+	);
+	await source.waitForTimeout(300);
+	const baseline = requests;
+	const scan = () => send("direct", { tab, expected: source.url() });
+	await scan();
+	const first = await view();
+	assert.equal(first.inbox.length, 20);
+	for (const [i, r] of first.inbox.entries()) {
+		assert.equal(r.title, "Seasons " + (i + 1));
+		assert.equal(r.url, "https://library.test/comics/story-" + (i + 1));
+		assert.equal(r.ratio, "7/19");
+		assert.equal(r.cover, "https://library.test/art/" + (i + 1) + ".webp");
+		assert.equal(r.lastRead, undefined);
+		assert.equal(r.status, i < 12 ? "Reading" : "Up to Date");
+		assert.equal(r.latest, i < 12 ? "19" : undefined);
+		assert.equal(
+			r.resume,
+			i < 12
+				? r.url + "/chapter/" + (i === 0 ? "15.5" : i + 1) + "#resume"
+				: undefined,
+		);
+	}
+	assert.equal(requests, baseline);
+	await scan();
+	assert.equal((await view()).duplicates, 20);
+	await send("drop", { id: first.batches[0].id });
+	assert.equal((await view()).inbox.length, 20);
+	await assert.rejects(send("clear", { version: first.version }), /conflict/);
+	await send("clear");
+	await source.setContent(page(1, 20));
+	await scan();
+	await source.setContent(page(21, 13));
+	await scan();
+	await source.setContent(page(1, 20));
+	await scan();
+	assert.equal((await view()).inbox.length, 33);
+	await send("clear");
+	await source.setContent(
+		'<ul><li><a href="/series/leaf"><img alt="Leaf" src="/leaf.jpg"></a></li><li><a href="/series/snow">Snow</a></li></ul>',
+	);
+	await scan();
+	assert.equal((await view()).inbox.length, 2);
+	await send("clear");
+	console.log(
+		"Active page, chapter association, counts, stale page and batch, list, no added requests PASS",
+	);
+	await ui.bringToFront();
+	await ui.reload();
+	const sample = page(1, 20, true);
+	await ui
+		.locator("input[type=file]")
+		.first()
+		.setInputFiles({
+			name: "collection.html",
+			mimeType: "text/html",
+			buffer: Buffer.from(sample),
+		});
+	await ui.locator("article").first().waitFor();
+	assert.equal((await view()).inbox.filter((x: any) => x.file).length, 20);
+	const img = await sharp({
+		create: { width: 60, height: 90, channels: 3, background: "#556677" },
+	})
+		.webp()
+		.toBuffer();
+	await ui.getByText("Kelola batch").click();
+	await ui
+		.getByLabel(/Cocokkan file/)
+		.setInputFiles([{ name: "1.webp", mimeType: "image/webp", buffer: img }]);
+	await ui.locator("article img").first().waitFor();
+	await ui.locator("textarea").evaluate(
+		(el, html) => {
+			const dt = new DataTransfer();
+			dt.setData("text/html", html);
+			el.dispatchEvent(
+				new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }),
+			);
+		},
+		page(1, 20),
+	);
+	await ui.getByText(/20 kandidat · 2 batch/).waitFor();
+	assert.equal((await view()).inbox.filter((x: any) => x.resume).length, 12);
+	await ui.getByText("Kelola batch").click();
+	await button("Hapus batch 2").click();
+	await ui.getByText(/20 kandidat · 1 batch/).waitFor();
+	const card = ui.locator("article").first();
+	await card.locator("summary").click();
+	await card.getByLabel("Posisi").fill("0");
+	await card.getByText("Simpan koreksi").click();
+	await ui.getByText(/Posisi 0/).waitFor();
+	await ctx.close();
+	ctx = await launch();
+	ui = await ctx.newPage();
+	await ui.goto(base + "#import");
+	const staged = await view();
+	assert.equal(staged.inbox.length, 20);
+	assert.equal(staged.books.length, 0);
+	assert(staged.inbox[0].artwork);
+	if (process.env.QRUB_SCREEN_DIR) {
+		for (const width of [380, 1366]) {
+			await ui.setViewportSize({ width, height: width === 380 ? 600 : 900 });
+			await ui.emulateMedia({ colorScheme: width === 380 ? "dark" : "light" });
+			await ui.screenshot({
+				path: join(process.env.QRUB_SCREEN_DIR, "review-" + width + ".png"),
+			});
+			assert(
+				await ui.evaluate(
+					() => document.documentElement.scrollWidth <= innerWidth,
+				),
+			);
+		}
+	}
+	await button("Konfirmasi impor").click();
+	await ui.getByText(/Diimpor 20/).waitFor();
+	const saved = await view();
+	assert.equal(saved.books.length, 20);
+	assert.equal(saved.books[0].ratio, "7/19");
+	assert.equal(saved.books.find((b: any) => b.next === "15.5").position, "0");
+	assert(saved.books.every((b: any) => !b.opened && !b.completed));
+	await send("stage", { rows: staged.inbox });
+	await ui.reload();
+	await ui.locator("article").first().waitFor();
+	assert.equal(await ui.locator("article select").first().inputValue(), "skip");
+	await send("undo");
+	assert.equal((await view()).books.length, 0);
+	console.log(
+		"Saved HTML, paste, local cover, correction, restart, confirmation, repeat, undo PASS",
+	);
+} finally {
+	await ctx.close();
+}

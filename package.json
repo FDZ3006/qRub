@@ -12,7 +12,7 @@
 		"browser": "playwright test tests/app.spec.ts --workers=1",
 		"recover": "node server/recovery.ts",
 		"companion": "node companion/build.mjs",
-		"extension-test": "node tests/companion.mts"
+		"extension-test": "node tests/companion.mts && node tests/collection.mts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.12",

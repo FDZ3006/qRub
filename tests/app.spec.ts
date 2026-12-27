@@ -6,7 +6,7 @@ let server, origin, temp;
 const shot = (page, name) =>
 	page.screenshot({
 		path: resolve(
-			"../private/work/QRUB-003/" +
+			"../private/work/QRUB-004/" +
 				(process.env.PASS || "latest") +
 				"/" +
 				name +
