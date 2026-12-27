@@ -201,7 +201,8 @@ export async function authenticate(
 		const resp = await fetch("https://oauth2.googleapis.com/token", {
 			method: "POST",
 			headers: { "content-type": "application/x-www-form-urlencoded" },
-			redirect: "error",
+			// Older Workers reject redirect mode "error" before sending the request.
+			redirect: "manual",
 			signal: AbortSignal.timeout(8000),
 			body: new URLSearchParams({
 				client_id,
@@ -213,6 +214,8 @@ export async function authenticate(
 			}).toString(),
 		});
 		if (!resp.ok) {
+			progress("google-http-" + resp.status);
+			if (resp.status >= 300 && resp.status < 400) throw Error("redirect");
 			const { error } = await resp.json();
 			if (
 				[

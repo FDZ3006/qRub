@@ -61,6 +61,7 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 		challenge = "";
 	t.mock.method(globalThis, "fetch", async (url, opts) => {
 		if (String(url) === "https://oauth2.googleapis.com/token") {
+			assert.equal(opts.redirect, "manual");
 			assert.equal(
 				createHash("sha256")
 					.update(new URLSearchParams(opts.body).get("code_verifier"))
