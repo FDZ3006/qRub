@@ -8,9 +8,11 @@
 
 ## Why I built qRub
 
-I’m [FDZ3006](https://github.com/FDZ3006). I’ve worked on bioinformatics projects using Python and machine learning, and in my spare time I read manga, manhwa and web novels. qRub started with a small problem I kept running into as a reader.
+I’m [FDZ3006](https://github.com/FDZ3006). I’ve worked on bioinformatics projects using Python and machine learning, and in my spare time I read manga, manhwa and web novels.
 
-After a break from a series, I’d recognize the cover but forget which site I’d been reading on or where I’d stopped. Each site had its own bookmarks. Even when I found the right chapter, I still had to figure out whether I’d finished it or just opened it.
+My bookmarks were scattered across several reading sites. One thought kept nagging at me. If I opened one of those sites tomorrow and my bookmarks were gone, how would I get them back? I wanted a copy of my reading list that I could back up and restore myself, even if the site disappeared.
+
+There was also the everyday struggle of picking up a series again. After a break, I’d recognize the cover but forget which site I’d been reading on or where I’d stopped. Even when I found the right chapter, I still had to figure out whether I’d finished it or just opened it.
 
 I wanted one shelf on my computer where I could recognize a series by its cover, find it under a different title and jump back to the exact link I’d saved. That’s why opening a chapter in qRub never marks it as read.
 
