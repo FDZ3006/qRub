@@ -6,7 +6,7 @@ import {
 	root,
 	fixture,
 } from "./import.js";
-import { identity, cleanLink } from "./transfer.js";
+import { readerMatch, identity, cleanLink } from "./transfer.js";
 const $ = (s) => document.querySelector(s),
 	main = $("main"),
 	notice = $("#message");
@@ -201,7 +201,22 @@ function describe(p, r) {
 }
 function library() {
 	const collection = active?.url.startsWith(root + "/demo/library/");
-	const reader = fixture.test(active?.resume);
+	const current = active && readerMatch(state.books, active.url);
+	const reader = current || fixture.test(active?.resume);
+	if (current) {
+		const box = node(main, "section", "", "capture");
+		node(box, "strong", current.book.title);
+		node(
+			box,
+			"small",
+			"Ch. " +
+				current.chapter +
+				" · " +
+				(state.track === "smart"
+					? t("Smart resume on", "Lanjut cerdas aktif")
+					: t("Manual progress", "Progres manual")),
+		);
+	}
 	if (active && !reader) {
 		const panel = node(main, "section", "", "capture");
 		node(panel, "strong", new URL(active.url).hostname);
@@ -225,7 +240,7 @@ function library() {
 			true,
 		);
 	}
-	if (!collection) {
+	if (!collection && !current) {
 		node(
 			main,
 			"h2",
@@ -254,28 +269,30 @@ function library() {
 			update("stage", { rows: [row()] }, "import"),
 		);
 	}
-	if (reader && state.track === "manual")
-		button(
-			main,
-			t("Enable Smart for demo reader", "Aktifkan Cerdas untuk pembaca demo"),
-			async () => {
-				await grant();
-				await update("tracking", { track: "smart", restore: "ask" });
-				notice.textContent = t(
-					"Reload the demo reader.",
-					"Muat ulang pembaca demo.",
-				);
-			},
+	const smart = state.track === "smart";
+	button(
+		main,
+		smart
+			? t("Smart resume · Asura", "Lanjut cerdas · Asura")
+			: t("Set up Asura resume", "Atur lanjut baca Asura"),
+		() => render("settings"),
+	);
+	const last = current
+		? state.points.find((p) => p.id === current.book.id)
+		: state.points[0];
+	if (last) {
+		const spot = node(main, "section", "", "capture");
+		node(spot, "strong", state.books.find((x) => x.id === last.id)?.title);
+		link(
+			spot,
+			t("Resume Ch. ", "Lanjut Ch. ") +
+				last.chapter +
+				" · " +
+				Math.round(last.percent) +
+				"%",
+			last.url,
 		);
-	if (!reader)
-		node(
-			main,
-			"small",
-			t(
-				"Manual progress. No automatic tracking.",
-				"Progres manual. Tanpa tracking otomatis.",
-			),
-		);
+	}
 	if (state.undo)
 		button(main, t("Undo last change", "Urungkan perubahan"), () =>
 			update("undo"),
@@ -291,8 +308,12 @@ function library() {
 		if (active)
 			books.sort(
 				(a, b) =>
-					Number(b.links.includes(active.url)) -
-					Number(a.links.includes(active.url)),
+					Number(
+						current ? current.book.id === b.id : b.links.includes(active.url),
+					) -
+					Number(
+						current ? current.book.id === a.id : a.links.includes(active.url),
+					),
 			);
 		for (const book of books) {
 			const box = node(list, "article"),
@@ -301,6 +322,17 @@ function library() {
 				node(d, "small", t("Archived", "Diarsipkan"));
 				continue;
 			}
+			const point = state.points.find((x) => x.id === book.id);
+			if (point)
+				link(
+					d,
+					t("Last scroll · Ch. ", "Gulir terakhir · Ch. ") +
+						point.chapter +
+						" · " +
+						Math.round(point.percent) +
+						"%",
+					point.url,
+				);
 			if (book.position && book.next && book.position !== book.next)
 				node(
 					d,
@@ -330,7 +362,12 @@ function library() {
 				);
 			const pos = input(d, t("Position", "Posisi"), book.position);
 			const g = group(d);
-			if (book.suggest)
+			if (point && point.chapter !== book.position)
+				button(g, t("Use chapter ", "Gunakan bab ") + point.chapter, () => {
+					pos.value = point.chapter;
+					pos.focus();
+				});
+			if (book.suggest && !point)
 				button(g, t("Use chapter ", "Gunakan bab ") + book.suggest, () => {
 					pos.value = book.suggest;
 					pos.focus();
@@ -772,7 +809,73 @@ const grant = async () => {
 	if (!(await chrome.permissions.request({ origins: ["http://localhost/*"] })))
 		throw Error("denied");
 };
+function readerSettings() {
+	const reader = node(main, "section", "", "capture");
+	node(reader, "h2", t("Asura smart resume", "Lanjut cerdas Asura"));
+	node(
+		reader,
+		"small",
+		t(
+			"For saved series in this profile. Companion stores scroll positions locally and shows the last spot on paired Home. Completion stays manual.",
+			"Hanya seri tersimpan. Posisi gulir disimpan di profil ini. Saat terhubung, web menampilkan titik terakhir. Bab tidak ditandai selesai otomatis.",
+		),
+	);
+	const controls = group(reader);
+	const restore = select(
+		controls,
+		[
+			["ask", t("Ask first", "Tanya dulu")],
+			["always", t("Auto resume", "Otomatis")],
+			["never", t("Save only", "Simpan saja")],
+		],
+		state.restore,
+	);
+	restore.setAttribute("aria-label", t("Restore scroll", "Pulihkan gulir"));
+	const smart = state.track === "smart";
+	button(
+		controls,
+		smart
+			? t("Update resume", "Perbarui pengaturan")
+			: t("Enable smart resume", "Aktifkan lanjut cerdas"),
+		async () => {
+			if (
+				!(await chrome.permissions.request({
+					origins: ["https://asurascans.com/*"],
+				}))
+			)
+				throw Error("denied");
+			await update("tracking", { track: "smart", restore: restore.value });
+		},
+		true,
+	);
+	if (smart) {
+		button(controls, t("Turn off", "Nonaktifkan"), () =>
+			update("tracking", { track: "manual", restore: state.restore }),
+		);
+		node(
+			reader,
+			"small",
+			t(
+				"Active · Reload any open Asura tabs after changes. Auto resume respects an existing site position.",
+				"Aktif · Muat ulang tab Asura setelah mengubah setelan. Mode otomatis menghormati posisi dari situs.",
+			),
+		);
+	}
+	if (state.points.length)
+		button(reader, t("Clear scroll history", "Hapus riwayat gulir"), () => {
+			if (
+				confirm(
+					t(
+						"Clear scroll positions for this profile?",
+						"Hapus posisi gulir profil ini?",
+					),
+				)
+			)
+				return update("forget");
+		});
+}
 function settings() {
+	if (state.connected) readerSettings();
 	node(main, "h2", "Personal · localhost:4286");
 	node(
 		main,
@@ -840,6 +943,7 @@ function settings() {
 		link(main, "qRub Web", root);
 		button(main, t("On device", "Di perangkat"), () => update("local"));
 	}
+	if (!state.connected) readerSettings();
 	node(main, "h2", t("Local recovery", "Pemulihan lokal"));
 	node(
 		main,

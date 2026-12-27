@@ -10,7 +10,7 @@ import {
 	selectedEvidence,
 	duplicates,
 } from "../src/domain.ts";
-import { entry, cleanLink, type Entry } from "../src/transfer.ts";
+import { readerMatch, entry, cleanLink, type Entry } from "../src/transfer.ts";
 import { check, record, sha, type Store, type State } from "./state.ts";
 import { raster } from "./covers.ts";
 
@@ -269,6 +269,16 @@ export async function apply(
 	});
 	return e.id;
 }
+function readingOwner(s: State, url: string) {
+	return readerMatch(
+		s.books.map((b) => ({
+			id: b.id,
+			archived: b.archived,
+			links: b.sources.map((x) => x.url),
+		})),
+		url,
+	);
+}
 export function bridge(store: Store, intake?: Intake) {
 	let code = "",
 		expires = 0,
@@ -277,6 +287,7 @@ export function bridge(store: Store, intake?: Intake) {
 	const clients = new Map<
 		string,
 		{
+			reading?: { id: string; url: string; percent: number; at: number };
 			confirmed: boolean;
 			origin: string;
 			profile: string;
@@ -285,6 +296,22 @@ export function bridge(store: Store, intake?: Intake) {
 		}
 	>();
 	return {
+		reading(s: State) {
+			const point = [...clients.values()]
+				.filter(
+					(c) =>
+						c.profile === s.generation &&
+						c.confirmed &&
+						c.until > Date.now() &&
+						c.reading,
+				)
+				.flatMap((c) => (c.reading ? [c.reading] : []))
+				.sort((a, b) => b.at - a.at)[0];
+			if (!point) return;
+			const match = readingOwner(s, point.url);
+			if (match?.book.id === point.id)
+				return { ...point, chapter: match.chapter };
+		},
 		manage(revoke: boolean) {
 			if (revoke || !intake) clients.clear();
 			for (const [k, v] of clients)
@@ -334,6 +361,14 @@ export function bridge(store: Store, intake?: Intake) {
 					event: event.optional(),
 					confirm: z.literal(true).optional(),
 					transfer: transfer.optional(),
+					reading: z
+						.strictObject({
+							id: key,
+							url: z.string().max(512),
+							percent: z.number().min(0).max(100),
+						})
+						.nullable()
+						.optional(),
 				})
 				.parse(raw);
 			const c = clients.get(sha(auth));
@@ -347,6 +382,20 @@ export function bridge(store: Store, intake?: Intake) {
 				"denied",
 			);
 			if (intake) {
+				if (m.reading !== undefined) {
+					check(c.confirmed && !m.event && !m.transfer && !m.confirm, "denied");
+					if (m.reading) {
+						const match = readingOwner(store.read(), m.reading.url);
+						check(
+							match &&
+								match.book.id === m.reading.id &&
+								match.url === m.reading.url,
+							"conflict",
+						);
+						c.reading = { ...m.reading, at: Date.now() };
+					} else delete c.reading;
+					return { ok: true };
+				}
 				if (m.confirm) {
 					check(!c.confirmed && !m.event, "denied");
 				}

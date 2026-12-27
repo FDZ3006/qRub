@@ -57,11 +57,14 @@ import { CompanionImport } from "./Intake.tsx";
 import { selectedEvidence } from "./domain.ts";
 import { ImportList, BatchArt, bytes } from "./Batch.tsx";
 import { Collection, usePreference } from "./Collection.tsx";
+import { Jackets, useJacket } from "./Jackets.tsx";
+import { jacketReference } from "./reading.ts";
 import "./style.css";
 type Data = ReturnType<typeof view> & {
 	demo: boolean;
 	candidate: boolean;
 	pending: number;
+	reading?: { id: string; url: string; chapter: string; percent: number };
 	dex: ReturnType<Discovery["view"]>;
 };
 type Item = Data["books"][number];
@@ -173,6 +176,7 @@ function Cover({
 	image?: number;
 	status?: (state: string) => void;
 }) {
+	const jacket = useJacket(b.id, b.cover);
 	const [loaded, ready] = useState("");
 	const [remoteError, remoteFail] = useState(false);
 	const id = image ?? b.cover.choice?.image;
@@ -213,20 +217,18 @@ function Cover({
 	const url =
 		!image && b.cover.asset
 			? "/media/" + b.cover.asset
-			: mode === "on"
-				? src
-				: "";
+			: jacket.url || (mode === "on" ? src : "");
 	const dex =
 		!image && b.cover.ref?.startsWith("https://uploads.mangadex.org/");
 	const [broken, fail] = useState("");
 	const state =
-		remoteError || (url && broken === url)
+		jacket.failed || remoteError || (url && broken === url)
 			? "failed"
 			: url
 				? loaded === url
 					? "ready"
 					: "loading"
-				: id && mode === "on"
+				: jacket.loading || (id && mode === "on")
 					? "loading"
 					: b.cover.state;
 	useEffect(() => {
@@ -238,6 +240,7 @@ function Cover({
 		words.length > 3 ? [words[0], ...words.slice(-2)].join(" ") : title;
 	return (
 		<div
+			ref={jacket.element}
 			className={"jacket tone" + (hash % 8)}
 			aria-hidden="true"
 			data-state={state}
@@ -337,6 +340,21 @@ const defaultLayout = {
 	wide: false,
 	limit: 4,
 };
+function CoverProviders({
+	dex,
+	permission,
+	children,
+}: {
+	dex: Data["dex"] | undefined;
+	permission: string;
+	children: ReactNode;
+}) {
+	return (
+		<Jackets.Provider value={permission}>
+			<Online.Provider value={dex}>{children}</Online.Provider>
+		</Jackets.Provider>
+	);
+}
 function App() {
 	const [layout, update] = useState<typeof defaultLayout>(
 		() =>
@@ -374,9 +392,7 @@ function App() {
 						: ""),
 		),
 		[drawer, menu] = useState(false);
-	const motion =
-		preference ||
-		(data?.demo && location.port === "4285" ? "expressive" : "off");
+	const motion = preference || "expressive";
 	function setMotion(value: string) {
 		localStorage.motion = value;
 		pickMotion(value);
@@ -385,7 +401,7 @@ function App() {
 		localStorage.collectionView = value;
 		setLayoutMode(value);
 	}
-	const [lang, language] = useState(localStorage.getItem("lang") || "id"),
+	const [lang, language] = useState(localStorage.getItem("lang") || "en"),
 		[theme, paint] = useState(localStorage.getItem("theme") || "system");
 	const [pending, busy] = useState(false),
 		[error, warn] = useState(""),
@@ -507,6 +523,65 @@ function App() {
 	const books = data?.books ?? [],
 		history = data?.history ?? [],
 		mode = data?.mode ?? "off";
+	const coverKey = "asura-covers:" + data?.generation;
+	const [attempt, retryCovers] = useState(0);
+	useEffect(() => {
+		const reload = (event: StorageEvent) => {
+			if (event.key === coverKey || event.key === null)
+				retryCovers((n) => n + 1);
+		};
+		window.addEventListener("storage", reload);
+		return () => window.removeEventListener("storage", reload);
+	}, [coverKey]);
+	const consent = data?.candidate ? localStorage.getItem(coverKey) : null;
+	const eligible = data?.candidate
+		? books.filter((b) => !b.archived && jacketReference(b.cover)).length
+		: 0;
+	function chooseCovers(allow: boolean) {
+		localStorage.setItem(coverKey, allow ? "yes" : "no");
+		retryCovers((n) => n + 1);
+	}
+	const coverPanel = (
+		<div className="coverChoice">
+			<div>
+				<strong>
+					{t("Asura covers", "Sampul Asura")} · {eligible}
+				</strong>
+				<small>
+					{t(
+						"Load visible covers from cdn.asurascans.com. The CDN sees your IP and image paths. Images stay in memory.",
+						"Muat sampul yang terlihat dari cdn.asurascans.com. CDN melihat IP dan alamat gambar. Gambar hanya disimpan di memori.",
+					)}
+				</small>
+			</div>
+			{consent === "yes" ? (
+				<>
+					<button type="button" onClick={() => retryCovers((n) => n + 1)}>
+						{t("Retry covers", "Coba lagi")}
+					</button>
+					<button type="button" onClick={() => chooseCovers(false)}>
+						{t("Turn off covers", "Nonaktifkan sampul")}
+					</button>
+				</>
+			) : (
+				<>
+					<button
+						type="button"
+						className="primary"
+						onClick={() => chooseCovers(true)}
+					>
+						{t("Load covers", "Muat sampul")}
+					</button>
+					{consent === null && (
+						<button type="button" onClick={() => chooseCovers(false)}>
+							{t("Not now", "Nanti")}
+						</button>
+					)}
+				</>
+			)}
+		</div>
+	);
+	const readingSpot = data?.reading;
 	const [coverStatus, reportCover] = useState("");
 	const selected = books.find((b) => b.id === id);
 	const selectedSource = selected && target(selected);
@@ -977,7 +1052,10 @@ function App() {
 	const progress = (b: Item, p: string) =>
 		edit(b, { position: p, scope: b.scope, certainty: "confirmed" });
 	return (
-		<Online.Provider value={data?.dex}>
+		<CoverProviders
+			dex={data?.dex}
+			permission={consent === "yes" ? data?.generation + ":" + attempt : ""}
+		>
 			<div
 				className={
 					"app " +
@@ -1065,6 +1143,16 @@ function App() {
 						>
 							<Plus />
 							<span>{t("Quick save", "Simpan cepat")}</span>
+						</button>
+						<button
+							type="button"
+							className="locale"
+							aria-label={
+								idn ? "Switch to English" : "Ganti ke Bahasa Indonesia"
+							}
+							onClick={() => language(idn ? "en" : "id")}
+						>
+							{idn ? "EN" : "ID"}
 						</button>
 					</header>
 					{!data ? (
@@ -1268,12 +1356,7 @@ function App() {
 												{t("Upload multiple covers", "Unggah beberapa sampul")}
 											</button>
 											{data.candidate ? (
-												<p>
-													{t(
-														"Local covers only. Match by title or the image file name in the saved reference.",
-														"Hanya sampul lokal. Cocokkan berdasarkan judul atau nama file pada referensi gambar.",
-													)}
-												</p>
+												coverPanel
 											) : (
 												<>
 													<Enrich
@@ -1456,8 +1539,8 @@ function App() {
 													</button>
 													<p>
 														{t(
-															"Pair Companion 0.4.1 to read your library, review imports and sync progress for up to 24 hours. Pair again after restarting the server.",
-															"Pasangkan Companion 0.4.1 untuk membaca koleksi, meninjau impor dan menyinkronkan progres hingga 24 jam. Pasangkan ulang setelah server dimulai ulang.",
+															"Pair Companion 0.4.2 to read your library, review imports and sync progress for up to 24 hours. Pair again after restarting the server.",
+															"Pasangkan Companion 0.4.2 untuk membaca koleksi, meninjau impor dan menyinkronkan progres hingga 24 jam. Pasangkan ulang setelah server dimulai ulang.",
 														)}
 													</p>
 												</>
@@ -1563,8 +1646,8 @@ function App() {
 															" entri menunggu tinjauan",
 														)
 													: t(
-															"Start with qrub-companion.json. No pairing needed.",
-															"Mulai dari qrub-companion.json tanpa pairing.",
+															"Pair from Settings → Companion, or import a standalone backup.",
+															"Pasangkan lewat Pengaturan → Companion atau impor backup Mandiri.",
 														)}
 											</p>
 										</div>
@@ -1579,6 +1662,33 @@ function App() {
 										</button>
 									</div>
 								)}
+							{(home || page === "Library") &&
+								eligible > 0 &&
+								!consent &&
+								coverPanel}
+							{home && readingSpot && (
+								<div className="readingSpot">
+									<div>
+										<small>
+											{t("From Companion", "Dari Companion")} ·{" "}
+											{t("Scroll position", "Posisi gulir")}
+										</small>
+										<strong>
+											{books.find((x) => x.id === readingSpot.id)?.title}
+										</strong>
+									</div>
+									<a
+										href={readingSpot.url}
+										target="_blank"
+										rel="noreferrer"
+										className="resume"
+									>
+										{t("Resume Ch. ", "Lanjut Ch. ")}
+										{readingSpot.chapter} · {Math.round(readingSpot.percent)}%{" "}
+										<ArrowUpRight />
+									</a>
+								</div>
+							)}
 							{(home ? layout.order : ["Library"]).map((widget) => {
 								if (home && layout.hidden.includes(widget)) return null;
 								if (widget === "Library")
@@ -2603,7 +2713,9 @@ function App() {
 																	type="checkbox"
 																	checked={d[k] === s.id}
 																	onChange={() =>
-																		change({ [k]: d[k] === s.id ? null : s.id })
+																		change({
+																			[k]: d[k] === s.id ? null : s.id,
+																		})
 																	}
 																/>
 																{k === "resume"
@@ -2690,11 +2802,13 @@ function App() {
 								{tab === "cover" && (
 									<>
 										<p>
-											{selected.cover.ref?.startsWith(
-												"https://uploads.mangadex.org/",
-											)
-												? "MangaDex"
-												: t(selected.cover.state)}{" "}
+											{jacketReference(selected.cover)
+												? "Asura"
+												: selected.cover.ref?.startsWith(
+															"https://uploads.mangadex.org/",
+														)
+													? "MangaDex"
+													: t(selected.cover.state)}{" "}
 											· Open Library {t(mode)}
 											{selected.cover.state === "failed" &&
 												(selected.cover.options
@@ -2707,7 +2821,10 @@ function App() {
 															" · Gagal terhubung. Coba lagi nanti.",
 														))}
 										</p>
-										{data && (
+										{data?.candidate &&
+											jacketReference(selected.cover) &&
+											coverPanel}
+										{data && !data.candidate && (
 											<Candidates
 												dex={data.dex}
 												b={selected}
@@ -2715,17 +2832,18 @@ function App() {
 												save={save}
 											/>
 										)}
-										{(mode !== "on" || data?.dex.mode !== "all") && (
-											<button
-												type="button"
-												onClick={() => {
-													close();
-													navigate("Settings");
-												}}
-											>
-												{t("Review online permissions", "Atur izin online")}
-											</button>
-										)}
+										{!data?.candidate &&
+											(mode !== "on" || data?.dex.mode !== "all") && (
+												<button
+													type="button"
+													onClick={() => {
+														close();
+														navigate("Settings");
+													}}
+												>
+													{t("Review online permissions", "Atur izin online")}
+												</button>
+											)}
 										{selected.cover.choice && (
 											<p>
 												{selected.cover.choice.title} ·{" "}
@@ -2787,8 +2905,8 @@ function App() {
 										</label>
 										<small>
 											{t(
-												"Open Library and validated MangaDex IDs can load online. Other links are stored as text. Upload for offline access.",
-												"ID Open Library dan MangaDex yang valid dapat dimuat online. Tautan lain disimpan sebagai teks. Unggah untuk akses offline.",
+												"Supported references need online permission. Upload a file for offline access.",
+												"Referensi yang didukung perlu izin online. Unggah file untuk akses offline.",
 											)}
 										</small>
 										<div className="row">
@@ -2853,7 +2971,7 @@ function App() {
 					</Dialog>
 				)}
 			</div>
-		</Online.Provider>
+		</CoverProviders>
 	);
 }
 function newSource(url: string) {

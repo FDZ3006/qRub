@@ -1,3 +1,4 @@
+import { jackets } from "./jackets.ts";
 import { Intake } from "./intake.ts";
 import { bridge } from "./bridge.ts";
 import { demoPage, readerScript } from "./demo.ts";
@@ -25,7 +26,7 @@ async function body(req: IncomingMessage, max: number) {
 export function serve(store: Store, port: number) {
 	const live = store.root === personal;
 	const candidate =
-		port === 4286 &&
+		(port === 4286 || (port === 4296 && store.root.startsWith("/tmp/qrub-"))) &&
 		(store.root === candidateRoot || store.root.startsWith("/tmp/qrub-"));
 	check(store.root !== candidateRoot || candidate);
 	check(
@@ -34,10 +35,11 @@ export function serve(store: Store, port: number) {
 			: candidate || port === 0 || port === 4282 || port === 4285,
 	);
 	check(store.read().version === 2, "migration-required");
+	const jacket = candidate ? jackets(store) : undefined;
 	const intake = candidate ? new Intake(store) : undefined;
 	const companion =
 		!live && (port === 4285 || candidate) ? bridge(store, intake) : null;
-	recover(store);
+	if (!candidate) recover(store);
 	let dex = new Discovery(store);
 	let preview:
 		| {
@@ -148,6 +150,7 @@ export function serve(store: Store, port: number) {
 						demo: !live && !candidate,
 						candidate,
 						pending: intake?.pending(),
+						reading: companion?.reading(s),
 						dex: dex.view(s.books),
 					});
 				}
@@ -159,6 +162,12 @@ export function serve(store: Store, port: number) {
 				req.headers["x-qrub"] !== "1"
 			)
 				return send({}, 403);
+			if (jacket && url === "/api/jacket")
+				return send(
+					await jacket(JSON.parse((await body(req, 4096)).toString())),
+					200,
+					"image/webp",
+				);
 			if (intake && url === "/api/intake")
 				return send(
 					await intake.handle(JSON.parse((await body(req, 16e6)).toString())),

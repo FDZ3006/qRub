@@ -1,158 +1,187 @@
-if (location.origin === "http://localhost:4286") {
-	let cancel = () => {},
-		current = "";
+// Isolated main frame only. Never inspect image URLs, account details or reader text.
+if (location.origin === "https://asurascans.com") {
+	let path = "",
+		cancel = () => {};
 	function route() {
-		if (location.href === current) return;
+		if (path === location.pathname) return;
 		cancel();
-		current = location.href;
-		if (!/^\/demo\/series\/\d+\/chapter\/[\d.]+$/.test(location.pathname))
+		path = location.pathname;
+		if (!/^\/comics\/[a-z0-9_-]+\/chapter\/\d+(?:\.\d+)?\/?$/i.test(path))
 			return;
-		const controller = new AbortController(),
-			{ signal } = controller;
-		const start = Date.now(),
-			panelsSeen = new Set();
-		let timer,
+		const expected = path,
+			control = new AbortController(),
+			{ signal } = control;
+		let host,
+			timer,
 			started = false,
+			dirty = false,
 			user = false,
-			blocked = true,
-			prompt,
-			opened = false;
-		const send = async (m) => (await chrome.runtime.sendMessage(m))?.data;
-		cancel = () => {
-			controller.abort();
-			clearTimeout(timer);
-			prompt?.remove();
+			record;
+		const current = () => !signal.aborted && expected === location.pathname;
+		const send = async (data) => {
+			try {
+				return (await chrome.runtime.sendMessage(data))?.data;
+			} catch {
+				return undefined;
+			}
 		};
-		const snapshot = () => {
-			const panels = [...document.querySelectorAll("[data-panel]")];
-			const panel = Math.max(
-				0,
-				panels.findLastIndex((p) => p.getBoundingClientRect().top <= 0),
-			);
-			const rect = panels[panel]?.getBoundingClientRect();
-			return {
+		const panels = () =>
+			Array.from(document.images).filter((img) => {
+				const r = img.getBoundingClientRect();
+				return (
+					r.width >= Math.min(300, innerWidth * 0.7) &&
+					r.height >= 180 &&
+					r.left <= innerWidth / 2 &&
+					r.right >= innerWidth / 2
+				);
+			});
+		function persist() {
+			clearTimeout(timer);
+			if (!dirty || !current() || !record) return;
+			dirty = false;
+			const max = document.documentElement.scrollHeight - innerHeight;
+			if (max < innerHeight / 2) return;
+			const list = panels();
+			const panel = list.findIndex((img) => {
+				const r = img.getBoundingClientRect();
+				return r.top <= 0 && r.bottom > 0;
+			});
+			const rect = list[panel]?.getBoundingClientRect();
+			send({
+				op: "anchor",
+				url: record.url,
+				session: record.session,
+				percent: Math.min(100, Math.max(0, (100 * scrollY) / max)),
 				panel,
-				width: innerWidth,
-				offset: rect ? Math.min(1, Math.max(-1, -rect.top / rect.height)) : 0,
-				percent: Math.max(
-					0,
-					Math.min(
-						100,
-						(100 * scrollY) /
-							Math.max(1, document.documentElement.scrollHeight - innerHeight),
-					),
-				),
-			};
+				offset: rect ? -rect.top / rect.height : 0,
+			});
+		}
+		cancel = () => {
+			control.abort();
+			clearTimeout(timer);
+			host?.remove();
 		};
 		async function ready() {
-			if (started || document.hidden || signal.aborted) return;
+			if (document.hidden || started || !current()) return;
 			started = true;
-			const result = await send({ op: "resume" });
-			if (!result?.track || signal.aborted) return;
-			const { saved, track, restore, lang } = result;
-			const t = (en, id) => (lang === "en" ? en : id);
-			const activity = () => {
-				if (document.hidden || signal.aborted) return;
-				if (!opened) {
-					opened = true;
-					send({ op: "open", ...snapshot() });
-				}
-			};
-			if (track === "open") activity();
-			function interact() {
+			record = await send({ op: "resume" });
+			if (!record?.session || !current()) return;
+			const { saved, restore, lang } = record;
+			const t = (en, id) => (lang === "id" ? id : en);
+			function interact(e) {
+				if (
+					!e.isTrusted ||
+					e.target === host ||
+					(e.type === "keydown" &&
+						![
+							"ArrowUp",
+							"ArrowDown",
+							"PageUp",
+							"PageDown",
+							"Home",
+							"End",
+							" ",
+						].includes(e.key))
+				)
+					return;
 				user = true;
-				prompt?.remove();
-				blocked = false;
+				host?.remove();
 			}
-			for (const type of ["wheel", "touchstart", "keydown", "pointerdown"])
+			for (const type of ["wheel", "touchmove", "keydown", "pointerdown"])
 				window.addEventListener(type, interact, { signal, passive: true });
 			window.addEventListener(
 				"scroll",
 				() => {
-					if (blocked || document.hidden || !user) return;
-					activity();
-					if (track !== "smart" || timer) return;
-					timer = setTimeout(() => {
-						timer = null;
-						if (
-							!document.hidden &&
-							!signal.aborted &&
-							current === location.href
-						) {
-							const point = snapshot();
-							panelsSeen.add(point.panel);
-							send({
-								op: "anchor",
-								...point,
-								consider:
-									point.percent > 96 &&
-									panelsSeen.size >= 4 &&
-									Date.now() - start > 15000,
-							});
-						}
-					}, 350);
+					if (!user || !current() || document.hidden) return;
+					dirty = true;
+					clearTimeout(timer);
+					timer = setTimeout(persist, 300);
 				},
 				{ signal, passive: true },
 			);
-			const jump = async () => {
-				prompt?.remove();
-				let last = 0,
+			window.addEventListener("pagehide", persist, { signal });
+			document.addEventListener(
+				"visibilitychange",
+				() => {
+					if (document.hidden) persist();
+				},
+				{ signal },
+			);
+			if (!saved || saved.percent < 1 || restore === "never") return;
+			async function jump(auto) {
+				host?.remove();
+				let height = 0,
 					stable = 0;
-				for (let i = 0; i < 16; i++) {
-					await new Promise((r) => setTimeout(r, 100));
-					if (signal.aborted || user || document.hidden) return;
-					const height = document.documentElement.scrollHeight;
-					stable = height === last ? stable + 1 : 0;
-					last = height;
-					if (stable >= 3 && [...document.images].every((x) => x.complete))
-						break;
+				for (let i = 0; i < 30; i++) {
+					await new Promise((done) => setTimeout(done, 100));
+					if (!current() || user || document.hidden || (auto && scrollY > 40))
+						return;
+					const h = document.documentElement.scrollHeight;
+					stable = h === height && h > innerHeight ? stable + 1 : 0;
+					height = h;
+					if (stable >= 5 && (saved.panel < 0 || panels()[saved.panel])) break;
 				}
-				const el = document.querySelectorAll("[data-panel]")[saved.panel];
-				const rect = el?.getBoundingClientRect();
-				scrollTo(
-					0,
-					rect
-						? scrollY + rect.top + rect.height * saved.offset
-						: ((last - innerHeight) * saved.percent) / 100,
-				);
-			};
-			if (!saved || restore === "never" || saved.percent < 1) return;
-			if (restore === "always") {
-				await jump();
-				return;
+				const rect = panels()[saved.panel]?.getBoundingClientRect();
+				const fallback = ((height - innerHeight) * saved.percent) / 100;
+				const anchor = rect
+					? scrollY + rect.top + rect.height * saved.offset
+					: fallback;
+				scrollTo({
+					top: Math.abs(anchor - fallback) > height * 0.12 ? fallback : anchor,
+					behavior: "instant",
+				});
 			}
-			prompt = document.createElement("div");
-			prompt.style.cssText =
-				"position:fixed;bottom:24px;left:5%;padding:16px;background:#26262b;color:white;z-index:9999;border-radius:12px";
-			prompt.textContent =
-				t("Resume at ", "Lanjut dari ") + Math.round(saved.percent) + "%? ";
+			if (restore === "always") return jump(true);
+			host = document.createElement("div");
+			host.style.cssText =
+				"all:initial;position:fixed;bottom:22px;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;z-index:2147483647;";
+			const box = document.createElement("div");
+			host.attachShadow({ mode: "open" }).append(box);
+			box.setAttribute("role", "group");
+			box.style.cssText =
+				"font:600 14px/1.45 system-ui;background:#242328;color:#fff;padding:12px 16px;border:1px solid #504647;border-radius:16px;box-shadow:0 8px 36px #0007;display:flex;gap:8px;align-items:center;flex-wrap:wrap";
+			const label = document.createElement("span");
+			label.textContent =
+				"qRub · " +
+				t("Resume at ", "Lanjut dari ") +
+				Math.round(saved.percent) +
+				"%?";
+			box.append(label);
 			for (const [name, action] of [
-				[t("Resume", "Lanjut"), jump],
+				[t("Resume", "Lanjut"), () => jump(false)],
 				[
-					t("Start", "Dari awal"),
+					t("Start over", "Dari awal"),
 					() => {
-						prompt.remove();
-						scrollTo(0, 0);
+						host.remove();
+						scrollTo({ top: 0, behavior: "instant" });
 					},
 				],
-				[t("Close", "Tutup"), () => prompt.remove()],
+				[t("Stay here", "Tetap di sini"), () => host.remove()],
 			]) {
 				const button = document.createElement("button");
 				button.textContent = name;
 				button.style.cssText =
-					"padding:10px;border:0;background:#ffa57e;color:#271610;margin:3px;border-radius:8px";
+					"font:inherit;cursor:pointer;padding:10px;border:0;border-radius:9px;background:" +
+					(box.childElementCount === 1
+						? "#ff996f;color:#26170f"
+						: "#3b3a40;color:white");
 				button.onclick = action;
-				prompt.append(button);
+				box.append(button);
 			}
-			for (const type of ["pointerdown", "touchstart", "keydown"])
-				prompt.addEventListener(type, (e) => e.stopPropagation());
-			document.body.append(prompt);
+			window.addEventListener(
+				"keydown",
+				(e) => {
+					if (e.key === "Escape") host.remove();
+				},
+				{ signal },
+			);
+			document.body.append(host);
 		}
 		document.addEventListener("visibilitychange", ready, { signal });
 		ready();
 	}
 	window.addEventListener("popstate", route);
 	window.navigation?.addEventListener("currententrychange", route);
-	setInterval(route, 800);
+	setInterval(route, 750);
 	route();
 }

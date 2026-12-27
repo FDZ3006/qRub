@@ -35,7 +35,7 @@ try {
 	let p = await ctx.newPage();
 	const button = (name) => p.getByRole("button", { name, exact: true });
 	await p.goto(base);
-	await button("EN").click();
+	await button("ID").waitFor();
 	await p.getByLabel("Title").fill("Stellar Rose");
 	await p
 		.getByLabel("URL")
@@ -60,7 +60,7 @@ try {
 	await launch();
 	p = await ctx.newPage();
 	await p.goto(base);
-	await button("EN").click();
+	await button("ID").waitFor();
 	await button("Settings").click();
 	await p.locator("input[type=file]").setInputFiles(w + "/standalone.json");
 	await button("Confirm restore 1").click();

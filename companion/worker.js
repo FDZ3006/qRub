@@ -1,13 +1,13 @@
 import { readCards } from "./cards.js";
 import { draft, mergeDraft, safeCandidate } from "./import.js";
-import { entry, identity, cleanLink } from "./transfer.js";
-import { compare, root, fixture, libraryPage } from "./import.js";
+import { readerMatch, entry, identity, cleanLink } from "./transfer.js";
+import { compare, root, libraryPage } from "./import.js";
 const uuid = () => crypto.randomUUID();
 const bucket = () => ({ books: [], inbox: [], queue: [], pages: 0 });
 const initial = () => ({
 	client: uuid(),
 	endpoint: root,
-	lang: "id",
+	lang: "en",
 	mode: "local",
 	local: bucket(),
 	profiles: {},
@@ -291,61 +291,113 @@ function asEntry(b) {
 		),
 	);
 }
-function tracker(s, m, sender) {
-	const url = sender.url || "",
-		match = url.match(fixture);
+const site = "https://asurascans.com/*";
+const permission = () => chrome.permissions.contains({ origins: [site] });
+async function publish(s, point) {
+	if (s.mode === "local" || !s.key) return;
+	const reading = point
+		? { id: point.id, url: point.url, percent: point.percent }
+		: null;
+	// The paired shelf is a transient hint. Never enqueue it as a library edit.
+	try {
+		await request({ profile: s.mode, client: s.client, reading }, s.key);
+	} catch (e) {
+		if (e.message === "denied") {
+			delete s.key;
+			active(s).status = "denied";
+			await save(s);
+		}
+	}
+}
+async function tracker(s, m, sender) {
+	const b = active(s);
 	check(
-		match &&
-			sender.frameId === 0 &&
-			!sender.tab?.incognito &&
-			s.track !== "manual",
+		sender.frameId === 0 &&
+			sender.origin === "https://asurascans.com" &&
+			b.smart &&
+			(await permission()),
 		"denied",
 	);
-	const b = active(s);
-	const book = b.books.find(
-		(x) =>
-			!x.archived &&
-			x.links.some(
-				(v) =>
-					v.split("#")[0] === url.split("#")[0] ||
-					v === url.split("/chapter/")[0],
-			),
-	);
-	if (!book) return {};
-	const loc = url.split("#")[0];
-	const saved = book.anchors.find((a) => a.url === loc);
-	if (m.op === "resume")
-		return { saved, lang: s.lang, restore: s.restore, track: s.track };
+	const raw = sender.tab?.url || sender.url || "";
+	if (
+		m.op === "resume" &&
+		s.key &&
+		!b.queue.length &&
+		!readerMatch(b.books, raw)
+	)
+		await sync(s);
+	const match = readerMatch(b.books, raw);
+	if (!match) return {};
+	const { book, url, chapter } = match;
+	if (m.op === "resume") {
+		const saved = b.points?.find((p) => p.id === book.id && p.url === url);
+		return {
+			saved: saved && {
+				percent: saved.percent,
+				panel: saved.panel,
+				offset: saved.offset,
+			},
+			restore: b.restore || "ask",
+			lang: s.lang,
+			url,
+			session: b.smart,
+		};
+	}
 	check(
-		["anchor", "open"].includes(m.op) &&
-			sender.tab?.active &&
-			JSON.stringify(m).length < 400,
+		m.op === "anchor" &&
+			m.session === b.smart &&
+			m.url === url &&
+			sender.tab.active &&
+			JSON.stringify(m).length < 1024,
 	);
-	const { percent, panel, offset, width } = m;
+	const { percent, panel, offset } = m;
 	check(
 		Number.isFinite(percent) &&
 			percent >= 0 &&
 			percent <= 100 &&
 			Number.isInteger(panel) &&
-			panel >= 0 &&
+			panel >= -1 &&
 			panel < 5000 &&
 			Number.isFinite(offset) &&
-			Math.abs(offset) <= 1 &&
-			Number.isInteger(width) &&
-			width > 0 &&
-			width < 50000,
+			offset >= 0 &&
+			offset <= 1,
 	);
-	const anchor = { url: loc, chapter: match[2], percent, panel, offset, width };
-	if (m.op === "anchor" && m.consider === true && percent > 96)
-		book.suggest = match[2];
-	if (
-		m.op === "open" &&
-		book.opened === match[2] &&
-		book.links.some((l) => l.split("#")[0] === loc)
-	)
-		return {};
-	commit(s, [{ id: book.id, rev: book.rev, op: m.op, anchor }]);
+	const point = { id: book.id, chapter, url, percent, panel, offset };
+	b.points = [point, ...(b.points || []).filter((x) => x.url !== url)].slice(
+		0,
+		300,
+	);
+	await save(s);
+	await publish(s, point);
 	return {};
+}
+async function configure(s, track, restore) {
+	const b = active(s);
+	check(
+		["smart", "manual"].includes(track) &&
+			["ask", "always", "never"].includes(restore),
+	);
+	const reg = await chrome.scripting.getRegisteredContentScripts();
+	if (track === "smart") {
+		check(protect && (await permission()), "denied");
+		if (!reg.some((x) => x.id === "asura"))
+			await chrome.scripting.registerContentScripts([
+				{
+					id: "asura",
+					matches: ["https://asurascans.com/comics/*"],
+					js: ["reader.js"],
+					runAt: "document_idle",
+				},
+			]);
+		b.smart = uuid();
+		b.restore = restore;
+	} else {
+		for (const profile of [s.local, ...Object.values(s.profiles)])
+			delete profile.smart;
+		if (reg.length) await chrome.scripting.unregisterContentScripts();
+		await publish(s, null);
+		await chrome.permissions.remove({ origins: [site] });
+	}
 }
 function payload(books) {
 	return {
@@ -390,20 +442,8 @@ async function run(m, sender) {
 				!sender.tab?.incognito &&
 				typeof m?.op === "string",
 		);
-		if (!sender.url?.startsWith(chrome.runtime.getURL("index.html"))) {
-			if (
-				m.op === "resume" &&
-				s.mode !== "local" &&
-				s.key &&
-				!active(s).queue.length &&
-				fixture.test(sender.url || "") &&
-				s.track !== "manual"
-			)
-				await sync(s);
-			const data = tracker(s, m, sender);
-			if (m.op !== "resume") await save(s);
-			return data;
-		}
+		if (!sender.url?.startsWith(chrome.runtime.getURL("index.html")))
+			return tracker(s, m, sender);
 		check(JSON.stringify(m).length < 8500000, "limit");
 		const b = active(s);
 		if (m.op === "badge")
@@ -414,8 +454,11 @@ async function run(m, sender) {
 				mode: s.mode,
 				profiles: Object.keys(s.profiles),
 				connected: !!s.key,
-				track: s.track,
-				restore: s.restore,
+				track: b.smart && (await permission()) ? "smart" : "manual",
+				restore: b.restore || "ask",
+				points: (b.points || []).filter(
+					(p) => readerMatch(b.books, p.url)?.book.id === p.id,
+				),
 				proposal: s.pending?.profile,
 				reviewCount: b.reviewCount,
 				summary: s.pending
@@ -444,8 +487,14 @@ async function run(m, sender) {
 			check(m.mode === s.mode, "conflict");
 			return backup(s);
 		}
-		if (m.op === "archiveQueues")
-			return { format: "qrub-recovery-1", profiles: s.profiles };
+		if (m.op === "archiveQueues") {
+			const profiles = structuredClone(s.profiles);
+			for (const profile of Object.values(profiles)) {
+				delete profile.smart;
+				delete profile.points;
+			}
+			return { format: "qrub-recovery-1", profiles };
+		}
 		if (
 			[
 				"stage",
@@ -641,8 +690,17 @@ async function run(m, sender) {
 			next.reviewCount = confirmed.pending;
 			delete s.pending;
 			if (next.queue.length) retry();
+			if (
+				next.smart &&
+				(await permission()) &&
+				next.points?.length &&
+				readerMatch(next.books, next.points[0].url)?.book.id ===
+					next.points[0].id
+			)
+				await publish(s, next.points[0]);
 		} else if (m.op === "cancel") delete s.pending;
 		else if (m.op === "local") {
+			if (b.smart) await publish(s, null);
 			s.mode = "local";
 			delete s.key;
 			delete s.pending;
@@ -724,25 +782,11 @@ async function run(m, sender) {
 			for (let i = 0; i < m.data.inbox.length; i += 500)
 				stage(b, m.data.inbox.slice(i, i + 500));
 		} else if (m.op === "tracking") {
-			check(
-				["smart", "open", "manual"].includes(m.track) &&
-					["ask", "always", "never"].includes(m.restore),
-			);
-			s.track = m.track;
-			s.restore = m.restore;
-			check(chrome.scripting.registerContentScripts, "denied");
-			const reg = await chrome.scripting.getRegisteredContentScripts();
-			if (reg.length) await chrome.scripting.unregisterContentScripts();
-			if (m.track !== "manual") {
-				check(protect, "denied");
-				await chrome.scripting.registerContentScripts([
-					{
-						id: "reader",
-						matches: ["http://localhost/demo/series/*"],
-						js: ["reader.js"],
-					},
-				]);
-			}
+			await configure(s, m.track, m.restore);
+		} else if (m.op === "forget") {
+			check(m.mode === s.mode, "conflict");
+			delete b.points;
+			await publish(s, null);
 		} else throw Error("invalid");
 		await save(s);
 	});
@@ -763,6 +807,16 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 });
 chrome.alarms.onAlarm.addListener((a) => {
 	if (a.name === "send") serial(sync);
+});
+chrome.permissions.onRemoved.addListener(({ origins }) => {
+	if (!origins?.includes(site)) return;
+	serial(async (s) => {
+		if (await permission()) return;
+		if (active(s).smart) await publish(s, null);
+		for (const profile of [s.local, ...Object.values(s.profiles)])
+			delete profile.smart;
+		await save(s);
+	});
 });
 chrome.runtime.onStartup.addListener(() =>
 	serial((s) => (active(s).queue.length ? sync(s) : undefined)),

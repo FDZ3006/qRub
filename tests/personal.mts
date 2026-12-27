@@ -13,6 +13,10 @@ const ext = dir + "/companion",
 cpSync(process.env.QRUB_TEST_PACKAGE || "build/companion", ext, {
 	recursive: true,
 });
+for (const name of ["manifest.json", "import.js", "ui.js"]) {
+	const path = ext + "/" + name;
+	writeFileSync(path, readFileSync(path, "utf8").replaceAll("4286", "4296"));
+}
 const original = readFileSync(manifest);
 const launch = () =>
 	chromium.launchPersistentContext(dir + "/profile", {
@@ -27,7 +31,7 @@ const launch = () =>
 		],
 	});
 const config = JSON.parse(original.toString());
-assert.equal(config.version, "0.4.1");
+assert.equal(config.version, "0.4.2");
 config.host_permissions = config.optional_host_permissions;
 delete config.optional_host_permissions;
 writeFileSync(manifest, JSON.stringify(config));
@@ -37,18 +41,18 @@ try {
 	writeFileSync(manifest, original);
 }
 let store = new Store(root, true),
-	app = serve(store, 4286);
+	app = serve(store, 4296);
 await once(app, "listening");
 const ctx = await launch(),
 	errors = [],
 	external = [];
 ctx.setDefaultTimeout(5000);
 ctx.on("request", (r) => {
-	if (/^https?:/.test(r.url()) && !r.url().startsWith("http://localhost:4286/"))
+	if (/^https?:/.test(r.url()) && !r.url().startsWith("http://localhost:4296/"))
 		external.push(new URL(r.url()).hostname);
 });
 ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
-const url = "http://localhost:4286/";
+const url = "http://localhost:4296/";
 const shot = async (p, name) => {
 	await p.waitForTimeout(380);
 	if (process.env.Q)
@@ -93,7 +97,7 @@ try {
 			url,
 			title: "Synthetic Atlas " + String(n + 1).padStart(2, "0"),
 			via: "page",
-			cover: "https://example.org/art/" + n + ".webp",
+			cover: "https://cdn.asurascans.com/asura-images/covers/" + n + ".webp",
 			...(n < 31
 				? {
 						status: "Reading",
@@ -113,10 +117,24 @@ try {
 	});
 	const backup = await send("export");
 	assert.equal(backup.books.length, 55);
+	const fake = await sharp({
+		create: { width: 400, height: 540, channels: 3, background: "#485774" },
+	})
+		.webp()
+		.toBuffer();
+	const loads = [];
+	await ctx.route("**/api/jacket", async (route) => {
+		const { id, ref } = route.request().postDataJSON();
+		loads.push(id);
+		if (ref.endsWith("/1.webp")) return route.fulfill({ status: 404 });
+		return route.fulfill({ contentType: "image/webp", body: fake });
+	});
 	const web = await ctx.newPage(),
 		button = (name) => web.getByRole("button", { name, exact: true }).first();
 	await web.setViewportSize({ width: 1920, height: 1080 });
 	await web.goto(url);
+	await button("Import Companion").waitFor();
+	await web.locator(".locale").click();
 	await button("Impor Companion").waitFor();
 	await shot(web, "empty");
 	await button("Impor Companion").click();
@@ -135,6 +153,7 @@ try {
 	await web.reload();
 	await button("Tinjau").click();
 	await button("Simpan pilihan (55)").click();
+	assert.equal(await web.locator("dialog input[type=file]").count(), 0);
 	await button("Lihat koleksi").click();
 	await button(rows[0].title).waitFor();
 	assert.equal(store.read().books.length, 55);
@@ -148,6 +167,16 @@ try {
 	await web.reload();
 	await button(rows[0].title).waitFor();
 	await shot(web, "wide");
+	assert.equal(loads.length, 0);
+	await web.locator(".grid[data-focus=on]").waitFor();
+	await button("Load covers").click();
+	await web.locator('.grid .jacket[data-state="ready"]').first().waitFor();
+	await web
+		.locator('.grid .jacket[data-state="failed"] strong')
+		.first()
+		.waitFor();
+	assert(loads.length > 0 && loads.length < 20);
+	await shot(web, "covers");
 	await button(rows[0].title).click();
 	assert.equal(
 		await web.locator("dialog a.resume").getAttribute("href"),
@@ -161,6 +190,12 @@ try {
 	await web.keyboard.press("Escape");
 	await web.getByLabel("Settings", { exact: true }).click();
 	await web.locator(".categories button").nth(3).click();
+	await button("Turn off covers").click();
+	await web.reload();
+	await button(rows[0].title).waitFor();
+	await web.getByLabel("Settings", { exact: true }).click();
+	await web.locator(".categories button").nth(3).click();
+	await button("Load covers").waitFor();
 	await button("Upload multiple covers").click();
 	const image = await sharp({
 		create: { width: 100, height: 150, channels: 3, background: "blue" },
@@ -206,7 +241,7 @@ try {
 	assert.equal((await view()).books.length, 55);
 	assert.equal((await view()).reviewCount, 55);
 	await ui.reload();
-	await ui.getByText("Tinjau di qRub Web · 55").waitFor();
+	await ui.getByText("Review in qRub Web · 55").waitFor();
 	await ui.setViewportSize({ width: 390, height: 650 });
 	await shot(ui, "paired");
 	await web.reload();
@@ -219,6 +254,85 @@ try {
 	const book = (await view()).books.find((b) => b.title === rows[0].title);
 	assert.equal(book.ratio, "58/79");
 	const edit = (op, rev, value) => send(op, { id: book.id, rev, value });
+	const before = store.read();
+	await ui.bringToFront();
+	await ui.getByRole("button", { name: "Settings", exact: true }).click();
+	await ui.getByRole("button", { name: "Enable smart resume" }).click();
+	await ui.getByRole("button", { name: "Update resume" }).waitFor();
+	await shot(ui, "settings");
+	const reader = await ctx.newPage();
+	await reader.route("https://asurascans.com/**", (route) =>
+		route.fulfill({
+			contentType: "text/html",
+			body: '<main style="height:8000px">Synthetic reader</main>',
+		}),
+	);
+	const chapter = rows[0].url + "-deadbeef/chapter/59.5";
+	await reader.goto(chapter + "?secret=fake#resume");
+	await reader.bringToFront();
+	await reader.waitForTimeout(500);
+	await reader.mouse.wheel(0, 3200);
+	await reader.waitForTimeout(1100);
+	const first = (await view()).points[0];
+	assert.equal(first?.url, chapter);
+	assert(first.percent > 30);
+	await reader.goto("about:blank");
+	await reader.goto(chapter);
+	const prompt = reader.getByRole("button", { name: "Resume", exact: true });
+	await prompt.waitFor();
+	await shot(reader, "ask");
+	await prompt.click();
+	await reader.waitForFunction(() => scrollY > 2900);
+	await web.bringToFront();
+	await web.reload();
+	await web.locator(".readingSpot a").waitFor();
+	assert.equal(
+		await web.locator(".readingSpot a").getAttribute("href"),
+		chapter,
+	);
+	assert.deepEqual(before, store.read());
+	await send("tracking", { track: "smart", restore: "always" });
+	await reader.bringToFront();
+	await reader.goto("about:blank");
+	await reader.goto(chapter);
+	await reader.evaluate(() => window.scrollTo(0, 700));
+	await reader.waitForTimeout(1300);
+	assert.equal(await reader.evaluate(() => scrollY), 700);
+	await reader.goto("about:blank");
+	await reader.goto(chapter);
+	await reader.waitForFunction(() => scrollY > 2900);
+	await reader.goto(rows[0].url + "-other/chapter/1");
+	await reader.mouse.wheel(0, 1400);
+	await reader.waitForTimeout(850);
+	assert.deepEqual((await view()).points, [first]);
+	await send("tracking", { track: "smart", restore: "never" });
+	await reader.goto(chapter);
+	await reader.waitForTimeout(1000);
+	assert.equal(await reader.evaluate(() => scrollY), 0);
+	assert.equal(await prompt.count(), 0);
+	await reader.evaluate(() =>
+		history.pushState({}, "", location.pathname.replace("59.5", "60")),
+	);
+	await reader.waitForTimeout(900);
+	await reader.mouse.wheel(0, 1200);
+	await reader.waitForTimeout(800);
+	assert.equal((await view()).points[0].chapter, "60");
+	await send("forget");
+	assert.deepEqual((await view()).points, []);
+	await send("tracking", { track: "manual", restore: "ask" });
+	await reader.goto(chapter);
+	await reader.waitForTimeout(700);
+	assert.equal(await prompt.count(), 0);
+	assert.deepEqual(before, store.read());
+	await reader.close();
+	await web.reload();
+	await button(rows[0].title).waitFor();
+	assert.equal(await web.locator(".readingSpot").count(), 0);
+	assert(external.length > 0 && external.every((x) => x === "asurascans.com"));
+	external.length = 0;
+	console.log(
+		"PASS inert covers, opt-in, failure, lazy loading, resume, site priority, disable, unchanged database",
+	);
 	await edit("position", book.rev, "15.5");
 	await send("sync");
 	assert.equal(
@@ -230,7 +344,7 @@ try {
 	await send("sync");
 	assert.equal((await view()).pending, 1);
 	store = new Store(root);
-	app = serve(store, 4286);
+	app = serve(store, 4296);
 	await once(app, "listening");
 	await send("sync");
 	assert.equal((await view()).status, "denied");

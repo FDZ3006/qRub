@@ -6,6 +6,7 @@ root=$(dirname -- "$here")
 if [[ -f "$root/private/runtime/env.sh" ]]; then source "$root/private/runtime/env.sh"; fi
 cd "$here"
 mode=${1:---candidate}
+if [[ $mode == --resume-candidate ]]; then export QRUB_REQUIRE_EXISTING=1; mode=--candidate; fi
 if [[ $mode == --candidate ]]; then
   test -s build/index.html
   folder="$root/private/runtime/qrub-candidate-041"

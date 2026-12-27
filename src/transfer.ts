@@ -106,3 +106,30 @@ export type Command = {
 		anchor?: Pointer;
 	}[];
 };
+
+// Asura can append an eight-digit hexadecimal suffix when it opens a chapter.
+// Prefer exact ownership, and never guess between two matching library entries.
+export function readerMatch<T extends { links: string[]; archived?: boolean }>(
+	books: T[],
+	raw: string,
+) {
+	const match =
+		/^https:\/\/asurascans\.com\/comics\/([a-z0-9_-]{1,300})\/chapter\/(\d{1,6}(?:\.\d{1,4})?)\/?(?:[?#].*)?$/i.exec(
+			raw,
+		);
+	if (!match) return;
+	const [, slug, chapter] = match;
+	const series = "https://asurascans.com/comics/" + slug;
+	const owners = (base: string) =>
+		books.filter((book) =>
+			book.links.some((link) => {
+				const path = link.split(/[?#]/)[0].replace(/\/$/, "");
+				return path === base || path.startsWith(base + "/chapter/");
+			}),
+		);
+	let found = owners(series);
+	if (!found.length && /-[a-f0-9]{8}$/i.test(slug))
+		found = owners(series.slice(0, -9));
+	if (found.length !== 1 || found[0].archived) return;
+	return { book: found[0], chapter, url: series + "/chapter/" + chapter };
+}

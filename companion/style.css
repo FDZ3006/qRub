@@ -264,3 +264,22 @@ article img {
 		margin: 10px 0;
 	}
 }
+body {
+	max-width: 980px;
+	min-height: 100vh;
+}
+:root {
+	background-image: radial-gradient(
+		ellipse at 0 0,
+		color-mix(in srgb, var(--accent) 10%, transparent),
+		transparent 50%
+	);
+	background-attachment: fixed;
+}
+.capture .row {
+	margin: 12px 0;
+}
+.capture strong {
+	display: block;
+	margin-bottom: 6px;
+}

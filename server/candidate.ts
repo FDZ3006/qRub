@@ -9,6 +9,7 @@ try {
 		process.env.QRUB_CANDIDATE_LAUNCHER === "1" && realpathSync(root) === root,
 	);
 	const create = !existsSync(join(root, "library.sqlite"));
+	check(!create || process.env.QRUB_REQUIRE_EXISTING !== "1");
 	const files = readdirSync(root);
 	check(!create || !files.length);
 	for (const f of files) {

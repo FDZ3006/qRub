@@ -6,7 +6,7 @@ let server, origin, temp;
 const shot = (page, name) =>
 	page.screenshot({
 		path: resolve(
-			"../private/work/QRUB-004.1/" +
+			"../private/work/QRUB-004.2/" +
 				(process.env.PASS || "latest") +
 				"/" +
 				name +
@@ -27,6 +27,12 @@ test.afterAll(async () => {
 	await once(server, "exit");
 });
 test.setTimeout(12000);
+test.beforeEach(async ({ page }) => {
+	await page.addInitScript(() => {
+		localStorage.lang ??= "id";
+		localStorage.motion ??= "off";
+	});
+});
 test("slice", async ({ page }) => {
 	page.on("pageerror", (e) => console.log(e.message));
 	await page.goto(origin + "/");
@@ -483,6 +489,9 @@ test("touch navigation, cover menu, dropped and pasted local images", async ({
 		viewport: { width: 360, height: 800 },
 		hasTouch: true,
 	});
+	await page.addInitScript(() => {
+		localStorage.lang = "id";
+	});
 	await page.goto(origin);
 	await page.locator("footer button").nth(1).tap();
 	await page.getByRole("searchbox").fill("test-alias-30");
@@ -931,6 +940,9 @@ test("touch paging, focus, density, review shortcut and valid reading labels", a
 	const page = await browser.newPage({
 		viewport: { width: 360, height: 800 },
 		hasTouch: true,
+	});
+	await page.addInitScript(() => {
+		localStorage.lang = "id";
 	});
 	await page.route("**/api", async (r) => {
 		const data = await (await r.fetch()).json();

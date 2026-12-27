@@ -27,6 +27,7 @@ export function CompanionImport({
 	refresh,
 	done,
 }: Props) {
+	const [saved, markSaved] = useState(false);
 	const [plan, set] = useState<Report>(),
 		[busy, wait] = useState(false),
 		[message, say] = useState(""),
@@ -72,6 +73,7 @@ export function CompanionImport({
 				ratios,
 			});
 			set(result);
+			markSaved(op === "apply");
 			pick({});
 			setRatios(false);
 			await refresh();
@@ -189,25 +191,36 @@ export function CompanionImport({
 			{plan &&
 				(!rows.length ? (
 					<>
-						<p>
-							{t(
-								"Choose a standalone backup. Preview changes before saving. No pairing needed.",
-								"Pilih backup Mandiri untuk meninjau perubahan sebelum menyimpan. Tidak perlu pairing.",
-							)}
-						</p>
-						<label>
-							qrub-companion.json · 15 MB
-							<input
-								type="file"
-								accept=".json"
-								disabled={busy}
-								onChange={(e) => {
-									const file = e.target.files?.[0];
-									e.target.value = "";
-									if (file) run("preview", file);
-								}}
-							/>
-						</label>
+						{saved ? (
+							<p>
+								{t(
+									"Import complete. Your library is ready.",
+									"Impor selesai. Koleksimu siap dibuka.",
+								)}
+							</p>
+						) : (
+							<>
+								<p>
+									{t(
+										"Choose a standalone backup. Preview changes before saving. No pairing needed.",
+										"Pilih backup Mandiri untuk meninjau perubahan sebelum menyimpan. Tidak perlu pairing.",
+									)}
+								</p>
+								<label>
+									qrub-companion.json · 15 MB
+									<input
+										type="file"
+										accept=".json"
+										disabled={busy}
+										onChange={(e) => {
+											const file = e.target.files?.[0];
+											e.target.value = "";
+											if (file) run("preview", file);
+										}}
+									/>
+								</label>
+							</>
+						)}
 						{plan.undo.length > 0 && (
 							<details>
 								<summary>

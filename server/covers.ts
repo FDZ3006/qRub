@@ -1,3 +1,4 @@
+import { jacketReference } from "../src/reading.ts";
 import { request } from "node:https";
 import { lookup } from "node:dns/promises";
 import ip from "ipaddr.js";
@@ -41,7 +42,8 @@ export function allowed(u: URL) {
 		!u.port &&
 		!u.username &&
 		!u.password &&
-		((u.hostname === "api.mangadex.org" && u.pathname === "/manga") ||
+		(!!jacketReference({ state: "restricted", ref: u.href }) ||
+			(u.hostname === "api.mangadex.org" && u.pathname === "/manga") ||
 			(u.hostname === "uploads.mangadex.org" &&
 				/^\/covers\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(?:jpg|png|jpeg|webp)\.256\.jpg$/.test(
 					u.pathname,
@@ -139,6 +141,10 @@ export async function get(u: URL, hops = 0): Promise<Buffer> {
 		req.end();
 	});
 	if (Buffer.isBuffer(result)) return result;
+	check(
+		u.hostname !== "cdn.asurascans.com" &&
+			result.hostname !== "cdn.asurascans.com",
+	);
 	check(
 		result.hostname !== "openlibrary.org" && u.hostname !== "openlibrary.org",
 	);
