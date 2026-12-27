@@ -35,8 +35,8 @@ function fail(e) {
 				"Koleksi tidak ditemukan. Buka halaman koleksi atau tempel tautan.",
 			),
 			conflict: t(
-				"Conflict. Check links and revisions before retrying.",
-				"Konflik. Periksa tautan dan revisi sebelum mencoba lagi.",
+				"Check for an open web review or a newer edit before retrying.",
+				"Periksa tinjauan web yang belum selesai atau perubahan yang lebih baru.",
 			),
 			quota: t(
 				"Storage full. Export first.",
@@ -118,15 +118,17 @@ async function update(op, props = {}, next = section) {
 	if (op !== "stage") diagnostic = "";
 	await render(next);
 	notice.textContent =
-		op === "sync"
-			? locale()[state.status]
-			: op === "pair"
-				? t("Confirm below to connect", "Konfirmasi di bawah untuk terhubung")
-				: op === "accept"
-					? t("Connected", "Terhubung")
-					: ["stage", "direct"].includes(op)
-						? t("Ready to review", "Siap ditinjau")
-						: t("Saved locally", "Tersimpan lokal");
+		op === "quick" && state.mode !== "local"
+			? t("Review in qRub Web", "Tinjau di qRub Web")
+			: op === "sync"
+				? locale()[state.status]
+				: op === "pair"
+					? t("Confirm below to connect", "Konfirmasi di bawah untuk terhubung")
+					: op === "accept"
+						? t("Connected", "Terhubung")
+						: ["stage", "direct"].includes(op)
+							? t("Ready to review", "Siap ditinjau")
+							: t("Saved locally", "Tersimpan lokal");
 	const text = notice.textContent;
 	setTimeout(() => {
 		if (notice.textContent === text) notice.textContent = "";
@@ -240,7 +242,14 @@ function library() {
 			via: "quick",
 		});
 		const g = group(main);
-		button(g, t("Save", "Simpan"), () => update("quick", { row: row() }), true);
+		button(
+			g,
+			state.mode === "local"
+				? t("Save", "Simpan")
+				: t("Review on web", "Tinjau di web"),
+			() => update("quick", { row: row() }),
+			true,
+		);
 		button(g, t("Match or add source", "Cocokkan atau tambah sumber"), () =>
 			update("stage", { rows: [row()] }, "import"),
 		);
@@ -263,8 +272,8 @@ function library() {
 			main,
 			"small",
 			t(
-				"Manual outside the demo reader. No automatic tracking.",
-				"Di luar pembaca demo hanya manual. Tanpa tracking otomatis.",
+				"Manual progress. No automatic tracking.",
+				"Progres manual. Tanpa tracking otomatis.",
 			),
 		);
 	if (state.undo)
@@ -505,7 +514,7 @@ function inbox() {
 		t("Destination · ", "Tujuan · ") +
 			(state.mode === "local"
 				? t("On device", "Di perangkat")
-				: "Demo " + state.mode.slice(0, 8)),
+				: "Personal " + state.mode.slice(0, 8)),
 	);
 	node(
 		stats,
@@ -628,9 +637,16 @@ function inbox() {
 			save({ title: title.value, url: url.value, position: position.value }),
 		);
 		const options = [["skip", t("Skip", "Lewati")]];
-		if (!["same", "conflict"].includes(match.kind))
+		if (state.mode !== "local")
+			options.push(["new", t("Review on web", "Tinjau di web")]);
+		else if (!["same", "conflict"].includes(match.kind))
 			options.push(["new", safe ? names.new : t("Keep separate", "Pisah")]);
-		if (r.url && match.kind !== "same" && match.kind !== "conflict")
+		if (
+			state.mode === "local" &&
+			r.url &&
+			match.kind !== "same" &&
+			match.kind !== "conflict"
+		)
 			options.push(["link", t("Add source to…", "Tambah sumber ke…")]);
 		const op = select(
 			d,
@@ -703,7 +719,9 @@ function inbox() {
 	);
 	button(
 		g,
-		t("Confirm import", "Konfirmasi impor"),
+		state.mode === "local"
+			? t("Confirm import", "Konfirmasi impor")
+			: t("Review on web", "Tinjau di web"),
 		async () => {
 			const items = choices.flatMap((c) => c.get());
 			if (!items.length) {
@@ -719,15 +737,17 @@ function inbox() {
 				items.some((c) => state.inbox[c.i].via !== "demo") &&
 				!confirm(
 					t(
-						"Send these items to the test demo? Keep personal data on device.",
-						"Kirim ke demo uji? Simpan data pribadi di perangkat saja.",
+						"Review in qRub Web before saving?",
+						"Kirim ke qRub Web untuk ditinjau sebelum disimpan?",
 					),
 				)
 			)
 				return;
 			await update("apply", { choices: items, mode: state.mode });
 			notice.textContent =
-				t("Imported ", "Diimpor ") +
+				(state.mode === "local"
+					? t("Imported ", "Diimpor ")
+					: t("Sent for web review ", "Dikirim ke tinjauan web ")) +
 				items.length +
 				" · " +
 				state.inbox.length +
@@ -753,20 +773,18 @@ const grant = async () => {
 		throw Error("denied");
 };
 function settings() {
-	node(main, "h2", "Demo · localhost:4285");
+	node(main, "h2", "Personal · localhost:4286");
 	node(
 		main,
 		"p",
 		t(
-			"Only this demo is supported. The browser grants localhost across ports. The client uses port 4285 only.",
-			"Hanya demo ini didukung. Browser memberi izin localhost lintas port. Klien hanya menggunakan 4285.",
+			"Connect to the personal candidate. Pair again after a web restart. The browser grants localhost across ports. The client uses port 4286 only.",
+			"Hubungkan ke kandidat personal. Pasangkan ulang jika server dimulai ulang. Browser memberi izin localhost lintas port. Klien hanya menggunakan 4286.",
 		),
 	);
 	if (state.profiles.length)
-		button(
-			main,
-			t("Export all demo queues", "Ekspor semua antrean demo"),
-			async () => fileDownload("qrub-queues", await send("archiveQueues")),
+		button(main, t("Export all queues", "Ekspor semua antrean"), async () =>
+			fileDownload("qrub-queues", await send("archiveQueues")),
 		);
 	if (state.status === "conflict")
 		button(
@@ -790,7 +808,7 @@ function settings() {
 		node(
 			main,
 			"p",
-			t("Demo · separate profile ", "Demo · profil terpisah ") +
+			t("Personal · separate profile ", "Personal · profil terpisah ") +
 				state.proposal.slice(0, 8) +
 				" · " +
 				state.summary[0] +
@@ -802,48 +820,26 @@ function settings() {
 		);
 		button(
 			main,
-			t("Connect separately", "Hubungkan terpisah"),
-			() => update("accept", { profile: state.proposal }),
+			t("Connect only", "Hubungkan saja"),
+			() => update("accept", { profile: state.proposal }, "library"),
 			true,
 		);
-		button(
-			main,
-			t(
-				"Connect and preview local imports",
-				"Hubungkan dan tinjau impor lokal",
-			),
-			() =>
-				update("accept", { profile: state.proposal, merge: true }, "import"),
-		);
+		if (state.summary[1])
+			button(
+				main,
+				t(
+					"Connect and preview local imports",
+					"Hubungkan dan tinjau impor lokal",
+				),
+				() =>
+					update("accept", { profile: state.proposal, merge: true }, "import"),
+			);
 		button(main, t("Cancel", "Batal"), () => update("cancel"));
 	}
 	if (state.mode !== "local") {
 		link(main, "qRub Web", root);
 		button(main, t("On device", "Di perangkat"), () => update("local"));
 	}
-	node(main, "h2", t("Demo reader", "Pembaca demo"));
-	const track = select(
-		main,
-		[
-			["manual", "Manual"],
-			["smart", t("Smart", "Cerdas")],
-			["open", t("On open", "Saat dibuka")],
-		],
-		state.track,
-	);
-	const restore = select(
-		main,
-		[
-			["ask", t("Ask", "Tanya")],
-			["always", t("Always", "Selalu")],
-			["never", t("Never", "Jangan")],
-		],
-		state.restore,
-	);
-	button(main, t("Apply tracking", "Terapkan tracking"), async () => {
-		if (track.value !== "manual") await grant();
-		await update("tracking", { track: track.value, restore: restore.value });
-	});
 	node(main, "h2", t("Local recovery", "Pemulihan lokal"));
 	node(
 		main,
@@ -912,7 +908,7 @@ async function render(next = section) {
 		"small",
 		state.mode === "local"
 			? t("Standalone · On device", "Mandiri · Di perangkat")
-			: "Demo " +
+			: "Personal " +
 					state.mode.slice(0, 8) +
 					" · " +
 					locale()[state.status] +
@@ -926,7 +922,7 @@ async function render(next = section) {
 			const x = await send("badge");
 			if (x.mode !== state.mode) return;
 			indicator.textContent =
-				"Demo " +
+				"Personal " +
 				state.mode.slice(0, 8) +
 				" · " +
 				locale()[x.status] +
@@ -939,6 +935,18 @@ async function render(next = section) {
 		setTimeout(watch, 1500);
 	}
 	indicator.className = "connection";
+	if (state.mode !== "local" && state.reviewCount)
+		link(
+			main,
+			t("Review in qRub Web · ", "Tinjau di qRub Web · ") + state.reviewCount,
+			root,
+		);
+	if (state.status === "denied")
+		node(
+			main,
+			"small",
+			t("Pair again in Settings", "Pasangkan ulang di Setelan"),
+		);
 	node(
 		main,
 		"small",

@@ -232,7 +232,7 @@ export function BatchArt({
 		done(0);
 		set([]);
 		if (
-			files.length > 40 ||
+			files.length > 100 ||
 			files.some(
 				(f) => f.size > 6e6 || !/^image\/(jpeg|png|webp)$/.test(f.type),
 			)
@@ -246,11 +246,34 @@ export function BatchArt({
 				const name = normalize(
 					file.name.replace(/\.[^.]+$/, "").replaceAll("_", " "),
 				);
-				const hits = duplicates(available, name, "");
+				const hits = new Set(duplicates(books, name, ""));
+				for (const b of books)
+					for (const ref of [
+						b.cover.ref,
+						...(b.evidence || []).map((v) => v.cover),
+					]) {
+						if (!ref) continue;
+						try {
+							const base = decodeURIComponent(
+								new URL(ref).pathname.split("/").pop() || "",
+							);
+							if (base && normalize(base) === normalize(file.name)) hits.add(b);
+						} catch {
+							/* Ignore malformed file names. */
+						}
+					}
+				const [match] = hits;
 				return {
 					key: crypto.randomUUID(),
 					file,
-					id: hits.length === 1 ? hits[0].id : "",
+					id:
+						hits.size === 1 &&
+						available.includes(match) &&
+						!match.cover.asset &&
+						files.filter((f) => normalize(f.name) === normalize(file.name))
+							.length === 1
+							? match.id
+							: "",
 				};
 			}),
 		);
@@ -280,8 +303,8 @@ export function BatchArt({
 		<>
 			<label>
 				{t(
-					"Up to 40 unlocked covers · 6 MB each",
-					"Maks. 40 sampul tanpa kunci · 6 MB per file",
+					"Up to 100 unlocked covers · 6 MB each",
+					"Maks. 100 sampul tanpa kunci · 6 MB per file",
 				)}
 				<input
 					type="file"
@@ -291,6 +314,27 @@ export function BatchArt({
 					onChange={(e) => choose(Array.from(e.target.files ?? []))}
 				/>
 			</label>
+			<p>
+				{
+					books.filter((b) => b.cover.ref || b.evidence?.some((x) => x.cover))
+						.length
+				}{" "}
+				{t("references", "referensi")} ·{" "}
+				{books.filter((b) => b.cover.asset).length} {t("local", "lokal")} ·{" "}
+				{books.filter((b) => b.cover.locked).length} {t("locked", "terkunci")} ·{" "}
+				{books.filter((b) => b.cover.state === "failed").length}{" "}
+				{t("failed", "gagal")} · {books.filter((b) => !b.cover.asset).length}{" "}
+				{t("without local art", "tanpa gambar lokal")}
+			</p>
+			{!!rows.length && (
+				<p>
+					{selected.length}/{rows.length}{" "}
+					{t(
+						"matched · check before applying",
+						"cocok · periksa sebelum menyimpan",
+					)}
+				</p>
+			)}
 			{rows.map((r) => (
 				<div className="candidate" key={r.key}>
 					<Preview file={r.file} />

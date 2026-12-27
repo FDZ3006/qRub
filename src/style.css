@@ -1467,3 +1467,47 @@ fieldset.pager {
 		padding-inline: 7px;
 	}
 }
+.welcome,
+.impact {
+	padding: 22px;
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	margin: 24px 0;
+	background: var(--surface);
+}
+.welcome {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+.welcome p {
+	margin: 6px 0 0;
+	color: var(--muted);
+}
+.impact,
+.intakeRow {
+	display: grid;
+	gap: 8px;
+	font-size: 14px;
+}
+.intakeRow {
+	padding: 16px 0;
+	border-top: 1px solid var(--line);
+	margin-top: 12px;
+	grid-template-columns: minmax(0, 1fr);
+}
+.intake {
+	overflow-wrap: anywhere;
+}
+.intake :is(input, select, label) {
+	min-width: 0;
+	max-width: 100%;
+}
+.intake .check :is(input) {
+	flex-shrink: 0;
+}
+.intake .row {
+	flex-wrap: wrap;
+}

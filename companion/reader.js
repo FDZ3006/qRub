@@ -1,4 +1,4 @@
-if (location.origin === "http://localhost:4285") {
+if (location.origin === "http://localhost:4286") {
 	let cancel = () => {},
 		current = "";
 	function route() {

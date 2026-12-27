@@ -99,6 +99,7 @@ async function sync(s, force = false) {
 		check(!event || result.ack === event.id);
 		if (event) b.queue.shift();
 		b.sent = null;
+		b.reviewCount = result.pending;
 		b.attempts = 0;
 		b.status = "synced";
 		if (!b.queue.length) {
@@ -346,6 +347,32 @@ function tracker(s, m, sender) {
 	commit(s, [{ id: book.id, rev: book.rev, op: m.op, anchor }]);
 	return {};
 }
+function payload(books) {
+	return {
+		version: 1,
+		data: { format: "qrub-1", profile: "local", books, inbox: [], queue: [] },
+	};
+}
+async function submit(s, rows) {
+	check(s.key, "denied");
+	const result = await request(
+		{
+			profile: s.mode,
+			client: s.client,
+			transfer: payload(
+				rows.map(({ file, review, ...row }) => ({
+					...row,
+					id: uuid(),
+					manual: !!row.position,
+					links: [],
+					anchors: [],
+				})),
+			),
+		},
+		s.key,
+	);
+	active(s).reviewCount = result.pending;
+}
 function backup(s) {
 	const b = active(s);
 	return {
@@ -390,9 +417,10 @@ async function run(m, sender) {
 				track: s.track,
 				restore: s.restore,
 				proposal: s.pending?.profile,
+				reviewCount: b.reviewCount,
 				summary: s.pending
 					? [
-							s.pending.books.length,
+							s.pending.count,
 							s.local.books.length,
 							s.profiles[s.pending.profile]?.queue.length || 0,
 						]
@@ -498,44 +526,58 @@ async function run(m, sender) {
 		} else if (m.op === "quick") {
 			const row = entry(m.row);
 			check(compare(row, b.books).kind === "new", "conflict");
-			commit(s, [{ id: uuid(), rev: 0, op: "new", row }]);
+			if (s.mode === "local")
+				commit(s, [{ id: uuid(), rev: 0, op: "new", row }]);
+			else await submit(s, [row]);
 		} else if (m.op === "apply") {
 			check(Array.isArray(m.choices) && m.mode === s.mode);
 			check(m.version === (b.version || "legacy"), "conflict");
-			const items = m.choices.map((c) => {
-				const raw = b.inbox[c.i];
-				check(raw, "conflict");
-				const { file, review, ratio, ...fields } = raw;
-				const row = entry(fields);
-				check(
-					c.target || c.separate || safeCandidate(raw, b.inbox),
-					"conflict",
+			if (s.mode !== "local") {
+				check(m.choices.length && m.choices.length <= 200);
+				await submit(
+					s,
+					m.choices.map((c) => {
+						const row = b.inbox[c.i];
+						check(row && identity(row) === c.key, "conflict");
+						return row;
+					}),
 				);
-				check(row && identity(row) === c.key, "conflict");
-				const match = compare(row, b.books);
-				if (c.target) {
-					const t = b.books.find((x) => x.id === c.target);
+			} else {
+				const items = m.choices.map((c) => {
+					const raw = b.inbox[c.i];
+					check(raw, "conflict");
+					const { file, review, ratio, ...fields } = raw;
+					const row = entry(fields);
 					check(
-						t &&
-							t.rev === c.rev &&
-							!t.archived &&
-							match.kind !== "same" &&
-							!(match.kind === "conflict" && match.book?.id === t.id),
+						c.target || c.separate || safeCandidate(raw, b.inbox),
 						"conflict",
 					);
-					return { op: "link", row, id: t.id, rev: t.rev };
-				}
-				check(match.kind === "new" || c.separate, "conflict");
-				return {
-					op: "new",
-					row,
-					id: uuid(),
-					rev: 0,
-					separate: !!c.separate,
-					...(s.mode === "local" && ratio ? { ratio } : {}),
-				};
-			});
-			commit(s, items);
+					check(row && identity(row) === c.key, "conflict");
+					const match = compare(row, b.books);
+					if (c.target) {
+						const t = b.books.find((x) => x.id === c.target);
+						check(
+							t &&
+								t.rev === c.rev &&
+								!t.archived &&
+								match.kind !== "same" &&
+								!(match.kind === "conflict" && match.book?.id === t.id),
+							"conflict",
+						);
+						return { op: "link", row, id: t.id, rev: t.rev };
+					}
+					check(match.kind === "new" || c.separate, "conflict");
+					return {
+						op: "new",
+						row,
+						id: uuid(),
+						rev: 0,
+						separate: !!c.separate,
+						...(s.mode === "local" && ratio ? { ratio } : {}),
+					};
+				});
+				commit(s, items);
+			}
 			const applied = new Set(m.choices.map((c) => c.key));
 			rebuild(
 				b,
@@ -562,25 +604,41 @@ async function run(m, sender) {
 		} else if (m.op === "pair") {
 			check(protect && /^\d{8}$/.test(m.code), "denied");
 			const result = await request({ code: m.code, client: s.client });
-			check(result.name === "Demo" && /^[0-9a-f-]{36}$/.test(result.profile));
+			check(
+				result.name === "Personal" &&
+					Number.isInteger(result.count) &&
+					!result.books &&
+					/^[0-9a-f-]{36}$/.test(result.profile),
+			);
 			s.pending = result;
 		} else if (m.op === "accept") {
 			const p = s.pending;
 			check(p && p.profile === m.profile);
+			const confirmed = await request(
+				{
+					profile: p.profile,
+					client: s.client,
+					confirm: true,
+					...(m.merge && s.local.books.length
+						? { transfer: payload(s.local.books) }
+						: {}),
+				},
+				p.token,
+			);
 			s.mode = p.profile;
 			s.key = p.token;
 			s.profiles[s.mode] ??= bucket();
 			const next = s.profiles[s.mode];
 			if (!next.queue.length) {
 				const art = new Map(next.books.map((x) => [x.id, x.artwork]));
-				next.books = p.books.map((x) => ({
+				next.books = confirmed.books.map((x) => ({
 					...x,
 					artwork: art.get(x.id) || "",
 				}));
 			}
 			next.status = next.queue.length ? "pending" : "synced";
 			next.attempts = 0;
-			if (m.merge) stage(next, s.local.books.map(asEntry));
+			next.reviewCount = confirmed.pending;
 			delete s.pending;
 			if (next.queue.length) retry();
 		} else if (m.op === "cancel") delete s.pending;
@@ -604,6 +662,8 @@ async function run(m, sender) {
 		} else if (m.op === "recover") {
 			check(
 				s.mode === "local" &&
+					Array.isArray(m.data?.queue) &&
+					!m.data.queue.length &&
 					!b.books.length &&
 					!b.inbox.length &&
 					m.data?.format === "qrub-1" &&

@@ -53,11 +53,15 @@ import {
 import type { view } from "../server/service.ts";
 import type { Discovery } from "../server/discovery.ts";
 import { Enrich, Online, Thumbnail, Candidates } from "./Discovery.tsx";
+import { CompanionImport } from "./Intake.tsx";
+import { selectedEvidence } from "./domain.ts";
 import { ImportList, BatchArt, bytes } from "./Batch.tsx";
 import { Collection, usePreference } from "./Collection.tsx";
 import "./style.css";
 type Data = ReturnType<typeof view> & {
 	demo: boolean;
+	candidate: boolean;
+	pending: number;
 	dex: ReturnType<Discovery["view"]>;
 };
 type Item = Data["books"][number];
@@ -473,7 +477,7 @@ function App() {
 			if (!guard.current) refresh().catch(() => warn("offline"));
 		};
 		load();
-		if (location.port === "4285") {
+		if (location.port === "4285" || location.port === "4286") {
 			window.addEventListener("focus", load);
 			return () => window.removeEventListener("focus", load);
 		}
@@ -507,6 +511,7 @@ function App() {
 	const selected = books.find((b) => b.id === id);
 	const selectedSource = selected && target(selected);
 	const nextStep = selected && step(selected);
+	const proof = selected && selectedEvidence(selected);
 	function open(kind: string) {
 		showOptions("");
 		if (!modal) {
@@ -713,6 +718,8 @@ function App() {
 	}
 	function position(b: Item) {
 		const kind = positionType(b);
+		const indicator = selectedEvidence(b)?.ratio;
+		if (!b.position && indicator) return t("Source ", "Sumber ") + indicator;
 		return b.position
 			? (kind === "Estimated" ? "≈ " : kind === "Known" ? "" : "? ") +
 					(b.info?.unit || "Ch.") +
@@ -1030,6 +1037,9 @@ function App() {
 								))}
 							</aside>
 						)}
+						{data?.candidate && (
+							<small className="demo">{t("Candidate", "Kandidat")}</small>
+						)}
 						{data?.demo && <small className="demo">Demo</small>}
 
 						<label className="search">
@@ -1257,100 +1267,128 @@ function App() {
 											<button type="button" onClick={() => open("batch")}>
 												{t("Upload multiple covers", "Unggah beberapa sampul")}
 											</button>
-											<Enrich
-												dex={data.dex}
-												books={books}
-												t={t}
-												detail={detail}
-												save={save}
-												demo={data.demo}
-											/>
-											<h2>
-												{t("Open Library fallback", "Cadangan Open Library")} ·{" "}
-												{t(mode)}
-											</h2>
-											<p>
-												{t(
-													"When enabled, qRub sends up to eight eligible titles per minute to openlibrary.org for existing and new entries. Cover IDs go to covers.openlibrary.org and Internet Archive image servers. Your IP is visible. Matches stay local, online images only stay in memory. You can wait or turn this off.",
-													"Jika aktif, qRub mengirim hingga delapan judul yang memenuhi syarat per menit ke openlibrary.org untuk koleksi lama dan baru. ID gambar dikirim ke covers.openlibrary.org dan server gambar Internet Archive. IP terlihat. Hasil pencocokan disimpan lokal, gambar online hanya di memori. Anda bisa menunda atau menonaktifkannya.",
-												)}
-											</p>
-											<div className="row">
-												{(["on", "paused", "off"] as const).map((v) => (
-													<button
-														type="button"
-														key={v}
-														disabled={
-															data.demo ||
-															v === mode ||
-															(mode === "off" && v === "paused")
-														}
-														className={v === "on" ? "primary" : ""}
-														onClick={() => save({ action: "mode", value: v })}
-													>
-														{v === "on"
-															? t("Enable / resume", "Aktifkan / lanjutkan")
-															: v === "paused"
-																? t("Pause", "Jeda")
-																: t("Disable", "Nonaktifkan")}
-													</button>
-												))}
-											</div>
-											<a
-												href="https://openlibrary.org/"
-												target="_blank"
-												rel="noreferrer noopener"
-											>
-												Open Library <ArrowUpRight />
-											</a>
-											<p>
-												{[
-													"queued",
-													"matched",
-													"ambiguous",
-													"failed",
-													"manual",
-													"restricted",
-												]
-													.map(
-														(v) =>
-															t(v) +
-															" " +
-															books.filter(
-																(b) =>
-																	b.cover.state === v &&
-																	!b.cover.ref?.startsWith(
-																		"https://uploads.mangadex.org/",
-																	),
-															).length,
-													)
-													.join(" · ")}
-											</p>
-											<details>
-												<summary>
-													{t("Open Library review", "Tinjau Open Library")}
-												</summary>
-												<div className="choices">
-													{books
-														.filter((b) =>
-															["ambiguous", "failed"].includes(b.cover.state),
-														)
-
-														.map((b) => (
+											{data.candidate ? (
+												<p>
+													{t(
+														"Local covers only. Match by title or the image file name in the saved reference.",
+														"Hanya sampul lokal. Cocokkan berdasarkan judul atau nama file pada referensi gambar.",
+													)}
+												</p>
+											) : (
+												<>
+													<Enrich
+														dex={data.dex}
+														books={books}
+														t={t}
+														detail={detail}
+														save={save}
+														demo={data.demo || data.candidate}
+													/>
+													<h2>
+														{t(
+															"Open Library fallback",
+															"Cadangan Open Library",
+														)}{" "}
+														· {t(mode)}
+													</h2>
+													<p>
+														{t(
+															"When enabled, qRub sends up to eight eligible titles per minute to openlibrary.org for existing and new entries. Cover IDs go to covers.openlibrary.org and Internet Archive image servers. Your IP is visible. Matches stay local, online images only stay in memory. You can wait or turn this off.",
+															"Jika aktif, qRub mengirim hingga delapan judul yang memenuhi syarat per menit ke openlibrary.org untuk koleksi lama dan baru. ID gambar dikirim ke covers.openlibrary.org dan server gambar Internet Archive. IP terlihat. Hasil pencocokan disimpan lokal, gambar online hanya di memori. Anda bisa menunda atau menonaktifkannya.",
+														)}
+													</p>
+													<div className="row">
+														{(["on", "paused", "off"] as const).map((v) => (
 															<button
 																type="button"
-																key={b.id}
-																onClick={() => detail(b, "cover")}
+																key={v}
+																disabled={
+																	data.demo ||
+																	data.candidate ||
+																	v === mode ||
+																	(mode === "off" && v === "paused")
+																}
+																className={v === "on" ? "primary" : ""}
+																onClick={() =>
+																	save({ action: "mode", value: v })
+																}
 															>
-																{t(b.cover.state)} · {b.title}
+																{v === "on"
+																	? t("Enable / resume", "Aktifkan / lanjutkan")
+																	: v === "paused"
+																		? t("Pause", "Jeda")
+																		: t("Disable", "Nonaktifkan")}
 															</button>
 														))}
-												</div>
-											</details>
+													</div>
+													<a
+														href="https://openlibrary.org/"
+														target="_blank"
+														rel="noreferrer noopener"
+													>
+														Open Library <ArrowUpRight />
+													</a>
+													<p>
+														{[
+															"queued",
+															"matched",
+															"ambiguous",
+															"failed",
+															"manual",
+															"restricted",
+														]
+															.map(
+																(v) =>
+																	t(v) +
+																	" " +
+																	books.filter(
+																		(b) =>
+																			b.cover.state === v &&
+																			!b.cover.ref?.startsWith(
+																				"https://uploads.mangadex.org/",
+																			),
+																	).length,
+															)
+															.join(" · ")}
+													</p>
+													<details>
+														<summary>
+															{t("Open Library review", "Tinjau Open Library")}
+														</summary>
+														<div className="choices">
+															{books
+																.filter((b) =>
+																	["ambiguous", "failed"].includes(
+																		b.cover.state,
+																	),
+																)
+
+																.map((b) => (
+																	<button
+																		type="button"
+																		key={b.id}
+																		onClick={() => detail(b, "cover")}
+																	>
+																		{t(b.cover.state)} · {b.title}
+																	</button>
+																))}
+														</div>
+													</details>
+												</>
+											)}
 										</>
 									)}
 									{category === 4 && (
 										<>
+											{data.candidate && (
+												<button
+													className="primary"
+													type="button"
+													onClick={() => open("intake")}
+												>
+													{t("Import Companion", "Impor Companion")}
+												</button>
+											)}
 											<button type="button" onClick={() => open("bulk")}>
 												{t(
 													"Import titles or bookmarks",
@@ -1360,10 +1398,15 @@ function App() {
 											<hr />
 											<h2>{t("Backup and restore", "Backup dan pemulihan")}</h2>
 											<p>
-												{t(
-													"Personal exports go to private/exports/ in WSL. Demo exports are temporary. Portable JSON includes local uploads. Plain JSON requires those images to already exist. CSV is a summary only.",
-													"Ekspor pribadi di private/exports/ di WSL. Ekspor demo bersifat sementara. JSON portabel berisi gambar unggahan. JSON biasa memerlukan gambar yang sudah ada. CSV hanya ringkasan.",
-												)}
+												{data.candidate
+													? t(
+															"Unencrypted candidate exports in private/runtime/qrub-candidate-041/exports. Choose portable JSON to include uploads.",
+															"Ekspor kandidat tanpa enkripsi di private/runtime/qrub-candidate-041/exports. Pilih JSON portabel untuk menyertakan unggahan.",
+														)
+													: t(
+															"Personal exports go to private/exports/ in WSL. Demo exports are temporary. Portable JSON includes local uploads. Plain JSON requires those images to already exist. CSV is a summary only.",
+															"Ekspor pribadi di private/exports/ di WSL. Ekspor demo bersifat sementara. JSON portabel berisi gambar unggahan. JSON biasa memerlukan gambar yang sudah ada. CSV hanya ringkasan.",
+														)}
 											</p>
 											<div className="row">
 												{["portable", "json", "csv"].map((v) => (
@@ -1400,14 +1443,36 @@ function App() {
 									{category === 6 && (
 										<>
 											<h2>qRub Companion</h2>
-											{data.demo && location.port === "4285" ? (
+											{data.candidate && (
 												<>
 													<p>
+														{t("Personal candidate", "Kandidat personal")} ·{" "}
+														{data.generation.slice(0, 8)} · {books.length}{" "}
+														{t("series", "seri")} · {data.pending}{" "}
+														{t("awaiting review", "menunggu tinjauan")}
+													</p>
+													<button type="button" onClick={() => open("intake")}>
+														{t("Import Companion", "Impor Companion")}
+													</button>
+													<p>
 														{t(
-															"Demo only. Pairing grants library read, import and position updates for 24 hours or until restart. A new code revokes existing connections.",
-															"Khusus Demo. Pairing memberi akses baca koleksi, impor dan pembaruan posisi selama 24 jam atau hingga restart. Kode baru mencabut koneksi lama.",
+															"Pair Companion 0.4.1 to read your library, review imports and sync progress for up to 24 hours. Pair again after restarting the server.",
+															"Pasangkan Companion 0.4.1 untuk membaca koleksi, meninjau impor dan menyinkronkan progres hingga 24 jam. Pasangkan ulang setelah server dimulai ulang.",
 														)}
 													</p>
+												</>
+											)}
+											{data.candidate ||
+											(data.demo && location.port === "4285") ? (
+												<>
+													{!data.candidate && (
+														<p>
+															{t(
+																"Demo only. Pairing grants library read, import and position updates for 24 hours or until restart. A new code revokes existing connections.",
+																"Khusus Demo. Pairing memberi akses baca koleksi, impor dan pembaruan posisi selama 24 jam atau hingga restart. Kode baru mencabut koneksi lama.",
+															)}
+														</p>
+													)}
 													<button
 														type="button"
 														className="primary"
@@ -1428,13 +1493,18 @@ function App() {
 															"Sekali pakai dalam dua menit. Masukkan hanya di ekstensi.",
 														)}
 													</p>
-													<a
-														href="/demo/library/1"
-														target="_blank"
-														rel="noreferrer"
-													>
-														{t("Open sample collection", "Buka koleksi contoh")}
-													</a>
+													{!data.candidate && (
+														<a
+															href="/demo/library/1"
+															target="_blank"
+															rel="noreferrer"
+														>
+															{t(
+																"Open sample collection",
+																"Buka koleksi contoh",
+															)}
+														</a>
+													)}
 												</>
 											) : (
 												<p>
@@ -1448,7 +1518,14 @@ function App() {
 									)}
 									{category === 5 && (
 										<>
-											<h2>qRub · {data.demo ? "Demo" : "Personal"}</h2>
+											<h2>
+												qRub ·{" "}
+												{data.demo
+													? "Demo"
+													: data.candidate
+														? t("Personal candidate", "Kandidat personal")
+														: "Personal"}
+											</h2>
 											<p>
 												{t(
 													"Local library. Portable backups include uploads and are unencrypted.",
@@ -1462,6 +1539,46 @@ function App() {
 						</div>
 					) : (
 						<>
+							{data.candidate &&
+								(home || page === "Library") &&
+								(!books.length || !!data.pending) && (
+									<div className="welcome">
+										<div>
+											<h2>
+												{data.pending
+													? t(
+															"Review Companion imports",
+															"Tinjau impor Companion",
+														)
+													: t(
+															"Bring your library to qRub",
+															"Bawa koleksimu ke qRub",
+														)}
+											</h2>
+											<p>
+												{data.pending
+													? data.pending +
+														t(
+															" entries awaiting review",
+															" entri menunggu tinjauan",
+														)
+													: t(
+															"Start with qrub-companion.json. No pairing needed.",
+															"Mulai dari qrub-companion.json tanpa pairing.",
+														)}
+											</p>
+										</div>
+										<button
+											className="primary"
+											type="button"
+											onClick={() => open("intake")}
+										>
+											{data.pending
+												? t("Review", "Tinjau")
+												: t("Import Companion", "Impor Companion")}
+										</button>
+									</div>
+								)}
 							{(home ? layout.order : ["Library"]).map((widget) => {
 								if (home && layout.hidden.includes(widget)) return null;
 								if (widget === "Library")
@@ -1708,21 +1825,35 @@ function App() {
 					<Dialog
 						close={close}
 						title={
-							modal === "bulk"
-								? t("Import titles or bookmarks", "Impor judul atau bookmark")
-								: modal === "batch"
-									? t("Upload multiple covers", "Unggah beberapa sampul")
-									: modal === "detail"
-										? selected
-											? displayTitle(selected)
-											: ""
-										: modal === "filter"
-											? "Filter"
-											: modal === "replace"
-												? t("Replace entire library", "Ganti seluruh koleksi")
-												: t("Quick save", "Simpan cepat")
+							modal === "intake"
+								? t("Import Companion", "Impor Companion")
+								: modal === "bulk"
+									? t("Import titles or bookmarks", "Impor judul atau bookmark")
+									: modal === "batch"
+										? t("Upload multiple covers", "Unggah beberapa sampul")
+										: modal === "detail"
+											? selected
+												? displayTitle(selected)
+												: ""
+											: modal === "filter"
+												? "Filter"
+												: modal === "replace"
+													? t("Replace entire library", "Ganti seluruh koleksi")
+													: t("Quick save", "Simpan cepat")
 						}
 					>
+						{modal === "intake" && data?.candidate && (
+							<CompanionImport
+								books={books}
+								generation={data.generation}
+								t={t}
+								refresh={refresh}
+								done={() => {
+									close();
+									navigate("Library");
+								}}
+							/>
+						)}
 						{modal === "filter" && (
 							<>
 								{option(
@@ -1947,17 +2078,28 @@ function App() {
 						)}
 						{modal === "detail" && d && selected && (
 							<>
-								{selected.evidence?.map((v) => (
-									<p key={v.source}>
-										{v.via} · {v.edition} · {v.observed.slice(0, 10)} ·{" "}
-										{v.status}
+								{proof && (
+									<p>
+										{t("Source", "Sumber")} · {proof.edition}{" "}
+										{proof.observed.slice(0, 10)} ·{" "}
+										{proof.status === "Up to Date"
+											? t("Caught up at import", "Terkejar saat impor")
+											: proof.status === "Reading"
+												? t("Reading")
+												: proof.status}
 										<br />
-										{t("Read", "Terbaca")} {v.read ?? "?"} {t("of", "dari")}{" "}
-										{v.latest ?? "?"}{" "}
-										{v.next &&
-											" · " + t("Continue Ch. ", "Lanjut Ch. ") + v.next}
+										{[
+											proof.ratio,
+											proof.read && t("Read ", "Terbaca ") + proof.read,
+											proof.latest && t("Latest ", "Terbaru ") + proof.latest,
+											proof.next &&
+												proof.destination === selectedSource?.url &&
+												t("Continue Ch. ", "Lanjut Ch. ") + proof.next,
+										]
+											.filter(Boolean)
+											.join(" · ")}
 									</p>
-								))}
+								)}
 								<div className="summary">
 									<Cover
 										key={selected.id}
@@ -1971,7 +2113,9 @@ function App() {
 											{selected.position && " · " + t(positionType(selected))}
 										</strong>
 										<p>
-											{position(selected)}
+											{proof?.ratio && !selected.position
+												? t("No saved position", "Belum ada posisi tersimpan")
+												: position(selected)}
 											{selected.position === "0" &&
 												selected.latest === "0" &&
 												selected.scope &&
@@ -2000,6 +2144,25 @@ function App() {
 										</div>
 									</div>
 								</div>
+								{selected.evidence?.some((e) => e !== proof) && (
+									<details>
+										<summary>
+											{t("Other source records", "Catatan sumber lain")}
+										</summary>
+										{selected.evidence
+											.filter((e) => e !== proof)
+											.map((e) => (
+												<p key={e.signature || e.source}>
+													{e.edition} · {e.observed.slice(0, 10)} · {e.ratio}{" "}
+													{e.read && t("Read ", "Terbaca ") + e.read}{" "}
+													{e.next && t("Continue ", "Lanjut ") + e.next}{" "}
+													{e.latest && t("Latest ", "Terbaru ") + e.latest}
+													<br />
+													{e.destination}
+												</p>
+											))}
+									</details>
+								)}
 								<button
 									className="artState"
 									type="button"
@@ -2057,7 +2220,9 @@ function App() {
 											<button
 												type="button"
 												className="primary"
-												disabled={pending}
+												disabled={
+													pending || (!d.position && !selected.position)
+												}
 												onClick={() =>
 													edit(selected, {
 														position: d.position,
@@ -2066,7 +2231,11 @@ function App() {
 													})
 												}
 											>
-												{t("Save", "Simpan")} {d.position ?? "?"}
+												{d.position
+													? t("Save ", "Simpan ") + d.position
+													: selected.position
+														? t("Clear position", "Kosongkan posisi")
+														: t("Save position", "Simpan posisi")}
 											</button>
 											{nextStep && (
 												<button

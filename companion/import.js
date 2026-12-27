@@ -1,8 +1,8 @@
 import { readCards } from "./cards.js";
 import { entry, cleanLink, norm, identity } from "./transfer.js";
-export const root = "http://localhost:4285";
+export const root = "http://localhost:4286";
 export const fixture =
-	/^http:\/\/localhost:4285\/demo\/series\/(\d{1,2})\/chapter\/(\d{1,3}(?:\.5)?)(?:#resume)?$/;
+	/^http:\/\/localhost:4286\/demo\/series\/(\d{1,2})\/chapter\/(\d{1,3}(?:\.5)?)(?:#resume)?$/;
 export function context(tab) {
 	if (!tab || tab.incognito) return null;
 	try {
@@ -211,7 +211,7 @@ export function compare(r, books) {
 }
 // Serialized by scripting.executeScript, with no extension credentials or network access.
 export function libraryPage() {
-	if (!/^http:\/\/localhost:4285\/demo\/library\/[12]$/.test(location.href))
+	if (!/^http:\/\/localhost:4286\/demo\/library\/[12]$/.test(location.href))
 		return [];
 	return Array.from(document.querySelectorAll("[data-library] article"))
 		.slice(0, 50)
