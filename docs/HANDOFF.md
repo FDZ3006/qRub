@@ -2,9 +2,9 @@
 
 ## Candidate and isolation
 
-Use the linked alpha3 checkout. Build only with its preview stopped. From the prepared workspace root run `bash alpha3/run-local.sh --preview` and check http://localhost:4284/health. The fixture creates a guarded temporary SQLite library and local images. Reload preserves the running state. A new process starts a separate synthetic profile and revokes pairing. The extension retains its standalone records and profile-specific queues. See [Companion](COMPANION.md).
+Use the linked alpha4 checkout. Build only with its preview stopped. From the prepared workspace root run `bash alpha4/run-local.sh --preview` and check http://localhost:4285/health. The fixture creates a guarded temporary SQLite library and local images. Reload preserves the running state. A new process starts a separate synthetic profile and revokes pairing. The extension retains its standalone records and profile-specific queues. See [Companion](COMPANION.md).
 
-Leave the older personal service and prior previews unchanged. Their serving roots are project/dist, alpha2/dist and alpha2/build. Do not rebuild or switch them during candidate work.
+Leave the older personal service and prior previews unchanged. Their serving roots are project/dist, alpha2/dist, alpha2/build and alpha3/build. Do not rebuild or switch them during candidate work.
 
 ## Personal transition gate
 

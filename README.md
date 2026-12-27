@@ -10,9 +10,9 @@ Start with [Companion installation and limits](docs/COMPANION.md) or [developmen
 
 Keep all inputs, exports, backups and the entire runtime outside this repository. Treat the database and exports as sensitive. Do not expose the listener to a network.
 
-## Alpha 3 · Local UAT
+## Alpha 4 · Local UAT
 
-From the prepared workspace root, use `bash alpha3/run-local.sh --preview` at http://localhost:4284. Stop with Ctrl+C. Demo profiles reset on restart. Read [recovery](docs/HANDOFF.md) and [daily use](docs/ALPHA.md).
+From the prepared workspace root, use `bash alpha4/run-local.sh --preview` at http://localhost:4285. Stop with Ctrl+C. Demo profiles reset on restart. Read [recovery](docs/HANDOFF.md) and [daily use](docs/ALPHA.md).
 
 This local MVP supports quick saves by title or URL, multiple sources, favorites, search, filters, progress corrections, undo and reversible archiving. It has English and Indonesian interfaces, system and manual themes, local image uploads and independent opt-ins for MangaDex and Open Library. Automatic comic identification has limited evidence. The app has no login or encryption and is unsuitable for public hosting.
 

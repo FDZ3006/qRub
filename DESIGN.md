@@ -13,3 +13,7 @@ Default to 20 results per page after sorting and filtering. Keep shelves indepen
 Use a stable root gutter for dialogs. Keep Gallery, Cards and List together and put reading states above position filters. Cards use two columns on desktop, with metadata beside the cover. Group preferences by category with labeled segments and mobile navigation. Shelf size has five discrete choices.
 
 In Appearance, Off preserves a still gallery. Subtle and Expressive scale visible artwork with distance from the reading center down to 95.5% and 90%. Batch reads before writes in each animation frame. Reduced motion uses a static outline. Never transform the hit target.
+
+## Companion collection review
+
+Prioritize capture in the toolbar popup. Show the current profile, library size and pending draft count separately. Once a batch exists, collapse the alternative inputs and bring destination, selection and confirmation into view. Keep destructive batch actions in Manage batches. Use two columns for full-page review and a single column in the popup. Show the source domain and chapter evidence first, with full URLs and local image replacement in expandable details. Preserve the distinction between a source observation and an edited position.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Companion 0.4.0 adds on-demand collection capture, shared saved-page and paste recognition, independent batch removal, local cover matching and editable import review. The new isolated demo uses port 4285. Keep the previous demo and its queues separate.
+- Review incomplete matches and verify Windows browser behavior before relying on site compatibility.
+
 - Stabilized dialog layout, added motion levels, Cards, quick status filters and categorized settings.
 - Added qRub Companion 0.3.0 for standalone saves, import review, backup, isolated demo pairing and reader checks.
 - Added version 2 evidence, transactional receipts, synthetic migration and legacy confidence review. Existing personal libraries stay on the earlier build.
