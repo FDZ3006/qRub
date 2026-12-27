@@ -1,5 +1,13 @@
 # QRUB-005A private beta
 
+## Hosted pilot
+
+The owner pilot uses a dedicated workers.dev hostname with a self-hosted Access application, email OTP and a 24-hour session. The Worker checks the same invited address separately. Keep the hostname and account-specific values in the private handoff. See [tester instructions](../README.md#start-here-if-you-received-a-beta-invite).
+
+An external check reached the email form. Anonymous requests to the root, demo, session, direct files and API path redirected to Access. Preview URLs are disabled. Public login checks do not prove that a signed-in request reaches the Worker with a valid assertion. Before adding a tester, verify the owner can open the demo, save a sample, reload, export, sign out and sign back in. Test the real toolbar prompt. Use a separate test identity for the second-user checks below. Keep the existing owner identity and origin stable.
+
+For a second invitation, confirm the exact email privately. Update the Worker secret with both addresses, then add only that address to the existing application's email allow policy. Verify the policy and test isolation before sharing any real collection. To remove access, export first, remove the policy entry, revoke the user's Access sessions and remove the address from the Worker secret. Local copies remain on the user's devices. For emergency shutdown, disable the dedicated workers.dev route and keep Access protection in place.
+
 ## Local trial
 
 With Node 24 and the locked dependencies installed, run `npm run beta` then `npm run preview`. Use http://localhost:4287/ for an empty library or http://localhost:4287/demo for a separate sample library. The preview binds to loopback and supplies a fixed synthetic session, with one library per browser profile. Do not expose this process. Stop it before rebuilding. The SQLite launchers are independent.
@@ -21,7 +29,7 @@ The beta build emits only `dist/site` for static assets and `dist/edge/worker.mj
 
 ## Verification
 
-Run typecheck, lint, unit tests, build, companion, beta, smoke, browser, extension-test, `node tests/personal.mts` and `npm run beta-test`. Use a full Chromium executable via QRUB_TEST_CHROME for extension runs. The beta test grants only loopback in a disposable extension copy. It covers 55 synthetic records, three batches, selected transfer, stale target rejection, review, image and decimal progress recovery, malformed packages, identity separation, demo, per-library reset and lockout. Access tests use locally signed fixtures and mocked public keys. Real Access and toolbar permission prompts require separate acceptance.
+Run typecheck, lint, unit tests, build, companion, beta, smoke, browser, extension-test, `node tests/personal.mts` and `npm run beta-test`. Use a full Chromium executable via QRUB_TEST_CHROME for extension runs. By default the beta test grants only loopback in a disposable extension copy. To test release artifacts, export `QRUB_BETA_ORIGIN` with the exact HTTPS workers.dev origin before both `npm run companion` and `npm run beta-test`. This mode pins the extension to that origin and intercepts requests in Chromium with the built Worker, local assets and synthetic signed assertions. The temporary test copy grants the single host. The distributed manifest still uses activeTab. Unset the variable before building local packages. It covers 55 synthetic records, three batches, selected transfer, stale target rejection, review, image and decimal progress recovery, malformed packages, identity separation, demo, per-library reset and lockout. Access tests use locally signed fixtures and mocked public keys. Real Access and toolbar permission prompts require separate acceptance.
 
 ## Follow-up
 

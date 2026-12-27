@@ -9,18 +9,26 @@ const tmp = mkdtempSync("/tmp/qrub-beta-");
 const ext = tmp + "/extension";
 cpSync("build/companion", ext, { recursive: true });
 const manifest = JSON.parse(readFileSync(ext + "/manifest.json", "utf8"));
-manifest.host_permissions = ["http://localhost/*"];
+const release = process.env.QRUB_BETA_ORIGIN;
+if (release) {
+	assert.match(release, /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/);
+	assert.ok(
+		readFileSync(ext + "/beta.js", "utf8").includes(JSON.stringify(release)),
+	);
+}
+manifest.host_permissions = [release ? release + "/*" : "http://localhost/*"];
 writeFileSync(ext + "/manifest.json", JSON.stringify(manifest));
 const app = preview().listen(0, "127.0.0.1");
 await once(app, "listening");
-const origin = "http://localhost:" + app.address().port;
-writeFileSync(
-	ext + "/beta.js",
-	readFileSync(ext + "/beta.js", "utf8").replace(
-		"http://localhost:4287",
-		origin,
-	),
-);
+const origin = release ?? "http://localhost:" + app.address().port;
+if (!release)
+	writeFileSync(
+		ext + "/beta.js",
+		readFileSync(ext + "/beta.js", "utf8").replace(
+			"http://localhost:4287",
+			origin,
+		),
+	);
 const ctx = await chromium.launchPersistentContext(tmp + "/browser", {
 	headless: true,
 	colorScheme: "dark",
@@ -35,13 +43,26 @@ const ctx = await chromium.launchPersistentContext(tmp + "/browser", {
 ctx.setDefaultTimeout(4500);
 const events: string[] = [];
 let account = "a";
-await ctx.route("**/session", (route) =>
-	account
-		? route.fulfill({
-				json: { subject: account.repeat(64), expires: Date.now() + 600000 },
-			})
-		: route.fulfill({ status: 403 }),
-);
+// Exercise the release bundles without contacting a real Access account.
+if (release) {
+	const { fixture } = await import("./worker-fixture.mjs");
+	const serve = await fixture(origin);
+	await ctx.route(origin + "/**", async (route) => {
+		const response = await serve(route.request().url(), account);
+		await route.fulfill({
+			status: response.status,
+			headers: Object.fromEntries(response.headers),
+			body: Buffer.from(await response.arrayBuffer()),
+		});
+	});
+} else
+	await ctx.route("**/session", (route) =>
+		account
+			? route.fulfill({
+					json: { subject: account.repeat(64), expires: Date.now() + 600000 },
+				})
+			: route.fulfill({ status: 403 }),
+	);
 ctx.on("request", (r) => {
 	if (
 		r.url().startsWith("http") &&
@@ -207,7 +228,11 @@ try {
 	await web.reload();
 	await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
 	account = "";
-	await web.reload();
+	if (release)
+		await web.evaluate(() =>
+			document.dispatchEvent(new Event("visibilitychange")),
+		);
+	else await web.reload();
 	await web.getByText(/Session locked/).waitFor();
 	assert.deepEqual(events, []);
 	console.log(

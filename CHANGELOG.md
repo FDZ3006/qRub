@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Started the invite-only browser pilot with a separate demo, browser-local libraries and portable downloads. Added tester instructions and a Chromium check for the compiled Worker and release Companion using synthetic identities.
+
 - Added an isolated persistent web candidate on port 4286 and Companion 0.4.1. Preview standalone backups or paired submissions, check changes by source and undo untouched rows from the last batch.
 - Separated source indicators from saved positions and resume links. Added local cover matching by saved image filename, explicit pairing confirmation and offline correction recovery.
 
