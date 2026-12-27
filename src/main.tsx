@@ -73,6 +73,8 @@ type Data = ReturnType<typeof view> & {
 	demo: boolean;
 	candidate: boolean;
 	storageRevision?: number;
+	syncMode?: "account" | "local" | "available" | "unavailable";
+	syncTag?: string;
 	pending: number;
 	reading?: { id: string; url: string; chapter: string; percent: number };
 	dex: ReturnType<Discovery["view"]>;
@@ -574,8 +576,8 @@ function App() {
 	const coverPanel = beta ? (
 		<p>
 			{t(
-				"Beta uses local uploads. Online covers stay as links.",
-				"Beta menggunakan unggahan lokal. Sampul online tetap berupa tautan.",
+				"Upload a cover to display it here. Online covers stay as links.",
+				"Unggah sampul untuk menampilkannya. Sampul online tetap berupa tautan.",
 			)}
 		</p>
 	) : (
@@ -992,8 +994,8 @@ function App() {
 								: error === "offline"
 									? beta
 										? t(
-												"Browser storage unavailable",
-												"Penyimpanan browser tidak tersedia",
+												"Storage unavailable. Check your connection and reload.",
+												"Penyimpanan tidak tersedia. Periksa koneksi dan muat ulang.",
 											)
 										: t(
 												"Local server unavailable",
@@ -1179,12 +1181,36 @@ function App() {
 										)}
 									</button>
 								))}
+								{beta && (
+									<>
+										<hr />
+										{!demo && (
+											<button
+												type="button"
+												onClick={() => {
+													navigate("Settings");
+													choose(4);
+												}}
+											>
+												{t("Storage & sync", "Penyimpanan & sinkronisasi")}
+											</button>
+										)}
+										<a href={demo ? "/" : "/demo"}>
+											{demo
+												? t("My library", "Koleksi saya")
+												: t("Try demo", "Coba demo")}
+										</a>
+										{!localPreview && (
+											<a href="/cdn-cgi/access/logout">
+												{t("Sign out", "Keluar")}
+											</a>
+										)}
+									</>
+								)}
 							</aside>
 						)}
-						{data?.candidate && (
-							<small className="demo">
-								{beta ? (demo ? "Demo" : "Beta") : t("Candidate", "Kandidat")}
-							</small>
+						{!beta && data?.candidate && (
+							<small className="demo">{t("Candidate", "Kandidat")}</small>
 						)}
 						{data?.demo && <small className="demo">Demo</small>}
 
@@ -1223,28 +1249,10 @@ function App() {
 							{idn ? "EN" : "ID"}
 						</button>
 					</header>
-					{beta && (
-						<div className="betaBar">
-							<strong>
-								{localPreview ? "Local preview" : "Private beta"} ·{" "}
-								{profile.slice(0, 10)}
-							</strong>
-							<span>
-								{demo
-									? t("Sample library", "Koleksi contoh")
-									: t(
-											"This browser only · Back up before clearing site data",
-											"Hanya browser ini · Backup sebelum menghapus data situs",
-										)}
-							</span>
-							<a href={demo ? "/" : "/demo"}>
-								{demo
-									? t("My library", "Koleksi saya")
-									: t("Try demo", "Coba demo")}
-							</a>
-							{!localPreview && (
-								<a href="/cdn-cgi/access/logout">{t("Sign out", "Keluar")}</a>
-							)}
+					{beta && demo && (
+						<div className="sampleNotice">
+							{t("Sample library", "Koleksi contoh")}{" "}
+							<a href="/">{t("My library", "Koleksi saya")}</a>
 						</div>
 					)}
 					{!data ? (
@@ -1555,6 +1563,164 @@ function App() {
 									)}
 									{category === 4 && (
 										<>
+											{data.syncMode && (
+												<section className="syncPrefs">
+													<h2>
+														{t("Storage & sync", "Penyimpanan & sinkronisasi")}
+													</h2>
+													<strong>
+														{data.syncMode === "account"
+															? t("Synced library", "Koleksi tersinkron")
+															: t(
+																	"This browser only",
+																	"Hanya browser ini",
+																)}{" "}
+														· {books.length} {t("series", "seri")}
+													</strong>
+													{data.syncMode === "account" ? (
+														<>
+															<p>
+																{t(
+																	"Changes save online. Reload or return to this tab for updates. Switching back opens the separate browser copy without replacing it.",
+																	"Perubahan tersimpan online. Muat ulang atau kembali ke tab ini untuk memperbarui. Beralih kembali akan membuka salinan browser yang terpisah.",
+																)}
+															</p>
+															<button
+																type="button"
+																disabled={pending}
+																onClick={() =>
+																	save({ action: "local" }, undefined, () =>
+																		location.reload(),
+																	)
+																}
+															>
+																{t(
+																	"Use browser copy",
+																	"Gunakan salinan browser",
+																)}
+															</button>
+															<details>
+																<summary>
+																	{t(
+																		"Remove synced library",
+																		"Hapus koleksi tersinkron",
+																	)}
+																</summary>
+																<p>
+																	{t(
+																		"Download Portable JSON first. This deletes the online collection for all your devices.",
+																		"Unduh JSON portabel dahulu. Ini menghapus koleksi online untuk seluruh perangkatmu.",
+																	)}
+																</p>
+																<button
+																	type="button"
+																	disabled={pending || !!data.pending}
+																	onClick={() => {
+																		if (
+																			prompt(
+																				t(
+																					"Type DELETE to remove your online library.",
+																					"Ketik DELETE untuk menghapus koleksi online.",
+																				),
+																			) === "DELETE"
+																		)
+																			save(
+																				{
+																					action: "remove-cloud",
+																					tag: data.syncTag,
+																				},
+																				undefined,
+																				() => location.reload(),
+																			);
+																	}}
+																>
+																	{t(
+																		"Delete online copy",
+																		"Hapus salinan online",
+																	)}
+																</button>
+															</details>
+														</>
+													) : data.syncMode === "available" ? (
+														<>
+															<p>
+																{t(
+																	"Your account already has a library. Open it separately. This browser copy stays here and will not be merged.",
+																	"Akunmu sudah memiliki koleksi. Salinan browser tetap terpisah dan tidak akan digabungkan.",
+																)}
+															</p>
+															<button
+																type="button"
+																className="primary"
+																disabled={pending}
+																onClick={() =>
+																	save({ action: "connect" }, undefined, () =>
+																		location.reload(),
+																	)
+																}
+															>
+																{t(
+																	"Open synced library",
+																	"Buka koleksi tersinkron",
+																)}
+															</button>
+														</>
+													) : data.syncMode === "unavailable" ? (
+														<p>
+															{t(
+																"Sync unavailable. Your local library is still here.",
+																"Sinkronisasi tidak tersedia. Koleksi lokal tetap tersedia.",
+															)}
+														</p>
+													) : (
+														<>
+															<p>
+																{t(
+																	"Back up before clearing site data. To read on other devices, copy your collection, links, history and uploaded covers to Cloudflare. Future edits and import reviews will save online. Your original stays here. The service operator can read synced data.",
+																	"Cadangkan sebelum menghapus data situs. Untuk membaca di perangkat lain, salin koleksi, tautan, riwayat dan sampul unggahan ke Cloudflare. Perubahan dan tinjauan impor selanjutnya tersimpan online. Salinan asli tetap di sini. Pengelola layanan bisa membaca data tersinkron.",
+																)}
+															</p>
+															{!!data.pending && (
+																<p>
+																	{t(
+																		"Finish your import review first.",
+																		"Selesaikan tinjauan impor dahulu.",
+																	)}
+																</p>
+															)}
+															<button
+																type="button"
+																className="primary"
+																disabled={pending || !!data.pending}
+																onClick={() => {
+																	if (
+																		confirm(
+																			t(
+																				"Copy " +
+																					books.length +
+																					" series to your account and turn on sync?",
+																				"Salin " +
+																					books.length +
+																					" seri ke akun dan aktifkan sinkronisasi?",
+																			),
+																		)
+																	)
+																		save(
+																			{
+																				action: "migrate",
+																				revision: data.storageRevision,
+																			},
+																			undefined,
+																			() => location.reload(),
+																		);
+																}}
+															>
+																{t("Turn on sync", "Aktifkan sinkronisasi")}
+															</button>
+														</>
+													)}
+												</section>
+											)}
 											{data.candidate && (
 												<button
 													className="primary"
@@ -1597,23 +1763,25 @@ function App() {
 													</button>
 												))}
 											</div>
-											<label>
-												{t(
-													"Preview full replacement from JSON",
-													"Pratinjau penggantian seluruh koleksi dari JSON",
-												)}
-												<input
-													type="file"
-													accept=".json"
-													disabled={pending}
-													onChange={(e) => {
-														const f = e.target.files?.[0];
-														if (f) save({}, undefined, undefined, f);
-														e.target.value = "";
-													}}
-												/>
-											</label>
-											{beta && (
+											{data.syncMode !== "account" && (
+												<label>
+													{t(
+														"Preview full replacement from JSON",
+														"Pratinjau penggantian seluruh koleksi dari JSON",
+													)}
+													<input
+														type="file"
+														accept=".json"
+														disabled={pending}
+														onChange={(e) => {
+															const f = e.target.files?.[0];
+															if (f) save({}, undefined, undefined, f);
+															e.target.value = "";
+														}}
+													/>
+												</label>
+											)}
+											{beta && data.syncMode !== "account" && (
 												<details>
 													<summary>
 														{t(
@@ -1657,10 +1825,14 @@ function App() {
 									{beta && category === 6 && (
 										<>
 											<h2>qRub Companion</h2>
+											<small>
+												{t("Transfer code", "Kode transfer")} ·{" "}
+												{profile.slice(0, 10)}
+											</small>
 											<p>
 												{t(
-													"Save selected pages in Standalone, open this tab and choose Send to beta in the extension. Review before saving. No automatic sync.",
-													"Simpan pilihan di Mandiri, buka tab ini lalu pilih Kirim ke beta di ekstensi. Tinjau sebelum menyimpan. Tanpa sinkronisasi otomatis.",
+													"Save selected pages in Standalone, open this tab and choose Send to qRub in the extension. Review before saving. No automatic sync.",
+													"Simpan pilihan di Mandiri, buka tab ini lalu pilih Kirim ke qRub di ekstensi. Tinjau sebelum menyimpan. Tanpa sinkronisasi otomatis.",
 												)}
 											</p>
 											<button type="button" onClick={() => open("intake")}>
@@ -1675,7 +1847,7 @@ function App() {
 												<>
 													<p>
 														{beta
-															? "Beta"
+															? t("Web", "Web")
 															: t(
 																	"Personal candidate",
 																	"Kandidat personal",
@@ -1757,14 +1929,14 @@ function App() {
 													? "Demo"
 													: data.candidate
 														? beta
-															? "Beta"
+															? t("Web", "Web")
 															: t("Personal candidate", "Kandidat personal")
 														: "Personal"}
 											</h2>
 											<p>
 												{t(
-													"Local library. Portable backups include uploads and are unencrypted.",
-													"Koleksi lokal. Backup portabel memuat unggahan dan tidak terenkripsi.",
+													"Portable backups include uploads and are unencrypted.",
+													"Backup portabel memuat unggahan dan tidak terenkripsi.",
 												)}
 											</p>
 										</>
@@ -1776,7 +1948,34 @@ function App() {
 						<>
 							{data.candidate &&
 								(home || page === "Library") &&
-								(!books.length || !!data.pending) && (
+								(!books.length || !!data.pending) &&
+								(data.syncMode === "available" && !data.pending ? (
+									<div className="welcome">
+										<div>
+											<h2>
+												{t("Your library is ready", "Koleksimu siap dibuka")}
+											</h2>
+											<p>
+												{t(
+													"Open the series you saved on another device.",
+													"Buka seri yang kamu simpan di perangkat lain.",
+												)}
+											</p>
+										</div>
+										<button
+											type="button"
+											className="primary"
+											disabled={pending}
+											onClick={() =>
+												save({ action: "connect" }, undefined, () =>
+													location.reload(),
+												)
+											}
+										>
+											{t("Open synced library", "Buka koleksi tersinkron")}
+										</button>
+									</div>
+								) : (
 									<div className="welcome">
 										<div>
 											<h2>
@@ -1786,8 +1985,8 @@ function App() {
 															"Tinjau impor Companion",
 														)
 													: t(
-															"Bring your library to qRub",
-															"Bawa koleksimu ke qRub",
+															"Save your first series",
+															"Simpan seri pertamamu",
 														)}
 											</h2>
 											<p>
@@ -1799,8 +1998,8 @@ function App() {
 														)
 													: beta
 														? t(
-																"Save pages in Companion Standalone, then open the extension here to send your selection. Or start with Quick save.",
-																"Simpan halaman di Companion Mandiri, lalu buka ekstensi di sini untuk mengirim pilihan. Atau gunakan Simpan cepat.",
+																"Use Quick save for a title or link. Already have bookmarks? Bring them in with Companion.",
+																"Gunakan Simpan cepat untuk judul atau tautan. Sudah punya bookmark? Impor melalui Companion.",
 															)
 														: t(
 																"Pair from Settings → Companion, or import a standalone backup.",
@@ -1818,7 +2017,7 @@ function App() {
 												: t("Import Companion", "Impor Companion")}
 										</button>
 									</div>
-								)}
+								))}
 							{(home || page === "Library") &&
 								eligible > 0 &&
 								!consent &&

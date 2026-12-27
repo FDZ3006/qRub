@@ -1,3 +1,4 @@
+import { account } from "./cloud.ts";
 import { sha } from "./digest.ts";
 import { archive, assets, csv } from "./portable.ts";
 import { check, initial, validate, type State } from "./state.ts";
@@ -191,17 +192,78 @@ export function browserStore(
 	key: string,
 	demo: boolean,
 	authorize: () => Promise<void>,
+	subject?: string,
 ) {
 	let preview: { token: string; expires: number; data: Library } | undefined;
-	return async (msg?: Message, raw?: File, intake = false) => {
+	const cloud = subject ? account(subject) : undefined;
+	const pref = "qrub-storage:" + key;
+	let mode: string | null = cloud ? localStorage.getItem(pref) : null;
+	let displayed = "";
+	const select = (value: string) => {
+		localStorage.setItem(pref, value);
+		mode = value;
+		displayed = "";
+		preview = undefined;
+	};
+	const decode = (text: string) => {
+		const d = JSON.parse(text) as Library;
+		validate(d.state);
+		check(
+			d.state.mode === "off" &&
+				Number.isSafeInteger(d.revision) &&
+				d.revision > 0,
+		);
+		check(
+			d.meta &&
+				typeof d.meta === "object" &&
+				d.files &&
+				typeof d.files === "object",
+		);
+		for (const id of assets(d.state))
+			check(d.files[id] && sha(bytes(d.files[id])) === id, "missingAsset");
+		return d;
+	};
+	async function perform(msg?: Message, raw?: File, intake = false) {
 		await authorize();
 		let result: object;
-		const data = (await access(key)) ?? {
-			state: initial(),
-			files: {},
-			meta: {},
-			revision: 0,
-		};
+		if (cloud) check(localStorage.getItem(pref) === mode, "conflict");
+		let local = mode === "account" ? undefined : await access(key);
+		let available = false;
+		let unavailable = false;
+		if (cloud && mode !== "account" && (!msg || msg.action === "migrate")) {
+			try {
+				available = !!(await cloud.head());
+			} catch {
+				unavailable = true;
+			}
+			if (!mode && available && !local) select("account");
+		}
+		if (cloud && msg?.action === "local") {
+			select("local");
+			return {};
+		}
+		if (cloud && mode === "account" && !msg && !(await cloud.head())) {
+			select("local");
+			local = await access(key);
+		}
+		const remote =
+			cloud && (mode === "account" || msg?.action === "connect")
+				? await cloud.read()
+				: undefined;
+		if (remote && msg?.action === "connect") {
+			decode(remote.text);
+			select("account");
+			return {};
+		}
+		if (remote && msg) check(displayed === remote.tag, "conflict");
+		const data: Library = remote
+			? decode(remote.text)
+			: (local ?? {
+					state: initial(),
+					files: {},
+					meta: {},
+					revision: 0,
+				});
 		if (!data.revision && demo) {
 			for (const title of ["Glass Harbour", "Hollow Station", "Red Planet"]) {
 				const b = blank(crypto.randomUUID(), title);
@@ -213,12 +275,59 @@ export function browserStore(
 		const store = new Draft(data),
 			review = new Review(store),
 			s = data.state;
+		if (cloud && msg?.action === "migrate") {
+			check(
+				!remote &&
+					!available &&
+					!unavailable &&
+					local &&
+					!review.pending() &&
+					data.revision === msg.revision &&
+					s.generation === msg.generation,
+				"conflict",
+			);
+			const text = JSON.stringify(data);
+			decode(text);
+			await authorize();
+			const tag = await cloud.write(text, "new");
+			const copy = await cloud.read();
+			check(
+				copy.tag === tag &&
+					copy.text === text &&
+					(await access(key))?.revision === data.revision,
+				"conflict",
+			);
+			select("account");
+			return {};
+		}
+		if (remote && cloud && msg?.action === "remove-cloud") {
+			check(msg.tag === remote.tag && !review.pending(), "conflict");
+			await cloud.remove(remote.tag);
+			select("local");
+			return {};
+		}
+		if (remote)
+			check(
+				!raw && msg?.action !== "replace" && msg?.action !== "erase",
+				"conflict",
+			);
 		if (!msg) {
+			displayed = remote?.tag ?? "";
 			if (!data.revision) await access(key, data);
 			loadMedia(data);
 			return {
 				...view(s),
 				storageRevision: data.revision,
+				syncMode: cloud
+					? remote
+						? "account"
+						: unavailable
+							? "unavailable"
+							: available
+								? "available"
+								: "local"
+					: undefined,
+				syncTag: remote?.tag,
 				candidate: true,
 				demo: false,
 				pending: review.pending(),
@@ -292,7 +401,14 @@ export function browserStore(
 			"limit",
 		);
 		await authorize();
-		await access(key, data);
+		if (remote && cloud) {
+			data.revision++;
+			displayed = await cloud.write(JSON.stringify(data), remote.tag);
+		} else await access(key, data);
 		return result;
-	};
+	}
+	return (msg?: Message, raw?: File, intake = false) =>
+		cloud
+			? navigator.locks.request(pref, () => perform(msg, raw, intake))
+			: perform(msg, raw, intake);
 }

@@ -1,3 +1,4 @@
+import { library } from "./library.mjs";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 let issuerCache, keys;
 const headers = {
@@ -56,12 +57,15 @@ export default {
 		if (
 			url.origin !== env.BETA_ORIGIN ||
 			url.protocol !== "https:" ||
-			request.method !== "GET"
+			(url.pathname !== "/library" && request.method !== "GET")
 		)
 			return denied;
 		try {
 			const user = await identity(request, env);
-			if (url.pathname === "/session") return Response.json(user, { headers });
+			if (url.pathname === "/library")
+				return library(request, env.DB, user.subject, headers);
+			if (url.pathname === "/session")
+				return Response.json({ ...user, sync: !!env.DB }, { headers });
 			if (url.pathname === "/demo") url.pathname = "/";
 			if (
 				url.pathname !== "/" &&

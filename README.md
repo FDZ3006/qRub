@@ -1,16 +1,27 @@
 # qRub · Quick Reading Hub
 
-A local reading library for saving links and tracking reading positions across editions. Find a title by alias, resume on its original site and correct a position without marking a chapter complete.
+Save reading links, track chapters and pick up a series on its original site. Start in one browser and turn on account sync when you want to read elsewhere.
 
 ## Start here if you received a beta invite
 
-The invite includes a private link. You can try the web app without installing anything or running a server. Use a regular Chrome profile on your own device. **Your collection stays in this browser profile.** Signing in elsewhere opens a separate library.
+Your host will send you a link after adding your email. No installation, GitHub account or local server is needed to try the web app. Use a regular Chrome profile on your own device.
 
-1. Open the link, enter the invited email address and select **Send login code**. Enter the code on Cloudflare Access. Never send the code to the person who invited you. If it does not arrive, check spam and confirm the exact address with the host.
-2. Look for **Private beta**. Select **Try demo** to explore sample titles. Select **My library** to return to your own collection. An empty library on first use is expected.
-3. Select **Quick save**. Enter a title like `First test` and a reading link, then **Save**. Open the saved title, enter your chapter under **Progress** and save the position. Reload the tab and search for the title to check that the position survived. Opening a link does not mark the chapter complete.
-4. Go to **Settings → Import & export → Portable JSON**. Check your browser downloads for `qrub-portable-….json`. Keep it private. This unencrypted backup includes uploaded covers. Export again before changing devices or clearing site data. **Replace everything** overwrites the current library.
-5. Use **Sign out** when finished. Sign-out leaves browser data in place. If the session locks, reconnect and reload. Use the same profile, email and original link to find your saved titles.
+1. Open the link and enter the invited address. Select **Send login code** and enter the code on Cloudflare Access. Never share the code. Check spam and confirm the address with the host if it does not arrive.
+2. Select **☰ → Try demo** to explore sample titles. Choose **My library** to leave the demo. New accounts start empty. Use **ID** in the top bar for Indonesian.
+3. Choose **Quick save**, enter a title and reading link, then **Save**. Click the title, enter your chapter under **Progress** and save it. Reload and search for the title to check your progress. Opening a link does not mark the chapter complete.
+4. Go to **Settings → Import & export → Portable JSON**. Check your downloads for `qrub-portable-….json`. Keep this unencrypted backup private. It includes uploaded covers. Export before switching browsers or clearing site data.
+5. Use **☰ → Sign out** when finished. This leaves browser data on the device. If the session locks, reconnect and reload.
+
+### Use your library on another device
+
+**Already have a collection? Start in the browser where you can see it.** Use the same link and login. Do not import bookmarks again. If the count is wrong, stop and check the browser profile, demo and filters.
+
+1. Download a portable backup, then open **☰ → Storage & sync**. Finish any pending Companion review. Check the series count and select **Turn on sync**. Confirm the copy. The original browser copy stays separate.
+2. Look for **Synced library** in those settings. Edits now save online. On the second device sign in with the same address. A fresh profile opens the synced library. If it already has local data, choose **Open synced library**. The two copies are never merged automatically.
+3. Change one chapter and reload the other device. If an edit conflicts, reload and check the latest position before retrying. Remain online when editing.
+4. **Use browser copy** reopens this browser's independent collection. It may be older or empty. **Delete online copy** affects every connected device. Export first. Restore a portable backup only into an empty browser copy. **Replace everything** overwrites that copy.
+
+Sync is optional. The host can read data on Cloudflare including titles, URLs, progress, history, uploads and subsequent import reviews. Avoid private tokens or signed links. Large collections can exceed the pilot limit of 1.2 MB compressed or 24 MB before compression. A rejected write leaves the last saved version intact. Browser-only data can be lost if site storage is cleared.
 
 ### Optional · bring in bookmarks with Companion
 
@@ -18,10 +29,10 @@ Use the **beta ZIP from your host** in a fresh Chrome profile. The preview build
 
 1. Extract the ZIP into a permanent folder. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin qRub Companion.
 2. Stay in **Standalone**. Open a permitted bookmarks page, click Companion in the toolbar and choose **Import this page**. Repeat for each page, then check **Import → Confirm import**. If the site layout is unsupported, use **Quick save** in the web app instead.
-3. Open the original beta link in the same profile, outside the demo. Click the toolbar icon there. Under **Send to beta**, select up to 200 series, verify the address and profile prefix against the web tab, then choose **Send for review**.
-4. Close the popup. Choose **Review → Save selection → View library** in qRub. Check a few links and positions. The extension retains its own copy. Further edits do not sync. Scroll resume on supported pages stays in Companion. Online covers stay as references in the browser beta.
+3. Open the original beta link in the same profile, outside the demo. Click the toolbar icon there. Under **Send to qRub**, select up to 200 series, verify the address and transfer code under **Settings → Companion**, then choose **Send for review**.
+4. Close the popup. Choose **Review → Save selection → View library** in qRub. Check a few links and positions. The extension retains its own copy. Later edits inside Companion do not sync automatically. Scroll resume on supported pages stays in Companion. Online covers stay as references in the browser beta.
 
-If **Send to beta** is missing, reopen the exact invite link without any extra path, query or fragment and click the icon again. Check that you installed the beta ZIP. For feedback, include the browser, site name, steps, expected result and what happened. Omit private links, login codes and backup files.
+If **Send to qRub** is missing, reopen the exact invite link without any extra path, query or fragment and click the icon again. Check that you installed the beta ZIP. For feedback, include the browser, site name, steps, expected result and what happened. Omit private links, login codes and backup files.
 
 ## Development and local installations
 
@@ -40,7 +51,7 @@ Keep all inputs, exports, backups and the entire runtime outside this repository
 
 From the prepared workspace root, use `bash alpha4/run-local.sh --preview` at http://localhost:4285. Stop with Ctrl+C. Demo profiles reset on restart. Read [recovery](docs/HANDOFF.md) and [daily use](docs/ALPHA.md).
 
-This local MVP supports quick saves by title or URL, multiple sources, favorites, search, filters, progress corrections, undo and reversible archiving. It has English and Indonesian interfaces, system and manual themes, local image uploads and independent opt-ins for MangaDex and Open Library. Automatic comic identification has limited evidence. The app has no login or encryption and is unsuitable for public hosting.
+The loopback build supports quick saves by title or URL, multiple sources, favorites, search, filters, progress corrections, undo and reversible archiving. It has English and Indonesian interfaces, system and manual themes, local image uploads and independent opt-ins for MangaDex and Open Library. Automatic comic identification has limited evidence. The loopback build has no login or encryption and is unsuitable for public hosting.
 
 The React 19 and TypeScript client is built with Vite. A Node HTTP server serves the client and keeps the library in SQLite. On Linux x64 use Node 24, npm 11, Python 3, Bash and the browser libraries listed in [setup](docs/DEVELOPMENT_SETUP.md). Clone into a dedicated parent directory with room for a private sibling. From the checkout run the following for a synthetic check.
 

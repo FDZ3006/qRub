@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## QRUB-005B
+
+- Added optional account storage with verified first copy, revision checks, independent browser recovery and account deletion. The demo stays separate.
+- Moved storage, demo and session controls into navigation. Companion 0.5.1 labels the transfer destination and retains its standalone copy.
+
+## Earlier pilots
 
 - Started the invite-only browser pilot with a separate demo, browser-local libraries and portable downloads. Added tester instructions and a Chromium check for the compiled Worker and release Companion using synthetic identities.
 

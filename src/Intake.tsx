@@ -191,8 +191,13 @@ export function CompanionImport({
 	return (
 		<div className="intake">
 			<small>
-				{beta ? "Beta" : t("Personal candidate", "Kandidat personal")} ·{" "}
-				{generation.slice(0, 8)} · {books.length} {t("series", "seri")}
+				{!beta && (
+					<>
+						{t("Personal candidate", "Kandidat personal")} ·{" "}
+						{generation.slice(0, 8)} ·{" "}
+					</>
+				)}
+				{books.length} {t("series", "seri")}
 			</small>
 			<p role="status">{message}</p>
 			{plan &&

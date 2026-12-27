@@ -44,11 +44,12 @@ ctx.setDefaultTimeout(4500);
 const events: string[] = [];
 let account = "a";
 // Exercise the release bundles without contacting a real Access account.
+let serve;
 if (release) {
 	const { fixture } = await import("./worker-fixture.mjs");
-	const serve = await fixture(origin);
+	serve = await fixture(origin);
 	await ctx.route(origin + "/**", async (route) => {
-		const response = await serve(route.request().url(), account);
+		const response = await serve(route.request(), account);
 		await route.fulfill({
 			status: response.status,
 			headers: Object.fromEntries(response.headers),
@@ -66,6 +67,7 @@ if (release) {
 ctx.on("request", (r) => {
 	if (
 		r.url().startsWith("http") &&
+		!(release && r.url() === origin + "/library") &&
 		(!r.url().startsWith(origin + "/") ||
 			r.method() !== "GET" ||
 			!/^\/(session|demo|assets\/[\w.-]+)?$/.test(new URL(r.url()).pathname))
@@ -227,6 +229,88 @@ try {
 	await web.getByText(/Session locked/).waitFor();
 	await web.reload();
 	await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
+	if (release) {
+		assert.equal(await web.getByText(/Private beta/).count(), 0);
+		await settings(web);
+		await shot(web, "sync-settings");
+		web.once("dialog", (d) => d.accept());
+		await button("Turn on sync").click();
+		await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
+		await settings(web);
+		await web
+			.getByText(/Synced library/)
+			.first()
+			.waitFor();
+		const synced = await download(web);
+		assert.deepEqual(synced, pkg);
+		await button("Use browser copy").click();
+		await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
+		await settings(web);
+		assert.deepEqual(await download(web), pkg);
+		await button("Open synced library").click();
+		await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
+		await button("Quick save").click();
+		await web.getByLabel("Title", { exact: true }).fill("Online sample");
+		await button("Save").click();
+		await web.getByText("Online sample", { exact: true }).first().waitFor();
+		await web.reload();
+		await settings(web);
+		assert.equal(
+			JSON.parse((await download(web))["library.json"]).books.length,
+			56,
+		);
+		// A fresh profile has neither the source IndexedDB nor the mode preference.
+		const second = await ctx
+			.browser()
+			.newContext({ viewport: { width: 390, height: 844 } });
+		try {
+			await second.route("**/*", async (route) => {
+				if (
+					!route
+						.request()
+						.url()
+						.startsWith(origin + "/")
+				)
+					return route.abort();
+				const response = await serve(route.request(), "a");
+				await route.fulfill({
+					status: response.status,
+					headers: Object.fromEntries(response.headers),
+					body: Buffer.from(await response.arrayBuffer()),
+				});
+			});
+			const phone = await second.newPage();
+			phone.setDefaultTimeout(5000);
+			await phone.goto(origin);
+			await phone
+				.getByText("Blue Mountain 0", { exact: true })
+				.first()
+				.waitFor();
+			await phone.getByRole("button", { name: "Menu", exact: true }).click();
+			await phone.getByRole("button", { name: "Storage & sync" }).click();
+			await phone
+				.getByText(/Synced library/)
+				.first()
+				.waitFor();
+			await shot(phone, "phone-sync");
+			assert.equal(
+				JSON.parse((await download(phone))["library.json"]).books.length,
+				56,
+			);
+		} finally {
+			await second.close();
+		}
+		await web.getByText("Remove synced library").click();
+		web.once("dialog", (d) => d.accept("DELETE"));
+		await button("Delete online copy").click();
+		await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
+		await settings(web);
+		assert.deepEqual(await download(web), pkg);
+		await button("Turn on sync").waitFor();
+		console.log(
+			"PASS account migration, readback, edit, deletion and browser retention",
+		);
+	}
 	account = "";
 	if (release)
 		await web.evaluate(() =>

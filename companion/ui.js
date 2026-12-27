@@ -203,7 +203,7 @@ function describe(p, r) {
 }
 function betaPanel() {
 	const panel = node(main, "section", "", "capture transfer");
-	node(panel, "strong", t("Send to beta", "Kirim ke beta"));
+	node(panel, "strong", t("Send to qRub", "Kirim ke qRub"));
 	if (state.mode !== "local" || !state.books.length) {
 		node(
 			panel,
@@ -286,7 +286,8 @@ function betaPanel() {
 	reviewTarget(tab)
 		.then((x) => {
 			target = x;
-			status.textContent = x.origin + " · " + x.profile;
+			status.textContent =
+				x.origin + " · " + t("Transfer code ", "Kode transfer ") + x.profile;
 			count();
 		})
 		.catch(() => {
@@ -1017,8 +1018,8 @@ function settings() {
 		connection,
 		"p",
 		t(
-			"For beta, stay in Standalone and open Companion on the beta tab. Pair only for the local web app. Browser permission covers localhost, qRub uses port 4286.",
-			"Untuk beta, gunakan Mandiri dan buka Companion di tab beta. Pairing khusus web lokal. Izin browser berlaku untuk localhost, qRub memakai port 4286.",
+			"For qRub online, stay in Standalone and open Companion on the library tab. Pair only for the local web app. Browser permission covers localhost, qRub uses port 4286.",
+			"Untuk qRub online, gunakan Mandiri dan buka Companion di tab koleksi. Pairing khusus web lokal. Izin browser berlaku untuk localhost, qRub memakai port 4286.",
 		),
 	);
 	if (state.mode !== "local") {

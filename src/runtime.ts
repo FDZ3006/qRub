@@ -8,6 +8,7 @@ export let media = (id: string) => "/media/" + id;
 export async function start() {
 	let locked = false;
 	let expiry = 0;
+	let enabled = false;
 	let timer = 0;
 	const lock = () => {
 		locked = true;
@@ -26,7 +27,7 @@ export async function start() {
 				signal: AbortSignal.timeout(8000),
 			});
 			if (!res.ok) throw Error();
-			const { subject, expires, preview } = await res.json();
+			const { subject, expires, preview, sync } = await res.json();
 			if (
 				locked ||
 				typeof subject !== "string" ||
@@ -36,6 +37,7 @@ export async function start() {
 				(profile && profile !== subject)
 			)
 				throw Error();
+			enabled = sync === true;
 			profile = subject;
 			expiry = expires;
 			localPreview = preview === true && location.hostname === "localhost";
@@ -59,6 +61,7 @@ export async function start() {
 		profile + (demo ? ":demo" : ":library"),
 		demo,
 		authorize,
+		!demo && enabled ? profile : undefined,
 	);
 	const verify = () => {
 		if (!locked && !document.hidden) authorize().catch(() => {});

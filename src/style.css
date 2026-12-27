@@ -1569,33 +1569,32 @@ fieldset.pager {
 	}
 }
 
-.betaBar {
+aside a {
+	display: block;
+	padding: 12px 10px;
+	color: var(--ink);
+	text-decoration: none;
+	font-weight: 600;
+}
+aside a:hover {
+	background: var(--wash);
+	color: var(--accent);
+}
+.sampleNotice {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	padding: 10px 0;
-	font-size: 13px;
-	gap: 6px 16px;
+	justify-content: space-between;
+	color: var(--muted);
+	padding-block: 10px;
+}
+.syncPrefs {
+	padding-bottom: 20px;
+	margin-bottom: 20px;
 	border-bottom: 1px solid var(--line);
 }
-.betaBar span {
-	flex: 1 1 230px;
+.syncPrefs p {
 	color: var(--muted);
+	max-width: 66ch;
 }
-.betaBar a {
-	color: var(--accent);
-	padding: 6px 0;
-}
-@media (max-width: 630px) {
-	.betaBar {
-		gap: 4px 12px;
-		padding: 0 0 12px;
-	}
-	.betaBar span {
-		order: 1;
-		flex-basis: 100%;
-	}
-	.betaBar strong {
-		margin-right: auto;
-	}
+.syncPrefs details {
+	margin-top: 16px;
 }
