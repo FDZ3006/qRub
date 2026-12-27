@@ -78,16 +78,16 @@ export async function authenticate(
 	};
 	const page = (body, status = 200, extra = {}) =>
 		new Response(
-			`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>qRub · Reading library</title><style>
+			`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="/mark.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon180.png"><link rel="manifest" href="/site.webmanifest"><title>qRub · Reading library</title><style>
 body{background:#141517;color:#f8f6f1;font:16px/1.55 system-ui;margin:0;display:grid;place-items:center;min-height:100svh}
 article{width:min(26rem,calc(100% - 32px));box-sizing:border-box;border:1px solid #393a3c;background:#222327;border-radius:16px;padding:clamp(22px,5vw,38px);overflow-wrap:anywhere}
-strong,a{color:#ff946b}strong{font-size:24px;letter-spacing:-1px;font-weight:850}strong:before{content:"";display:inline-block;background:currentColor;width:16px;height:20px;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);margin-right:7px}
+a{color:#ff946b}
 h1{font-size:26px;line-height:1.2;letter-spacing:-.03em;margin:24px 0 8px}p{margin:0 0 24px;color:#cecbca}
 button{width:100%;cursor:pointer;background:#ff946b;border:0;padding:12px;border-radius:9px;font:inherit;font-weight:650;color:#24170f}
 button:hover{filter:brightness(.94)}button:focus-visible,a:focus-visible{outline:3px solid #ff946b;outline-offset:4px}
 footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecbca}
 @media(prefers-color-scheme:light){body{background:#f8f7f4;color:#23211f}article{background:white;border-color:#dcd8d1}strong,a{color:#b53812}p,footer a{color:#665f59}}
-</style><article><strong>qRub</strong><main>${body}</main><footer><a href="/">Home</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer></article></html>`,
+</style><article><img src="/qrub.svg" alt="qRub" width="110" height="46"><main>${body}</main><footer><a href="/">Home</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer></article></html>`,
 			{
 				status,
 				headers: {

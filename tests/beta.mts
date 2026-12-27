@@ -100,7 +100,9 @@ ctx.on("request", (r) => {
 		!(release && r.url() === origin + "/library") &&
 		(!r.url().startsWith(origin + "/") ||
 			r.method() !== "GET" ||
-			!/^\/(session|demo|assets\/[\w.-]+)?$/.test(new URL(r.url()).pathname))
+			!/^\/(session|demo|qrub\.svg|mark\.svg|favicon\.ico|site\.webmanifest|icon\d+\.png|assets\/[\w.-]+)?$/.test(
+				new URL(r.url()).pathname,
+			))
 	)
 		events.push(r.url());
 });

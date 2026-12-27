@@ -1,3 +1,4 @@
+import { brandFiles } from "../src/branding.ts";
 import { jackets } from "./jackets.ts";
 import { Intake } from "./intake.ts";
 import { bridge } from "./bridge.ts";
@@ -128,13 +129,14 @@ export function serve(store: Store, port: number) {
 					if (page) return send(page, 200, "text/html; charset=utf-8");
 				}
 				if (url === "/") return send(html, 200, "text/html; charset=utf-8");
-				if (staticFiles.has(url)) {
+				if (staticFiles.has(url) || Object.hasOwn(brandFiles, url)) {
 					const p = join(dist, url);
 					check(realpathSync(p) === p);
 					return send(
 						readFileSync(p),
 						200,
-						url.endsWith("css") ? "text/css" : "text/javascript",
+						brandFiles[url] ||
+							(url.endsWith("css") ? "text/css" : "text/javascript"),
 					);
 				}
 				if (url === "/health") return send({ ready: true });

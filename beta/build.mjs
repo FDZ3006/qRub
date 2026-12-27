@@ -1,6 +1,7 @@
+import { brandFiles } from "../src/branding.ts";
 import { build } from "vite";
 import { readdirSync, readFileSync } from "node:fs";
-await build({ mode: "beta", publicDir: false, build: { outDir: "dist/site" } });
+await build({ mode: "beta", build: { outDir: "dist/site" } });
 await build({
 	publicDir: false,
 	build: {
@@ -14,7 +15,7 @@ await build({
 	},
 });
 for (const file of readdirSync("dist/site", { recursive: true })) {
-	if (file === "assets") continue;
+	if (file === "assets" || Object.hasOwn(brandFiles, "/" + file)) continue;
 	if (!/^(index\.html|assets\/[\w-]+\.(js|css))$/.test(file))
 		throw Error("Unexpected asset");
 	if (

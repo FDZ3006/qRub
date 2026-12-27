@@ -1,3 +1,4 @@
+import { brandFiles } from "../src/branding.ts";
 import { authenticate, within } from "./auth.mjs";
 import { library } from "./library.mjs";
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -10,7 +11,7 @@ const headers = {
 	"x-frame-options": "DENY",
 	"x-content-type-options": "nosniff",
 	"content-security-policy":
-		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; img-src blob: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
+		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; manifest-src 'self'; img-src 'self' blob: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
 };
 async function identity(request, env, resolve) {
 	const issuer = env.ACCESS_ISSUER;
@@ -66,6 +67,15 @@ export default {
 		if (url.origin !== env.BETA_ORIGIN || url.protocol !== "https:")
 			return denied;
 		try {
+			if (request.method === "GET" && Object.hasOwn(brandFiles, url.pathname)) {
+				const asset = await env.ASSETS.fetch(
+					new Request(url.origin + url.pathname),
+				);
+				if (!asset.ok) return denied;
+				return new Response(asset.body, {
+					headers: { ...headers, "content-type": brandFiles[url.pathname] },
+				});
+			}
 			const enabled = env.AUTH_MODE !== undefined && env.AUTH_MODE !== "access";
 			if (
 				url.pathname === "/library" &&

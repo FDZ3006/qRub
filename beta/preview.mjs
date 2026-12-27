@@ -1,3 +1,4 @@
+import { brandFiles } from "../src/branding.ts";
 // Loopback fixture. Never deploy this module or bind it to a public interface.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ export function preview() {
 		res.setHeader("Referrer-Policy", "no-referrer");
 		res.setHeader(
 			"Content-Security-Policy",
-			"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; img-src blob: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+			"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; manifest-src 'self'; img-src 'self' blob: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 		);
 		const host = "localhost:" + server.address().port;
 		if (
@@ -34,16 +35,21 @@ export function preview() {
 		}
 		const file = ["/", "/demo"].includes(req.url) ? "index.html" : req.url;
 		try {
-			if (file !== "index.html" && !/^\/assets\/[\w-]+\.(css|js)$/.test(file))
+			if (
+				!Object.hasOwn(brandFiles, file) &&
+				file !== "index.html" &&
+				!/^\/assets\/[\w-]+\.(css|js)$/.test(file)
+			)
 				throw Error();
 			const bytes = readFileSync(join(base, file));
 			res.setHeader(
 				"Content-Type",
-				file.endsWith("js")
-					? "text/javascript"
-					: file.endsWith("css")
-						? "text/css"
-						: "text/html; charset=utf-8",
+				brandFiles[file] ||
+					(file.endsWith("js")
+						? "text/javascript"
+						: file.endsWith("css")
+							? "text/css"
+							: "text/html; charset=utf-8"),
 			);
 			res.end(bytes);
 		} catch {

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { execFileSync } from "node:child_process";
-import sharp from "sharp";
+
 import { resolve } from "node:path";
 const dir = resolve("build/companion");
 mkdirSync(dir, { recursive: true });
@@ -18,21 +18,18 @@ const files = [
 	"cards.js",
 	"transfer.js",
 	"icon.png",
+	"qrub.svg",
 ];
 const manifest = JSON.parse(readFileSync("companion/manifest.json"));
 for (const name of files) {
 	const bytes =
 		name === "icon.png"
-			? await sharp(
-					Buffer.from(
-						'<svg width="128" height="128" xmlns="http://www.w3.org/2000/svg"><rect width="128" height="128" rx="24" fill="#262427"/><path d="M32 17H96V111L64 90L32 111Z" fill="#ff946b"/></svg>',
-					),
-				)
-					.png()
-					.toBuffer()
-			: name === "transfer.js"
-				? stripTypeScriptTypes(readFileSync("src/transfer.ts", "utf8"))
-				: readFileSync("companion/" + name);
+			? readFileSync("public/icon128.png")
+			: name === "qrub.svg"
+				? readFileSync("public/qrub.svg")
+				: name === "transfer.js"
+					? stripTypeScriptTypes(readFileSync("src/transfer.ts", "utf8"))
+					: readFileSync("companion/" + name);
 	let output = bytes;
 	if (name === "beta.js" && process.env.QRUB_BETA_ORIGIN) {
 		const origin = new URL(process.env.QRUB_BETA_ORIGIN);

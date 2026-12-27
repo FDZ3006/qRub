@@ -46,7 +46,6 @@ import {
 	X,
 	ArrowUpRight,
 	ChevronRight,
-	Bookmark,
 	Menu,
 	Check,
 	Undo2,
@@ -1219,8 +1218,7 @@ function App() {
 							className="brand"
 							onClick={() => navigate("Home")}
 						>
-							<Bookmark fill="currentColor" />
-							qRub
+							<img src="/qrub.svg" alt="qRub" width="83" height="35" />
 						</button>
 						<nav>
 							{pages.map((v, i) => {

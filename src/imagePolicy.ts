@@ -8,7 +8,7 @@ let initial: Set<string> | undefined;
 export function installPolicy(books: Book[], key: string, demo: boolean) {
 	if (initial) return;
 	initial = new Set();
-	const sources = ["blob:"];
+	const sources = ["blob:", "'self'"];
 	if (!demo) {
 		for (const host of domains(books, location.origin).keys()) {
 			if (localStorage.getItem(key + host) === "yes") {
