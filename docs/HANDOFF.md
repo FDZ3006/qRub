@@ -2,7 +2,7 @@
 
 ## Candidate and isolation
 
-Build from the alpha41 checkout with its server stopped. From the prepared workspace root run `bash alpha41/run-local.sh --candidate` and check http://localhost:4286/health. The default launch also selects this candidate. Keep the original personal writer and older previews unchanged. Never expose this listener through a tunnel or proxy.
+Build from the alpha42 checkout while it is not serving. For an existing 0.4.1 candidate, stop its writer gracefully and run `bash alpha42/run-local.sh --resume-candidate` from the prepared workspace root. This refuses to initialize an absent database. Restart the previous build with the same private directory for rollback. Re-pair after restart. For a new empty installation use `bash alpha42/run-local.sh --candidate` and check http://localhost:4286/health. The default launch also selects this candidate. Keep the original personal writer and older previews unchanged. Never expose this listener through a tunnel or proxy.
 
 The candidate holds a writer lock on its own private/runtime/qrub-candidate-041 directory. It starts empty and reopens the same SQLite database. Keep backups and exports private. Each Companion apply or undo first verifies a local snapshot. The separate intake table holds one pending review, the latest batch undo IDs and a retry receipt bound to the current generation. Preview content and snapshot files can contain sensitive links. Snapshots accumulate locally. Monitor disk space.
 

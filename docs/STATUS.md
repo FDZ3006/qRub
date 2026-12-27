@@ -12,6 +12,8 @@ Version 1 uses SQLite user_version, a checked singleton JSON aggregate and a sep
 
 ## Current candidate
 
+QRUB-004.2 retains the candidate store and schema. Cover loading is optional and uses a transient server cache. See [daily use](ALPHA.md) and [reader controls](COMPANION.md). See the [private beta decision](BETA.md) for hosted work.
+
 QRUB-004.1 targets a single isolated persistent library. The intake planner validates standalone qrub-1 files and version 1 paired transfers. Decisions bind to the current generation, library state and draft ID. Matching checks series addresses, edition and ownership of other links. Ambiguous names and chapter-only links require review. Changed evidence can be added to existing sources without overwriting corrections, archived records, preferred links or locked artwork. The latest batch supports rollback of unchanged rows. Synthetic rehearsals cover overlap, aliases, stale decisions, capacity rollback, restart, explicit pairing and portable migration. Real data, native browser grants and site-specific navigation still require user testing. No live database transition or hosted service is included.
 
 Gallery uses frame-based motion and a stable root gutter. Cards and List keep explicit reading controls. The extension keeps standalone records separate from each web generation. Web owns paired edits. Browser diagnostics and Linux fixtures establish implementation behavior only. Native Windows permission prompts, real clipboard fidelity and Opera GX remain acceptance gates.
@@ -32,7 +34,7 @@ Gallery uses frame-based motion and a stable root gutter. Cards and List keep ex
 
 [Open Library API guidelines](https://openlibrary.org/developers/api), [Search API](https://openlibrary.org/dev/docs/api/search), [Covers API](https://openlibrary.org/dev/docs/api/covers), [licensing](https://openlibrary.org/developers/licensing) and [Internet Archive terms](https://archive.org/about/terms.php) informed this limited personal integration. Do not crawl covers or use the catalog as a bulk backend. One grouped search of up to eight eligible titles per minute runs only after opt-in. Rate limits are ceilings. Disable the service if usage or rights are unclear. Search requests contain titles and the client IP is visible. A work identifier and exact title allow automatic selection. Other plausible matches require review. A limited search can miss relevant editions.
 
-Cover IDs load via HTTPS from covers.openlibrary.org and narrowly checked archive.org image redirects. The client shows provider attribution in Settings. The server validates public IPv4 answers and pins a connection address per hop. No external image URLs are embedded directly. Open Library ID patterns and strict MangaDex thumbnail paths can load under their respective permissions. Other HTTPS references remain inert. No permanent provider image cache or redistribution rights are assumed. Provider images are transient and unavailable after an offline restart. Upload only artwork you may use. Reassess image rights, privacy, hotlink rules, quotas and terms before any wider use.
+Cover IDs load via HTTPS from covers.openlibrary.org and narrowly checked archive.org image redirects. The client shows provider attribution in Settings. The server validates public IPv4 answers and pins a connection address per hop. No external image URLs are embedded directly. Open Library ID patterns and strict MangaDex thumbnail paths can load under their respective permissions. The personal candidate also supports a narrow opt-in for saved Asura covers. Other HTTPS references remain inert. No permanent provider image cache or redistribution rights are assumed. Provider images are transient and unavailable after an offline restart. Upload only artwork you may use. Reassess image rights, privacy, hotlink rules, quotas and terms before any wider use.
 
 ### MangaDex · Personal Alpha 2
 
@@ -48,7 +50,7 @@ Local candidate for UAT. Synthetic profiles covered an empty library, 225 record
 
 ## Known limits
 
-The web UI has no account login, encryption or remote sync. The [MV3 Companion](COMPANION.md) has standalone storage and an authenticated demo-only interface. Host, Origin, Fetch Metadata and request headers constrain browser access. A local process or someone with filesystem access can still read sensitive material. Keep backups private. Headless Chromium and Windows HTTP checks do not establish native browser compatibility. Human review is still needed for match quality, keyboard and screen reader coverage, real zoom and physical devices.
+The web UI has no account login, encryption or remote sync. The [MV3 Companion](COMPANION.md) has standalone storage and an authenticated loopback interface. Host, Origin, Fetch Metadata and request headers constrain browser access. A local process or someone with filesystem access can still read sensitive material. Keep backups private. Headless Chromium and Windows HTTP checks do not establish native browser compatibility. Human review is still needed for match quality, keyboard and screen reader coverage, real zoom and physical devices.
 
 ## QRUB-001.1 baseline
 

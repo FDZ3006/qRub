@@ -1,6 +1,6 @@
 # qRub · Personal Alpha 2
 
-The first screen is a small personal shelf, followed by a calm centered catalog. At 100% the balanced page is 1160 CSS pixels wide with five equal columns at FHD and QHD. Comfortable uses four and Compact six. Wide relaxes the frame independently. Collapse to four or fewer on laptops and two on phones. Keep a compact list for sparse artwork.
+The first screen is a small personal shelf, followed by a calm centered catalog. At 100% the balanced page is 1160 CSS pixels wide at FHD and grows to 1400 at QHD with five equal columns. Comfortable uses four and Compact six. Wide relaxes the frame independently. Collapse to four or fewer on laptops and two on phones. Keep a compact list for sparse artwork.
 
 Keep the folded salmon bookmark, tight qRub wordmark, warm paper and charcoal. Let artwork carry personality. Use system sans, 15px text, 13px secondary labels, 22–26px headings and tabular numbers. Reserve a fixed 2:3 media slot in every grid row. Missing art uses a short, series-specific title fragment on a stable color. Compact list view stays explicit. Never show fake covers, decorative serial numbers or a second full title.
 
@@ -21,3 +21,7 @@ Prioritize capture in the toolbar popup. Show the current profile, library size 
 ## Personal candidate
 
 Keep the empty-library action visible without pairing. Lead with the destination and projected library size. Show selected changes, references and actual uploads separately. Keep exceptions open and safe rows collapsible. Display the source observation beside the real resume target and distinguish manual positions from both. Preserve the gallery geometry for reference-only covers.
+
+## Reading experience
+
+Keep ambient color at the page edges in both themes. Default to English and Expressive on new installations. Keep the language control at the right edge of the masthead. On Home, distinguish a transient Companion scroll position from the explicit Continue target. Hide the backup picker after a successful import.
