@@ -1,7 +1,8 @@
+import { readCards } from "./cards.js";
 import { entry, cleanLink, norm, identity } from "./transfer.js";
-export const root = "http://localhost:4284";
+export const root = "http://localhost:4285";
 export const fixture =
-	/^http:\/\/localhost:4284\/demo\/series\/(\d{1,2})\/chapter\/(\d{1,3}(?:\.5)?)(?:#resume)?$/;
+	/^http:\/\/localhost:4285\/demo\/series\/(\d{1,2})\/chapter\/(\d{1,3}(?:\.5)?)(?:#resume)?$/;
 export function context(tab) {
 	if (!tab || tab.incognito) return null;
 	try {
@@ -33,7 +34,7 @@ export function parse(text, html = "", kind = "paste") {
 		errors = 0;
 	function push(row) {
 		try {
-			const r = entry({
+			const r = draft({
 				via: kind,
 				observed: new Date().toISOString(),
 				...row,
@@ -42,13 +43,14 @@ export function parse(text, html = "", kind = "paste") {
 			const old = seen.get(key);
 			if (old) {
 				duplicates++;
-				for (const k of Object.keys(r)) if (!old[k]) old[k] = r[k];
+				mergeDraft(old, r);
 				return;
 			}
 			if (rows.length >= 500) throw Error("limit");
 			rows.push(r);
 			seen.set(key, r);
-		} catch {
+		} catch (e) {
+			if (e.message === "limit") throw e;
 			errors++;
 		}
 	}
@@ -100,60 +102,35 @@ export function parse(text, html = "", kind = "paste") {
 				el.remove();
 			const anchors = [...doc.querySelectorAll("a[href]")];
 			if (anchors.length > 3000) throw Error("limit");
-			let last;
-			for (const a of anchors) {
-				const title = a.textContent.trim(),
-					url = a.getAttribute("href");
-				const img =
-					a.querySelector("img") ||
-					a.closest("article,li")?.querySelector("img");
-				const cover = img?.getAttribute("src") || "";
-				const n = title.match(label)?.[1];
-				if (/\.(?:webp|jpe?g|png)(?:[?#]|$)/i.test(url) && last) {
-					try {
-						last.cover = cleanLink(url);
-					} catch {
-						errors++;
-					}
-					continue;
-				}
-				if (n && kind !== "html-bookmarks") {
-					if (last) {
-						try {
-							const dest = cleanLink(url);
-							if (
-								/continue|#resume/i.test(
-									title +
-										dest +
-										(a.nextSibling?.textContent || "").slice(0, 16),
-								)
-							)
-								Object.assign(last, { resume: dest, next: n });
-							else Object.assign(last, { latestUrl: dest, latest: n });
-						} catch {
-							errors++;
-						}
-					}
-					continue;
-				}
-				if ((!title && !img?.alt) || ignore.test(title)) continue;
-				const container = a.closest("article,li")?.textContent || "";
-				const row = { title: title || img.alt, url };
-				if (/^https?:\/\//i.test(cover))
-					try {
-						row.cover = cleanLink(cover);
-					} catch {
-						errors++;
-					}
-				if (/Up to Date|Reading/i.test(container))
-					row.status = /Up to Date/i.test(container) ? "Up to Date" : "Reading";
-				const read = container.match(/Last Read\s*:?\s*([\d.]+)/i);
-				if (read) row.lastRead = read[1];
-				push(row);
-				try {
-					last = seen.get(cleanLink(url));
-				} catch {
-					last = null;
+			const bookmarks =
+				kind !== "paste" &&
+				(/NETSCAPE-Bookmark-file/i.test(html.slice(0, 500)) ||
+					doc.querySelector("dl dt a[href]"));
+			const result = bookmarks ? { rows: [] } : readCards(null, doc);
+			if (!result.rows) throw Error(result.error);
+			if (result.rows.length) {
+				for (const row of result.rows)
+					push({ ...row, via: kind === "paste" ? "paste" : "saved-page" });
+			} else {
+				for (const a of anchors) {
+					const title = a.textContent.trim(),
+						url = a.getAttribute("href");
+					if (
+						!title ||
+						ignore.test(title) ||
+						(!bookmarks && (label.test(title) || /\/chapter\//i.test(url)))
+					)
+						continue;
+					push({
+						title,
+						url,
+						via: bookmarks
+							? "html-bookmarks"
+							: kind === "paste"
+								? "paste"
+								: "unclassified",
+						review: !bookmarks,
+					});
 				}
 			}
 		}
@@ -234,7 +211,7 @@ export function compare(r, books) {
 }
 // Serialized by scripting.executeScript, with no extension credentials or network access.
 export function libraryPage() {
-	if (!/^http:\/\/localhost:4284\/demo\/library\/[12]$/.test(location.href))
+	if (!/^http:\/\/localhost:4285\/demo\/library\/[12]$/.test(location.href))
 		return [];
 	return Array.from(document.querySelectorAll("[data-library] article"))
 		.slice(0, 50)
@@ -267,4 +244,45 @@ export function libraryPage() {
 				observed: new Date().toISOString(),
 			};
 		});
+}
+
+// Draft-only information never enters the sync command or canonical library.
+export function draft(input) {
+	const { review, ratio, file, ...fields } = input;
+	const r = entry(fields);
+	if (review) r.review = true;
+	if (
+		typeof file === "string" &&
+		/^[^/\\]{1,200}\.(webp|png|jpe?g|avif)$/i.test(file)
+	)
+		r.file = file;
+	if (
+		typeof ratio === "string" &&
+		/^\d+(\.\d+)?\s*\/\s*\d+(\.\d+)?$/.test(ratio)
+	)
+		r.ratio = ratio;
+	return r;
+}
+export function safeCandidate(row, all) {
+	return (
+		!!row.url &&
+		!row.review &&
+		!/\/(chapter|episode|read)[/-]|#resume/i.test(row.url) &&
+		!/(…|\.\.\.)$|^\d+\s*\/\s*\d+|\d+%Ch\.|^Ch\.\s*\d/i.test(row.title) &&
+		!all.some((other) => other !== row && norm(other.title) === norm(row.title))
+	);
+}
+export function mergeDraft(old, row) {
+	if (old.edition && row.edition && old.edition !== row.edition) {
+		old.review = true;
+		return;
+	}
+	for (const [k, v] of Object.entries(row)) {
+		if (!old[k]) old[k] = v;
+		else if (
+			old[k] !== v &&
+			!["observed", "via", "file", "artwork", "cover"].includes(k)
+		)
+			old.review = true;
+	}
 }

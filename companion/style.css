@@ -50,6 +50,19 @@ textarea {
 	max-width: 100%;
 }
 input,
+button,
+select {
+	font-size: 14px;
+}
+input,
+textarea,
+select {
+	border: 1px solid color-mix(in srgb, var(--muted) 20%, transparent);
+}
+article select {
+	margin-top: 6px;
+}
+input,
 textarea {
 	width: 100%;
 	margin: 4px 0;
@@ -100,6 +113,7 @@ h2 {
 }
 
 #message:not(:empty) {
+	z-index: 2;
 	position: sticky;
 	bottom: 4px;
 	background: var(--ink);
@@ -121,4 +135,132 @@ a:focus-visible {
 }
 .row {
 	margin: 8px 0;
+}
+body {
+	font: 15px / 1.45 system-ui;
+	max-width: 960px;
+}
+header {
+	margin-bottom: 12px;
+}
+.connection {
+	color: var(--ink);
+	font-weight: 600;
+}
+nav {
+	border-bottom: 1px solid var(--surface);
+	padding-bottom: 12px;
+}
+.capture {
+	background: var(--surface);
+	padding: 16px;
+	border-radius: 14px;
+	margin: 12px 0;
+}
+summary {
+	color: var(--accent);
+	cursor: pointer;
+	font-weight: 550;
+	font-size: 14px;
+}
+article {
+	align-items: flex-start;
+	gap: 14px;
+	flex-wrap: nowrap;
+	padding: 18px 0;
+}
+article strong {
+	font-size: 17px;
+}
+label {
+	margin: 6px 0;
+}
+article small {
+	margin: 4px 0;
+}
+article .progress {
+	color: var(--ink);
+	font-variant-numeric: tabular-nums;
+}
+.capture small,
+details {
+	margin: 6px 0;
+}
+.capture button:not(.primary),
+.capture input {
+	background: var(--paper);
+}
+@media (min-width: 760px) {
+	body {
+		padding: 28px 36px;
+	}
+	main > section:not(.capture) {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0 28px;
+	}
+	main > label {
+		display: inline-block;
+		vertical-align: top;
+		width: 48%;
+		margin-right: 2%;
+	}
+}
+@media (max-width: 500px) {
+	body {
+		width: min(380px, 100vw);
+		padding: 14px;
+	}
+	.capture button.primary {
+		width: 100%;
+	}
+	nav {
+		gap: 6px;
+	}
+}
+
+.source {
+	margin: 12px 0;
+}
+.source summary {
+	padding: 8px 0;
+}
+.source .row label {
+	flex: 1;
+	min-width: 200px;
+}
+.capture summary {
+	padding: 4px 0;
+}
+.capture strong {
+	font-size: 16px;
+}
+small.connection::before {
+	content: "";
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	margin-right: 7px;
+	background: var(--accent);
+}
+article > div > details[open] {
+	background: color-mix(in srgb, var(--surface) 45%, transparent);
+	border-radius: 10px;
+	padding: 12px;
+}
+article img {
+	margin-top: 4px;
+}
+@media (max-width: 500px) {
+	main > .row button.primary {
+		order: -1;
+		flex-basis: 100%;
+	}
+	.capture {
+		padding: 12px;
+	}
+	nav {
+		margin: 10px 0;
+	}
 }

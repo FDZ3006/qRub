@@ -1,4 +1,11 @@
-import { parse, compare, context, root, fixture } from "./import.js";
+import {
+	safeCandidate,
+	parse,
+	compare,
+	context,
+	root,
+	fixture,
+} from "./import.js";
 import { identity, cleanLink } from "./transfer.js";
 const $ = (s) => document.querySelector(s),
 	main = $("main"),
@@ -13,6 +20,7 @@ const t = (en, id) => (state?.lang === "en" ? en : id);
 async function send(op, props = {}) {
 	const r = await chrome.runtime.sendMessage({
 		mode: state?.mode,
+		version: state?.version,
 		...props,
 		op,
 	});
@@ -22,6 +30,10 @@ async function send(op, props = {}) {
 function fail(e) {
 	notice.textContent =
 		{
+			empty: t(
+				"No collection found. Try a collection page or paste links.",
+				"Koleksi tidak ditemukan. Buka halaman koleksi atau tempel tautan.",
+			),
 			conflict: t(
 				"Conflict. Check links and revisions before retrying.",
 				"Konflik. Periksa tautan dan revisi sebelum mencoba lagi.",
@@ -103,11 +115,18 @@ const locale = () => ({
 });
 async function update(op, props = {}, next = section) {
 	await send(op, props);
+	if (op !== "stage") diagnostic = "";
 	await render(next);
 	notice.textContent =
 		op === "sync"
 			? locale()[state.status]
-			: t("Saved locally", "Tersimpan lokal");
+			: op === "pair"
+				? t("Confirm below to connect", "Konfirmasi di bawah untuk terhubung")
+				: op === "accept"
+					? t("Connected", "Terhubung")
+					: ["stage", "direct"].includes(op)
+						? t("Ready to review", "Siap ditinjau")
+						: t("Saved locally", "Tersimpan lokal");
 	const text = notice.textContent;
 	setTimeout(() => {
 		if (notice.textContent === text) notice.textContent = "";
@@ -141,50 +160,75 @@ function describe(p, r) {
 			r.via,
 			r.artwork
 				? t("Offline cover", "Sampul lokal")
-				: r.cover
-					? t("Restricted reference", "Referensi terbatas")
-					: t("No cover", "Tanpa sampul"),
+				: r.file
+					? t("Needs local image", "Perlu file gambar")
+					: r.cover
+						? t("Restricted reference", "Referensi terbatas")
+						: t("No cover", "Tanpa sampul"),
 		]
 			.filter(Boolean)
 			.join(" · "),
 	);
-	if (r.next || r.latest || r.lastRead)
+	if (r.status)
 		node(
 			d,
 			"small",
-			t("Read ", "Terbaca ") +
-				(r.lastRead || "?") +
-				" / " +
-				(r.latest || "?") +
-				" · " +
-				t("Continue ", "Lanjut ") +
-				(r.next || "?"),
+			r.status === "Up to Date"
+				? t("Caught up at import", "Terkejar saat impor")
+				: r.status === "Reading"
+					? t("Reading", "Sedang dibaca")
+					: r.status,
+		);
+	if (r.ratio)
+		node(d, "small", t("Source indicator · ", "Indikator sumber · ") + r.ratio);
+	if (r.next || r.latest || r.lastRead || r.position)
+		node(
+			d,
+			"small",
+			[
+				r.position && t("Position ", "Posisi ") + r.position,
+				r.lastRead && t("Last read ", "Terbaca ") + r.lastRead,
+				r.latest && t("Latest ", "Terbaru ") + r.latest,
+				r.next && t("Continue ", "Lanjut ") + r.next,
+			]
+				.filter(Boolean)
+				.join("  ·  "),
+			"progress",
 		);
 	return d;
 }
 function library() {
 	const collection = active?.url.startsWith(root + "/demo/library/");
 	const reader = fixture.test(active?.resume);
-	node(
-		main,
-		"h2",
-		collection
-			? t("Demo collection", "Koleksi demo")
-			: reader
-				? t("Reader", "Pembaca")
-				: t("Quick save", "Simpan cepat"),
-	);
-	if (collection)
-		button(
-			main,
+	if (active && !reader) {
+		const panel = node(main, "section", "", "capture");
+		node(panel, "strong", new URL(active.url).hostname);
+		node(
+			panel,
+			"small",
 			t(
-				"Import this page with sample art",
-				"Impor halaman beserta sampul demo",
+				"Loaded items only. Check filters and import only permitted data.",
+				"Hanya item yang sudah dimuat. Periksa filter dan izin pemindahan data.",
 			),
-			() => update("direct", { tab: tab.id }, "import"),
+		);
+		button(
+			panel,
+			collection
+				? t(
+						"Import this page with sample art",
+						"Impor halaman beserta sampul demo",
+					)
+				: t("Import this page", "Impor halaman ini"),
+			() => update("direct", { tab: tab.id, expected: tab.url }, "import"),
 			true,
 		);
-	else {
+	}
+	if (!collection) {
+		node(
+			main,
+			"h2",
+			reader ? t("Reader", "Pembaca") : t("Quick save", "Simpan cepat"),
+		);
 		const title = input(main, t("Title", "Judul"), active?.title);
 		const url = input(main, "URL", active?.url);
 		const position = input(main, t("Position (optional)", "Posisi (opsional)"));
@@ -248,6 +292,12 @@ function library() {
 				node(d, "small", t("Archived", "Diarsipkan"));
 				continue;
 			}
+			if (book.position && book.next && book.position !== book.next)
+				node(
+					d,
+					"small",
+					t("Resume opens chapter ", "Lanjut membuka bab ") + book.next,
+				);
 			for (const url of [...new Set([book.resume || book.url, ...book.links])])
 				link(
 					d,
@@ -309,7 +359,7 @@ async function ingest(text, html = "", kind = "paste") {
 		" · latest " +
 		n("latestUrl") +
 		" · cover " +
-		n("cover") +
+		(n("cover") + n("file")) +
 		" · " +
 		t("missing URL ", "tanpa URL ") +
 		(out.rows.length - n("url")) +
@@ -321,17 +371,58 @@ async function ingest(text, html = "", kind = "paste") {
 		out.errors;
 	await update("stage", { rows: out.rows }, "import");
 }
+async function thumbnail(file) {
+	if (file.size > 6000000 || !/^image\/(webp|jpeg|png|avif)$/.test(file.type))
+		throw Error("limit");
+	const image = await createImageBitmap(file);
+	try {
+		if (!image.width || !image.height || image.width * image.height > 20000000)
+			throw Error("limit");
+		const canvas = document.createElement("canvas");
+		canvas.width = 160;
+		canvas.height = 240;
+		const scale = Math.min(160 / image.width, 240 / image.height),
+			w = image.width * scale,
+			h = image.height * scale;
+		canvas
+			.getContext("2d")
+			.drawImage(image, (160 - w) / 2, (240 - h) / 2, w, h);
+		return canvas.toDataURL("image/webp", 0.82).split(",")[1];
+	} finally {
+		image.close();
+	}
+}
+document.addEventListener("paste", (e) => {
+	if (
+		section !== "import" ||
+		e.defaultPrevented ||
+		e.target.closest("input,textarea,[contenteditable]")
+	)
+		return;
+	e.preventDefault();
+	ingest(
+		e.clipboardData.getData("text/plain"),
+		e.clipboardData.getData("text/html"),
+	).catch(fail);
+});
 function inbox() {
-	node(main, "h2", "Import Inbox");
+	const source = node(main, "details", "", "source");
+	source.open = !state.inbox.length;
 	node(
-		main,
+		source,
+		"summary",
+		t("Paste, file or open tabs", "Tempel, file atau tab terbuka"),
+	);
+	node(
+		source,
 		"p",
 		t(
 			"Only submitted pages. Filters can hide results. Paste only data you can transfer. External images stay blocked.",
 			"Hanya halaman yang ditambahkan. Filter bisa membatasi hasil. Tempel data yang boleh dipindah. Gambar eksternal diblokir.",
 		),
 	);
-	const area = node(main, "textarea");
+	const area = node(source, "textarea");
+	area.setAttribute("aria-label", t("Paste collection", "Tempel koleksi"));
 	area.placeholder = t(
 		"Paste titles, links or Markdown",
 		"Tempel judul, tautan atau Markdown",
@@ -343,8 +434,9 @@ function inbox() {
 			e.clipboardData.getData("text/html"),
 		).catch(fail);
 	};
-	button(main, t("Stage text", "Tinjau teks"), () => ingest(area.value));
-	const file = input(main, "HTML · CSV · JSON", "", "file");
+	const tools = group(source);
+	button(tools, t("Stage text", "Tinjau teks"), () => ingest(area.value));
+	const file = input(tools, "HTML · CSV · JSON", "", "file");
 	file.onchange = async () => {
 		try {
 			const f = file.files[0];
@@ -352,15 +444,14 @@ function inbox() {
 			if (f.size > 1500000) throw Error("limit");
 			const kind = f.name.split(".").pop().toLowerCase();
 			const data = await f.text();
-			if (["html", "htm"].includes(kind))
-				await ingest("", data, "html-bookmarks");
+			if (["html", "htm"].includes(kind)) await ingest("", data, "saved-page");
 			else if (["json", "csv"].includes(kind)) await ingest(data, "", kind);
 			else throw Error("invalid");
 		} catch (e) {
 			fail(e);
 		}
 	};
-	button(main, t("Preview open tabs", "Tinjau tab terbuka"), async () => {
+	button(tools, t("Preview open tabs", "Tinjau tab terbuka"), async () => {
 		if (!(await chrome.permissions.request({ permissions: ["tabs"] })))
 			throw Error("denied");
 		try {
@@ -391,21 +482,90 @@ function inbox() {
 			return render("import");
 		});
 	}
-	node(main, "p", diagnostic);
+	if (diagnostic) node(main, "small", diagnostic);
 	node(
 		main,
 		"h2",
 		state.inbox.length +
-			" · " +
+			t(" candidates · ", " kandidat · ") +
 			state.pages +
 			" " +
 			t("batches", "batch") +
 			" · " +
 			(state.duplicates || 0) +
 			" " +
-			t("repeated", "berulang"),
+			t("repeated in last batch", "berulang di batch terakhir"),
 	);
 	if (!state.inbox.length) return;
+	const stats = node(main, "section", "", "capture");
+	const count = (k) => state.inbox.filter((x) => x[k]).length;
+	node(
+		stats,
+		"strong",
+		t("Destination · ", "Tujuan · ") +
+			(state.mode === "local"
+				? t("On device", "Di perangkat")
+				: "Demo " + state.mode.slice(0, 8)),
+	);
+	node(
+		stats,
+		"small",
+		count("resume") +
+			t(" resume · ", " lanjut · ") +
+			count("latestUrl") +
+			t(" latest · ", " terbaru · ") +
+			count("artwork") +
+			t(" local covers", " sampul lokal") +
+			" · " +
+			state.inbox.filter((x) => !x.artwork && (x.cover || x.file)).length +
+			t(" cover references", " referensi sampul"),
+	);
+	const history = node(stats, "details");
+	node(history, "summary", t("Manage batches", "Kelola batch"));
+	for (const [i, b] of state.batches.entries()) {
+		const g = group(history);
+		node(g, "span", String(i + 1) + " · " + b.via + " · " + b.count);
+		button(g, t("Remove batch ", "Hapus batch ") + (i + 1), () =>
+			update("drop", { id: b.id }),
+		);
+	}
+	if (state.inbox.some((r) => r.file && !r.artwork)) {
+		const choose = input(
+			history,
+			t(
+				"Match local cover files by name",
+				"Cocokkan file sampul berdasarkan nama",
+			),
+			"",
+			"file",
+		);
+		choose.multiple = true;
+		choose.accept = "image/webp,image/jpeg,image/png,image/avif";
+		choose.onchange = async () => {
+			try {
+				const files = new Map();
+				for (const f of choose.files)
+					files.set(f.name, files.has(f.name) ? null : f);
+				const edits = [];
+				for (const [i, r] of state.inbox.entries()) {
+					const file = files.get(r.file);
+					if (!file || r.artwork) continue;
+					try {
+						edits.push({ i, key: identity(r), artwork: await thumbnail(file) });
+					} catch {
+						/* Keep the row available for a manual replacement. */
+					}
+				}
+				if (!edits.length) throw Error("invalid");
+				await update("patch", { edits });
+				notice.textContent =
+					t("Matched covers · ", "Sampul cocok · ") + edits.length;
+			} catch (e) {
+				fail(e);
+			}
+		};
+	}
+
 	const g = group(main),
 		list = node(main, "section");
 	const names = {
@@ -416,6 +576,7 @@ function inbox() {
 		conflict: t("Conflict", "Konflik"),
 	};
 	const seen = new Set();
+	let selected = 0;
 	const choices = state.inbox.map((r, i) => {
 		const a = node(list, "article"),
 			d = describe(a, r);
@@ -423,34 +584,64 @@ function inbox() {
 		const key = r.title.toLowerCase();
 		if (seen.has(key) && match.kind === "new") match.kind = "possible";
 		seen.add(key);
+		const safe = match.kind === "new" && safeCandidate(r, state.inbox);
 		node(
 			d,
 			"small",
-			names[match.kind] +
+			(match.kind === "new" && !safe
+				? t("Review title, links or edition", "Tinjau judul, tautan atau edisi")
+				: names[match.kind]) +
 				(match.book
-					? " · " + match.book.title + " · " + (match.book.position || "?")
+					? " · " + match.book.title + " · " + (match.book.position || "—")
 					: ""),
 		);
-		node(
-			d,
-			"small",
-			r.url +
-				" " +
-				(r.resume || "") +
-				" " +
-				(r.latestUrl || "") +
-				" " +
-				(r.position ? t("Position ", "Posisi ") + r.position : ""),
+		const detail = node(d, "details");
+		node(detail, "summary", t("Links & corrections", "Tautan dan koreksi"));
+		const title = input(detail, t("Title", "Judul"), r.title);
+		const url = input(detail, "URL", r.url);
+		const position = input(detail, t("Position", "Posisi"), r.position);
+		if (r.resume)
+			node(detail, "small", t("Continue · ", "Lanjut · ") + r.resume);
+		if (r.latestUrl)
+			node(detail, "small", t("Latest · ", "Terbaru · ") + r.latestUrl);
+		if (r.file || r.cover)
+			node(detail, "small", t("Cover · ", "Sampul · ") + (r.file || r.cover));
+		const image = input(detail, t("Local cover", "Sampul lokal"), "", "file");
+		image.accept = "image/webp,image/jpeg,image/png,image/avif";
+		const save = async (patch) => {
+			const y = scrollY;
+			await update("patch", { edits: [{ i, key: identity(r), ...patch }] });
+			window.scrollTo(0, y);
+			main
+				.querySelectorAll("section article select")
+				[i]?.focus({ preventScroll: true });
+		};
+		image.onchange = async () => {
+			try {
+				if (image.files[0])
+					await save({ artwork: await thumbnail(image.files[0]) });
+			} catch (e) {
+				fail(e);
+			}
+		};
+		button(detail, t("Save correction", "Simpan koreksi"), () =>
+			save({ title: title.value, url: url.value, position: position.value }),
 		);
-		const safe = match.kind === "new";
 		const options = [["skip", t("Skip", "Lewati")]];
 		if (!["same", "conflict"].includes(match.kind))
 			options.push(["new", safe ? names.new : t("Keep separate", "Pisah")]);
-		if (r.url && match.kind !== "same")
+		if (r.url && match.kind !== "same" && match.kind !== "conflict")
 			options.push(["link", t("Add source to…", "Tambah sumber ke…")]);
-		const op = select(d, options, safe ? "new" : "skip");
+		const op = select(
+			d,
+			options,
+			safe && selected++ < 200 && !excluded.has(identity(r)) ? "new" : "skip",
+		);
+		op.setAttribute("aria-label", r.title);
 		let target;
 		op.onchange = () => {
+			if (op.value === "new") excluded.delete(identity(r));
+			else excluded.add(identity(r));
 			target?.remove();
 			if (op.value === "link")
 				target = select(
@@ -483,16 +674,31 @@ function inbox() {
 			},
 		};
 	});
+	const total = node(stats, "small");
+	const recount = () => {
+		const n = choices.filter((c) => c.op.value !== "skip").length;
+		total.textContent =
+			n +
+			t(
+				" selected · up to 200 per import",
+				" dipilih · maksimal 200 sekali impor",
+			);
+	};
+	list.addEventListener("change", recount);
+	recount();
 	button(g, t("Select safe", "Pilih aman"), () =>
-		choices.forEach((c) => {
-			c.op.value = c.safe ? "new" : "skip";
+		choices.forEach((c, i) => {
+			if (!i) selected = 0;
+			c.op.value = c.safe && selected++ < 200 ? "new" : "skip";
 			c.op.onchange();
+			if (c === choices.at(-1)) recount();
 		}),
 	);
 	button(g, t("Select none", "Kosongkan pilihan"), () =>
 		choices.forEach((c) => {
 			c.op.value = "skip";
 			c.op.onchange();
+			if (c === choices.at(-1)) recount();
 		}),
 	);
 	button(
@@ -500,6 +706,25 @@ function inbox() {
 		t("Confirm import", "Konfirmasi impor"),
 		async () => {
 			const items = choices.flatMap((c) => c.get());
+			if (!items.length) {
+				notice.textContent = t(
+					"Choose at least one series.",
+					"Pilih minimal satu seri.",
+				);
+				return;
+			}
+			if (items.length > 200) throw Error("limit");
+			if (
+				state.mode !== "local" &&
+				items.some((c) => state.inbox[c.i].via !== "demo") &&
+				!confirm(
+					t(
+						"Send these items to the test demo? Keep personal data on device.",
+						"Kirim ke demo uji? Simpan data pribadi di perangkat saja.",
+					),
+				)
+			)
+				return;
 			await update("apply", { choices: items, mode: state.mode });
 			notice.textContent =
 				t("Imported ", "Diimpor ") +
@@ -511,8 +736,15 @@ function inbox() {
 		},
 		true,
 	);
-	button(g, t("Discard inbox", "Hapus antrean impor"), () => update("clear"));
-	button(g, t("Export inbox", "Ekspor antrean"), () =>
+	button(history, t("Discard inbox", "Hapus antrean impor"), () => {
+		if (
+			confirm(
+				t("Discard all staged items?", "Hapus semua kandidat dari antrean?"),
+			)
+		)
+			return update("clear");
+	});
+	button(history, t("Export inbox", "Ekspor antrean"), () =>
 		fileDownload("inbox", state.inbox),
 	);
 }
@@ -521,13 +753,13 @@ const grant = async () => {
 		throw Error("denied");
 };
 function settings() {
-	node(main, "h2", "Demo · localhost:4284");
+	node(main, "h2", "Demo · localhost:4285");
 	node(
 		main,
 		"p",
 		t(
-			"Only this demo is supported. The browser grants localhost across ports. The client uses port 4284 only.",
-			"Hanya demo ini didukung. Browser memberi izin localhost lintas port. Klien hanya menggunakan 4284.",
+			"Only this demo is supported. The browser grants localhost across ports. The client uses port 4285 only.",
+			"Hanya demo ini didukung. Browser memberi izin localhost lintas port. Klien hanya menggunakan 4285.",
 		),
 	);
 	if (state.profiles.length)
@@ -554,15 +786,19 @@ function settings() {
 		await update("pair", { code: code.value.trim() });
 	});
 	if (state.proposal) {
+		node(main, "h2", t("Confirm connection", "Konfirmasi koneksi"));
 		node(
 			main,
 			"p",
 			t("Demo · separate profile ", "Demo · profil terpisah ") +
 				state.proposal.slice(0, 8) +
 				" · " +
-				state.summary.join(" · ") +
-				" " +
-				t("(web, local, pending)", "(web, lokal, tertunda)"),
+				state.summary[0] +
+				" web · " +
+				state.summary[1] +
+				t(" on device · ", " di perangkat · ") +
+				state.summary[2] +
+				t(" pending", " tertunda"),
 		);
 		button(
 			main,
@@ -658,9 +894,14 @@ function settings() {
 		};
 	}
 }
+const excluded = new Set();
 async function render(next = section) {
+	const prior = state?.mode;
 	state = await send("view");
+	if (state.mode !== prior || !state.inbox.length) excluded.clear();
 	section = next;
+	history.replaceState(null, "", "#" + section);
+	window.scrollTo(0, 0);
 	document.documentElement.lang = state.lang;
 	$("#language").textContent = t("ID", "EN");
 	$("#language").onclick = () =>
@@ -670,13 +911,14 @@ async function render(next = section) {
 		main,
 		"small",
 		state.mode === "local"
-			? locale().local
+			? t("Standalone · On device", "Mandiri · Di perangkat")
 			: "Demo " +
 					state.mode.slice(0, 8) +
 					" · " +
 					locale()[state.status] +
 					" · " +
-					state.pending,
+					state.pending +
+					t(" pending", " tertunda"),
 	);
 	if (state.mode !== "local" && state.pending) {
 		const watch = async () => {
@@ -689,12 +931,26 @@ async function render(next = section) {
 				" · " +
 				locale()[x.status] +
 				" · " +
-				x.pending;
+				x.pending +
+				t(" pending", " tertunda");
 			if (x.pending && ["pending", "offline"].includes(x.status))
 				setTimeout(watch, 3000);
 		};
 		setTimeout(watch, 1500);
 	}
+	indicator.className = "connection";
+	node(
+		main,
+		"small",
+		state.books.length +
+			t(" series · ", " seri · ") +
+			state.inbox.length +
+			t(" in inbox", " dalam antrean impor"),
+	);
+	if (state.proposal && section !== "settings")
+		button(main, t("Confirm connection", "Konfirmasi koneksi"), () =>
+			render("settings"),
+		);
 	if (state.connected)
 		button(main, t("Sync", "Sinkronkan"), () => update("sync"));
 	const nav = node(main, "nav");
@@ -706,7 +962,7 @@ async function render(next = section) {
 		const b = button(nav, title, () => render(key));
 		b.setAttribute("aria-pressed", String(section === key));
 	}
-	if (innerWidth < 500)
+	if (innerWidth < 500 || active)
 		button(nav, "↗", () =>
 			chrome.tabs.create({
 				url: chrome.runtime.getURL("index.html") + "#" + section,

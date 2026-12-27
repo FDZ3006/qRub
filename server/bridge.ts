@@ -198,13 +198,13 @@ export async function apply(
 					);
 					if (!src && op === "open") {
 						const matched =
-							/^http:\/\/localhost:4284(\/demo\/series\/\d{1,2})\/chapter\/(\d{1,3}(?:\.5)?)$/.exec(
+							/^http:\/\/localhost:4285(\/demo\/series\/\d{1,2})\/chapter\/(\d{1,3}(?:\.5)?)$/.exec(
 								anchor.url,
 							);
 						const series =
 							matched &&
 							old.sources.find(
-								(x) => x.url === "http://localhost:4284" + matched[1],
+								(x) => x.url === "http://localhost:4285" + matched[1],
 							);
 						check(
 							series &&

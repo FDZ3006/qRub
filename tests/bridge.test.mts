@@ -168,11 +168,11 @@ test("a new demo chapter needs a matching series and never completes skipped cha
 	e.items[0].row = {
 		via: "demo",
 		title: "Demo",
-		url: "http://localhost:4284/demo/series/2",
+		url: "http://localhost:4285/demo/series/2",
 	};
 	await apply(s, e);
 	const anchor = {
-		url: "http://localhost:4284/demo/series/2/chapter/100",
+		url: "http://localhost:4285/demo/series/2/chapter/100",
 		chapter: "100",
 		panel: 2,
 		percent: 53,

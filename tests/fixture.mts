@@ -92,7 +92,7 @@ for (const [i, b] of catalog.entries()) {
 }
 const app = serve(
 	store,
-	preview ? 4284 : process.argv.includes("--demo") ? 4282 : 0,
+	preview ? 4285 : process.argv.includes("--demo") ? 4282 : 0,
 );
 app.on("listening", () => {
 	const a = app.address();

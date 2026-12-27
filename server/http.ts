@@ -26,10 +26,10 @@ export function serve(store: Store, port: number) {
 	check(
 		live
 			? port >= 4200 && port <= 4299
-			: port === 0 || port === 4282 || port === 4284,
+			: port === 0 || port === 4282 || port === 4285,
 	);
 	check(store.read().version === 2, "migration-required");
-	const companion = !live && port === 4284 ? bridge(store) : null;
+	const companion = !live && port === 4285 ? bridge(store) : null;
 	recover(store);
 	let dex = new Discovery(store);
 	let preview:
@@ -72,7 +72,7 @@ export function serve(store: Store, port: number) {
 				companion &&
 				req.url === "/companion" &&
 				req.method === "POST" &&
-				host === "localhost:4284"
+				host === "localhost:4285"
 			) {
 				const origin = req.headers.origin;
 				if (

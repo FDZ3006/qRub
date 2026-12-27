@@ -14,6 +14,7 @@ const files = [
 	"worker.js",
 	"reader.js",
 	"import.js",
+	"cards.js",
 	"transfer.js",
 	"icon.png",
 ];

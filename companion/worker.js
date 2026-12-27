@@ -1,9 +1,12 @@
+import { readCards } from "./cards.js";
+import { draft, mergeDraft, safeCandidate } from "./import.js";
 import { entry, identity, cleanLink } from "./transfer.js";
 import { compare, root, fixture, libraryPage } from "./import.js";
 const uuid = () => crypto.randomUUID();
 const bucket = () => ({ books: [], inbox: [], queue: [], pages: 0 });
 const initial = () => ({
 	client: uuid(),
+	endpoint: root,
 	lang: "id",
 	mode: "local",
 	local: bucket(),
@@ -29,7 +32,20 @@ let lock = Promise.resolve();
 function serial(fn) {
 	const next = lock.then(async () => {
 		await protect;
-		return fn((await storage.get("state")).state || initial());
+		const state = (await storage.get("state")).state || initial();
+		// An old demo token must never be sent to a new loopback endpoint.
+		if (state.endpoint !== root) {
+			state.endpoint = root;
+			state.mode = "local";
+			state.track = "manual";
+			delete state.key;
+			delete state.pending;
+			for (const b of [state.local, ...Object.values(state.profiles)]) {
+				for (const r of b.inbox) r.review = true;
+			}
+			await save(state);
+		}
+		return fn(state);
 	});
 	lock = next.catch(() => {});
 	return next;
@@ -123,6 +139,7 @@ function project(b, items) {
 				id,
 				rev: 0,
 				manual: !!row.position,
+				ratio: item.ratio || "",
 				position: row.position || row.lastRead || "",
 				links: [],
 				anchors: [],
@@ -208,25 +225,32 @@ function commit(s, items) {
 		}
 	}
 }
-function stage(b, rows) {
-	check(Array.isArray(rows) && rows.length <= 500);
-	let duplicates = 0;
-	const known = new Map(b.inbox.map((r) => [identity(r), r]));
-	for (const raw of rows) {
-		const row = entry(raw),
-			key = identity(row);
-		if (known.has(key)) {
-			duplicates++;
-			const old = known.get(key);
-			for (const k in row) if (!old[k]) old[k] = row[k];
-		} else {
-			known.set(key, row);
-			b.inbox.push(row);
+function batches(b) {
+	return b.batches ?? (b.inbox.length ? [{ id: "legacy", rows: b.inbox }] : []);
+}
+function rebuild(b, groups) {
+	const map = new Map();
+	b.batches = groups.filter((g) => g.rows.length);
+	b.pages = b.batches.length;
+	b.duplicates = 0;
+	for (const group of b.batches) {
+		b.duplicates = 0;
+		for (const row of group.rows) {
+			const k = identity(row);
+			if (map.has(k)) {
+				mergeDraft(map.get(k), row);
+				b.duplicates++;
+			} else map.set(k, { ...row });
 		}
 	}
-	check(b.inbox.length <= 1000, "limit");
-	b.pages++;
-	b.duplicates = duplicates;
+	check(map.size <= 1000, "limit");
+	b.inbox = [...map.values()];
+	b.version = uuid();
+}
+function stage(b, rows) {
+	check(Array.isArray(rows) && rows.length <= 500, "limit");
+	if (!rows.length) return;
+	rebuild(b, [...batches(b), { id: uuid(), rows: rows.map(draft) }]);
 }
 function asEntry(b) {
 	const {
@@ -378,7 +402,13 @@ async function run(m, sender) {
 				pending: b.queue.length,
 				first: b.queue[0]?.id,
 				status: b.status,
-				pages: b.pages,
+				pages: batches(b).length,
+				batches: batches(b).map((g) => ({
+					id: g.id,
+					count: g.rows.length,
+					via: g.rows[0]?.via,
+				})),
+				version: b.version || "legacy",
 				duplicates: b.duplicates,
 				undo: !!b.undo,
 			};
@@ -391,6 +421,8 @@ async function run(m, sender) {
 		if (
 			[
 				"stage",
+				"drop",
+				"patch",
 				"clear",
 				"quick",
 				"direct",
@@ -405,40 +437,113 @@ async function run(m, sender) {
 		)
 			check(m.mode === s.mode, "conflict");
 		if (m.op === "lang") s.lang = m.lang === "en" ? "en" : "id";
-		else if (m.op === "stage") stage(b, m.rows);
-		else if (m.op === "direct") {
+		else if (m.op === "stage") {
+			check(m.rows.length, "empty");
+			stage(b, m.rows);
+		} else if (m.op === "direct") {
 			const tab = await chrome.tabs.get(m.tab);
-			check(tab.active && !tab.incognito);
+			check(
+				tab.active &&
+					!tab.incognito &&
+					/^https?:/.test(tab.url) &&
+					tab.url === m.expected &&
+					!tab.pendingUrl,
+				"conflict",
+			);
+			const demo = tab.url.startsWith(root + "/demo/library/");
 			const [{ result }] = await chrome.scripting.executeScript({
 				target: { tabId: m.tab },
-				func: libraryPage,
+				func: demo ? libraryPage : readCards,
+				args: [tab.url],
 			});
-			check(result?.length);
-			stage(b, result);
-		} else if (m.op === "clear") {
-			b.inbox = [];
-			b.pages = 0;
-			b.duplicates = 0;
+			const after = await chrome.tabs.get(m.tab);
+			check(
+				after.active && after.url === tab.url && !after.pendingUrl,
+				"conflict",
+			);
+			if (result?.error) throw Error(result.error);
+			const rows = demo ? result : result?.rows;
+			check(rows?.length, "empty");
+			stage(b, rows);
+		} else if (m.op === "drop" || m.op === "clear" || m.op === "patch") {
+			check(m.version === (b.version || "legacy"), "conflict");
+			if (m.op === "clear") rebuild(b, []);
+			if (m.op === "drop")
+				rebuild(
+					b,
+					batches(b).filter((g) => g.id !== m.id),
+				);
+			if (m.op === "patch") {
+				const groups = batches(b);
+				for (const edit of m.edits) {
+					const old = b.inbox[edit.i];
+					check(old && identity(old) === edit.key, "conflict");
+					const patch = edit.artwork
+						? { artwork: edit.artwork }
+						: { title: edit.title, url: edit.url, position: edit.position };
+					const changed = draft({ ...old, ...patch });
+					check(
+						!b.inbox.some(
+							(x) => x !== old && identity(x) === identity(changed),
+						),
+						"conflict",
+					);
+					for (const g of groups)
+						g.rows = g.rows.map((r) =>
+							identity(r) === edit.key ? draft({ ...r, ...patch }) : r,
+						);
+				}
+				rebuild(b, groups);
+			}
 		} else if (m.op === "quick") {
 			const row = entry(m.row);
 			check(compare(row, b.books).kind === "new", "conflict");
 			commit(s, [{ id: uuid(), rev: 0, op: "new", row }]);
 		} else if (m.op === "apply") {
 			check(Array.isArray(m.choices) && m.mode === s.mode);
+			check(m.version === (b.version || "legacy"), "conflict");
 			const items = m.choices.map((c) => {
-				const row = b.inbox[c.i];
+				const raw = b.inbox[c.i];
+				check(raw, "conflict");
+				const { file, review, ratio, ...fields } = raw;
+				const row = entry(fields);
+				check(
+					c.target || c.separate || safeCandidate(raw, b.inbox),
+					"conflict",
+				);
 				check(row && identity(row) === c.key, "conflict");
 				const match = compare(row, b.books);
 				if (c.target) {
 					const t = b.books.find((x) => x.id === c.target);
-					check(t && t.rev === c.rev, "conflict");
+					check(
+						t &&
+							t.rev === c.rev &&
+							!t.archived &&
+							match.kind !== "same" &&
+							!(match.kind === "conflict" && match.book?.id === t.id),
+						"conflict",
+					);
 					return { op: "link", row, id: t.id, rev: t.rev };
 				}
 				check(match.kind === "new" || c.separate, "conflict");
-				return { op: "new", row, id: uuid(), rev: 0, separate: !!c.separate };
+				return {
+					op: "new",
+					row,
+					id: uuid(),
+					rev: 0,
+					separate: !!c.separate,
+					...(s.mode === "local" && ratio ? { ratio } : {}),
+				};
 			});
 			commit(s, items);
-			b.inbox = b.inbox.filter((_, i) => !m.choices.some((c) => c.i === i));
+			const applied = new Set(m.choices.map((c) => c.key));
+			rebuild(
+				b,
+				batches(b).map((g) => ({
+					...g,
+					rows: g.rows.filter((r) => !applied.has(identity(r))),
+				})),
+			);
 		} else if (m.op === "position" || m.op === "complete") {
 			check(
 				typeof m.value === "string" &&
@@ -546,12 +651,18 @@ async function run(m, sender) {
 					id: uuid(),
 					rev: 1,
 					manual: raw.manual === true,
+					ratio: draft({ ...row, ratio: raw.ratio }).ratio || "",
 					position: raw.position || "",
 					completed: raw.completed || "",
 					opened: raw.opened || "",
 				});
 			}
-			stage(b, m.data.inbox);
+			check(
+				Array.isArray(m.data.inbox) && m.data.inbox.length <= 1000,
+				"limit",
+			);
+			for (let i = 0; i < m.data.inbox.length; i += 500)
+				stage(b, m.data.inbox.slice(i, i + 500));
 		} else if (m.op === "tracking") {
 			check(
 				["smart", "open", "manual"].includes(m.track) &&
@@ -581,7 +692,9 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 		(data) => reply({ data }),
 		(e) =>
 			reply({
-				error: ["conflict", "limit", "quota", "denied"].includes(e.message)
+				error: ["conflict", "limit", "quota", "denied", "empty"].includes(
+					e.message,
+				)
 					? e.message
 					: "invalid",
 			}),

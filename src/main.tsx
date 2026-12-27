@@ -372,7 +372,7 @@ function App() {
 		[drawer, menu] = useState(false);
 	const motion =
 		preference ||
-		(data?.demo && location.port === "4284" ? "expressive" : "off");
+		(data?.demo && location.port === "4285" ? "expressive" : "off");
 	function setMotion(value: string) {
 		localStorage.motion = value;
 		pickMotion(value);
@@ -473,7 +473,7 @@ function App() {
 			if (!guard.current) refresh().catch(() => warn("offline"));
 		};
 		load();
-		if (location.port === "4284") {
+		if (location.port === "4285") {
 			window.addEventListener("focus", load);
 			return () => window.removeEventListener("focus", load);
 		}
@@ -1400,7 +1400,7 @@ function App() {
 									{category === 6 && (
 										<>
 											<h2>qRub Companion</h2>
-											{data.demo && location.port === "4284" ? (
+											{data.demo && location.port === "4285" ? (
 												<>
 													<p>
 														{t(
@@ -1439,8 +1439,8 @@ function App() {
 											) : (
 												<p>
 													{t(
-														"Pairing is limited to the 4284 demo.",
-														"Pairing hanya untuk demo 4284.",
+														"Pairing is limited to the 4285 demo.",
+														"Pairing hanya untuk demo 4285.",
 													)}
 												</p>
 											)}

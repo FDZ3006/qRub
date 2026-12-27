@@ -1,0 +1,201 @@
+// This function also runs by value in the isolated world. No extension state,
+// network calls, full-page serialization or traversal into child frames.
+export function readCards(expected, fragment) {
+	const live = !fragment;
+	if (
+		live &&
+		(location.href !== expected || !/^https?:/.test(location.protocol))
+	)
+		return { error: "conflict" };
+	const root = fragment || document;
+	const anchors = root.querySelectorAll("a[href]");
+	if (anchors.length > 3000) return { error: "limit" };
+	const ignore =
+		"nav,footer,header,form,aside,[hidden],[aria-hidden=true],script,style,template";
+	const text = (e) => e?.textContent?.replace(/\s+/g, " ").trim() || "";
+	function address(value) {
+		try {
+			if (!value || value.length > 2048) return "";
+			const url = new URL(value, live ? location.href : undefined);
+			if (!/^https?:$/.test(url.protocol) || url.username || url.password)
+				return "";
+			if (url.hash !== "#resume") url.hash = "";
+			for (const key of [...url.searchParams.keys()])
+				if (
+					!/^(id|series|book|chapter|episode|comic|manga|lang)$/i.test(key) ||
+					!/^[\w.-]{1,64}$/.test(url.searchParams.get(key))
+				)
+					url.searchParams.delete(key);
+			return url.href;
+		} catch {
+			return "";
+		}
+	}
+	const chapterPath =
+		/\/(?:chapter|episode|chapters|episodes|read|ch)(?:[/-]|$)/i;
+	const seriesPath =
+		/\/(?:comics?|series|books?|manga|manhwa|novels?|titles?|webtoons?)\/[^/]+\/?$/i;
+	const groups = new Map(),
+		chapters = [];
+	for (const a of anchors) {
+		if (a.closest(ignore) || (live && !a.getClientRects().length)) continue;
+		const href = address(a.getAttribute("href"));
+		if (!href) continue;
+		const url = new URL(href),
+			label = text(a);
+		if (
+			chapterPath.test(url.pathname) ||
+			url.hash === "#resume" ||
+			/^(?:ch(?:apter)?|ep(?:isode)?)\.?\s*\d/i.test(label)
+		) {
+			chapters.push({ a, href, label });
+			continue;
+		}
+		if (
+			/\.(webp|jpe?g|png|gif|avif)$/i.test(url.pathname) ||
+			(url.pathname === "/" && !url.search)
+		)
+			continue;
+		const known = seriesPath.test(url.pathname);
+		if (
+			!known &&
+			!a.closest("article,li,tr,[role=listitem],.card") &&
+			!a.querySelector("h2,h3,h4,img")
+		)
+			continue;
+		const key = href.replace(/\/$/, "");
+		if (!groups.has(key)) groups.set(key, { links: [], known });
+		groups.get(key).links.push(a);
+	}
+	// Each ancestor can belong to at most one series to supply unscoped evidence.
+	const owners = new Map();
+	for (const [key, g] of groups)
+		for (const a of g.links) {
+			let el = a;
+			for (let i = 0; i < 8 && el; i++, el = el.parentElement)
+				owners.set(el, owners.has(el) && owners.get(el) !== key ? null : key);
+		}
+	const rows = [],
+		byKey = new Map();
+	for (const [key, { links, known }] of groups) {
+		const named =
+			links.find((a) => a.querySelector("h1,h2,h3,h4,h5")) ||
+			links.find((a) => text(a) && !a.querySelector("img")) ||
+			links[0];
+		let card = named;
+		while (
+			card.parentElement &&
+			owners.get(card.parentElement) === key &&
+			!card.matches("article,li,tr,[role=listitem],.card,body,main,section")
+		) {
+			const parent = card.parentElement;
+			if (parent.matches("body,html,main")) break;
+			card = parent;
+		}
+		const img =
+			links.find((a) => a.querySelector("img"))?.querySelector("img") ||
+			card.querySelector("img");
+		const title =
+			text(named.querySelector("h1,h2,h3,h4,h5")) ||
+			text(named) ||
+			img?.getAttribute("alt")?.trim();
+		if (
+			!title ||
+			title.length > 512 ||
+			/^(?:reading|up to date|latest|continue|next|previous|home|bookmarks?)$/i.test(
+				title,
+			) ||
+			/^\d+(?:\.\d+)?\s*\/\s*\d+|^\d+%/.test(title) ||
+			/\d+%Ch\./i.test(title)
+		)
+			continue;
+		if (
+			!known &&
+			!img &&
+			!card.querySelector("h2,h3,h4,h5") &&
+			!chapters.some((c) => card.contains(c.a))
+		)
+			continue;
+		const row = {
+			title,
+			url: address(named.getAttribute("href")),
+			via: live ? "page" : "html",
+			observed: new Date().toISOString(),
+		};
+		if (
+			!known ||
+			(links.length === 1 &&
+				!named.closest("article,li,tr,[role=listitem],.card") &&
+				!named.querySelector("h1,h2,h3,h4,h5")) ||
+			(!named.querySelector("h1,h2,h3,h4,h5") && named.querySelector("img"))
+		)
+			row.review = true;
+		const content = text(card).slice(0, 3000).replace(title, "");
+		if (/Reading/i.test(content)) row.status = "Reading";
+		const last = content.match(/Last Read\s*:?\s*(\d+(?:\.\d+)?)/i);
+		if (last) row.lastRead = last[1];
+		const ratio = content.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+		if (ratio) row.ratio = ratio[0].slice(0, 60);
+		const src =
+			img?.getAttribute("data-src") ||
+			img?.getAttribute("data-original") ||
+			(live && img?.currentSrc) ||
+			img?.getAttribute("src");
+		if (src) {
+			const cover = address(src);
+			if (cover) row.cover = cover;
+			else if (!live && !/^[a-z]+:|^\/\//i.test(src)) {
+				try {
+					const name = decodeURIComponent(
+						src.split(/[?#]/)[0].split("/").pop(),
+					);
+					if (
+						name.length <= 200 &&
+						/^[^/\\]+\.(?:webp|png|jpg|jpeg|avif)$/i.test(name)
+					)
+						row.file = name;
+				} catch {
+					/* Invalid local filename, keep the metadata. */
+				}
+			}
+		}
+		rows.push(row);
+		byKey.set(key, row);
+		if (rows.length > 500) return { error: "limit" };
+	}
+	for (const { a, href, label } of chapters) {
+		let el = a.parentElement,
+			key;
+		while (el && !owners.has(el)) el = el.parentElement;
+		key = owners.get(el);
+		const row = byKey.get(key);
+		if (!row || new URL(key).origin !== new URL(href).origin) continue;
+		const path = new URL(href).pathname;
+		if (
+			seriesPath.test(new URL(key).pathname) &&
+			chapterPath.test(path) &&
+			!path.startsWith(new URL(key).pathname + "/")
+		) {
+			row.review = true;
+			continue;
+		}
+		const num = label.match(
+			/^(?:ch(?:apter)?|ep(?:isode)?)\.?\s*(\d+(?:\.\d+)?)/i,
+		)?.[1];
+		if (!num) continue;
+		if (/Up to Date/i.test(label)) {
+			row.status = "Up to Date";
+			continue;
+		}
+		const resume = /Continue|Resume/i.test(label) || href.endsWith("#resume");
+		if (!resume && !/Latest/i.test(label)) continue;
+		const field = resume ? "resume" : "latestUrl";
+		if (row[field] && row[field] !== href) {
+			row.review = true;
+			continue;
+		}
+		row[field] = href;
+		row[resume ? "next" : "latest"] = num;
+	}
+	return { rows };
+}

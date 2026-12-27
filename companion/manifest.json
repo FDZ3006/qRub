@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "qRub Companion",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "Save reading links, review import batches and resume locally.",
 	"action": { "default_popup": "index.html" },
 	"options_page": "index.html",
@@ -12,6 +12,6 @@
 	"incognito": "not_allowed",
 	"icons": { "128": "icon.png" },
 	"content_security_policy": {
-		"extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; img-src 'self' data:; connect-src http://localhost:4284"
+		"extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; img-src 'self' data:; connect-src http://localhost:4285"
 	}
 }
