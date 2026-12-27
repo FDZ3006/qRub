@@ -1,3 +1,4 @@
+import { Intake } from "./intake.ts";
 import { bridge } from "./bridge.ts";
 import { demoPage, readerScript } from "./demo.ts";
 import { Discovery } from "./discovery.ts";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { readFileSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { Store, personal, check, sha } from "./state.ts";
+import { Store, candidateRoot, personal, check, sha } from "./state.ts";
 import { mutate, view } from "./service.ts";
 import { tick, recover, raster, fetchImage, Slow } from "./covers.ts";
 import { stage, replace, exportData } from "./backup.ts";
@@ -23,13 +24,19 @@ async function body(req: IncomingMessage, max: number) {
 }
 export function serve(store: Store, port: number) {
 	const live = store.root === personal;
+	const candidate =
+		port === 4286 &&
+		(store.root === candidateRoot || store.root.startsWith("/tmp/qrub-"));
+	check(store.root !== candidateRoot || candidate);
 	check(
 		live
-			? port >= 4200 && port <= 4299
-			: port === 0 || port === 4282 || port === 4285,
+			? port !== 4286 && port >= 4200 && port <= 4299
+			: candidate || port === 0 || port === 4282 || port === 4285,
 	);
 	check(store.read().version === 2, "migration-required");
-	const companion = !live && port === 4285 ? bridge(store) : null;
+	const intake = candidate ? new Intake(store) : undefined;
+	const companion =
+		!live && (port === 4285 || candidate) ? bridge(store, intake) : null;
 	recover(store);
 	let dex = new Discovery(store);
 	let preview:
@@ -72,7 +79,7 @@ export function serve(store: Store, port: number) {
 				companion &&
 				req.url === "/companion" &&
 				req.method === "POST" &&
-				host === "localhost:4285"
+				host === "localhost:" + addr.port
 			) {
 				const origin = req.headers.origin;
 				if (
@@ -87,7 +94,7 @@ export function serve(store: Store, port: number) {
 						await companion.handle(
 							origin,
 							req.headers.authorization,
-							JSON.parse((await body(req, 4e6)).toString()),
+							JSON.parse((await body(req, intake ? 16e6 : 4e6)).toString()),
 						),
 					);
 				} catch (e) {
@@ -112,7 +119,7 @@ export function serve(store: Store, port: number) {
 				return send({}, 403);
 			const url = req.url || "";
 			if (req.method === "GET") {
-				if (companion && url.startsWith("/demo/")) {
+				if (!candidate && companion && url.startsWith("/demo/")) {
 					if (url === "/demo/reader.js")
 						return send(readerScript, 200, "text/javascript");
 					const page = demoPage(url, store);
@@ -136,7 +143,13 @@ export function serve(store: Store, port: number) {
 				}
 				if (url === "/api" && req.headers["x-qrub"] === "1") {
 					const s = store.read();
-					return send({ ...view(s), demo: !live, dex: dex.view(s.books) });
+					return send({
+						...view(s),
+						demo: !live && !candidate,
+						candidate,
+						pending: intake?.pending(),
+						dex: dex.view(s.books),
+					});
 				}
 				return send({}, 404);
 			}
@@ -146,6 +159,10 @@ export function serve(store: Store, port: number) {
 				req.headers["x-qrub"] !== "1"
 			)
 				return send({}, 403);
+			if (intake && url === "/api/intake")
+				return send(
+					await intake.handle(JSON.parse((await body(req, 16e6)).toString())),
+				);
 			if (url === "/api/preview") {
 				preview = undefined;
 				const raw = (await body(req, 200e6)).toString();
@@ -168,6 +185,7 @@ export function serve(store: Store, port: number) {
 			}
 			check(url === "/api");
 			const msg = JSON.parse((await body(req, 9e6)).toString());
+			if (candidate && msg.action === "mode") check(msg.value === "off");
 			if (companion && ["pair", "revoke"].includes(msg.action))
 				return send(companion.manage(msg.action === "revoke"));
 			if (msg.action === "cancel") {
@@ -182,6 +200,7 @@ export function serve(store: Store, port: number) {
 						preview.expires > Date.now(),
 					"conflict",
 				);
+				if (intake) check(!intake.pending(), "conflict");
 				replace(store, preview.staged, preview.hash);
 				preview = undefined;
 				images.clear();

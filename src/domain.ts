@@ -144,10 +144,19 @@ export const book = z
 			.optional(),
 		activity: z.number().nonnegative(),
 		cover,
+		unlinkedImports: z.array(hash).max(200).optional(),
 		evidence: z
 			.array(
 				z.strictObject({
 					source: key,
+					signature: hash.optional(),
+					originId: key.optional(),
+					seriesUrl: url.optional(),
+					ratio: short.optional(),
+					manual: z.boolean().optional(),
+					position: label.optional(),
+					completed: label.optional(),
+					opened: label.optional(),
 					edition: short,
 					via: short,
 					observed: short,
@@ -256,6 +265,7 @@ export function shelf(b: Book) {
 			: shelves[g === 0 ? 0 : g <= 10 ? 1 : g <= 49 ? 2 : g <= 99 ? 3 : 4];
 }
 export function step(b: Book) {
+	if (selectedEvidence(b)?.status === "Up to Date" && !b.latest) return null;
 	const source = target(b);
 	const compatible =
 		!b.sources.length || (source && source.edition === b.scope);
@@ -339,4 +349,27 @@ export function estimate(b: Book) {
 		/^\d+$/.test(b.latest ?? "")
 		? l - p
 		: null;
+}
+
+export function selectedEvidence(b: Book) {
+	const active = target(b);
+	if (!active) return;
+	const proofs = b.evidence?.filter(
+		(x) =>
+			x.edition === active.edition &&
+			b.sources.some(
+				(s) =>
+					s.id === x.source &&
+					s.edition === x.edition &&
+					(!x.seriesUrl || s.url === x.seriesUrl),
+			),
+	);
+	return (
+		proofs?.find(
+			(x) => x.source === active.id || x.destination === active.url,
+		) ??
+		(active.id === b.resume
+			? proofs?.find((x) => x.source === b.preferred && !x.destination)
+			: undefined)
+	);
 }

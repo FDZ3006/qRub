@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, randomInt } from "node:crypto";
+import { transfer, type Intake } from "./intake.ts";
 import { z } from "zod";
 import {
 	blank,
@@ -6,6 +7,7 @@ import {
 	key,
 	pointer,
 	target,
+	selectedEvidence,
 	duplicates,
 } from "../src/domain.ts";
 import { entry, cleanLink, type Entry } from "../src/transfer.ts";
@@ -31,7 +33,7 @@ const event = z.strictObject({
 		.min(1)
 		.max(200),
 });
-function safe(url?: string) {
+function safe(url?: string | null) {
 	try {
 		return cleanLink(url || "");
 	} catch {
@@ -41,23 +43,47 @@ function safe(url?: string) {
 export function catalog(s: State) {
 	return s.books.map((b) => {
 		const links = b.sources.map((x) => safe(x.url)).filter(Boolean);
-		const proof = b.evidence?.[0];
+		const proof = selectedEvidence(b);
+		const active = target(b);
+		const series = b.sources.find(
+			(x) => x.id === (proof?.source || b.preferred),
+		);
+		const destination =
+			active &&
+			(active.kind === "resume" ||
+				active.number ||
+				active.url === proof?.destination ||
+				/\/(chapter|read|episode)[/-]/i.test(new URL(active.url).pathname))
+				? active
+				: undefined;
 		return {
 			id: b.id,
 			rev: b.revision,
 			title: b.title,
 			aliases: b.aliases,
 			links,
-			url: links[0] || "",
-			resume: safe(target(b)?.url),
+			url: safe(series?.url || active?.url),
+			resume: safe(destination?.url),
+			ratio: proof?.ratio || "",
+			cover: safe(proof?.cover),
+			observed: proof?.observed || "",
+			latestUrl: safe(proof?.latestUrl),
 			position: b.position || "",
-			edition: b.scope,
+			edition: active?.edition || b.scope,
 			archived: b.archived,
 			via: "web",
-			next: proof?.next || "",
-			latest: b.latest || "",
+			next:
+				destination?.number ||
+				(destination && proof?.destination === destination.url
+					? proof.next
+					: "") ||
+				"",
+			latest:
+				(active?.edition === b.latestScope && !b.stale && b.latest) ||
+				proof?.latest ||
+				"",
 			lastRead: proof?.read || "",
-			status: b.status,
+			status: proof?.status || b.status,
 			anchors: b.anchors || [],
 			opened: b.opened?.label || "",
 			completed: b.completed?.label || "",
@@ -243,18 +269,26 @@ export async function apply(
 	});
 	return e.id;
 }
-export function bridge(store: Store) {
+export function bridge(store: Store, intake?: Intake) {
 	let code = "",
 		expires = 0,
 		attempts = 0,
 		profile = "";
 	const clients = new Map<
 		string,
-		{ origin: string; profile: string; until: number; client: string }
+		{
+			confirmed: boolean;
+			origin: string;
+			profile: string;
+			until: number;
+			client: string;
+		}
 	>();
 	return {
 		manage(revoke: boolean) {
-			clients.clear();
+			if (revoke || !intake) clients.clear();
+			for (const [k, v] of clients)
+				if (!v.confirmed || v.until < Date.now()) clients.delete(k);
 			attempts = 0;
 			profile = store.read().generation;
 			code = revoke ? "" : String(randomInt(1e7, 1e8));
@@ -280,9 +314,17 @@ export function bridge(store: Store) {
 				clients.set(sha(token), {
 					origin,
 					profile,
-					until: Date.now() + 86400000,
+					confirmed: !intake,
+					until: intake ? expires : Date.now() + 86400000,
 					client: m.client,
 				});
+				if (intake)
+					return {
+						profile,
+						token,
+						count: store.read().books.length,
+						name: "Personal",
+					};
 				return { profile, token, books: catalog(store.read()), name: "Demo" };
 			}
 			const m = z
@@ -290,6 +332,8 @@ export function bridge(store: Store) {
 					profile: key,
 					client: z.uuid(),
 					event: event.optional(),
+					confirm: z.literal(true).optional(),
+					transfer: transfer.optional(),
 				})
 				.parse(raw);
 			const c = clients.get(sha(auth));
@@ -302,6 +346,37 @@ export function bridge(store: Store) {
 					Date.now() < c.until,
 				"denied",
 			);
+			if (intake) {
+				if (m.confirm) {
+					check(!c.confirmed && !m.event, "denied");
+				}
+				check(
+					(c.confirmed || m.confirm) &&
+						!m.event?.items.some(
+							(i) =>
+								!["position", "complete"].includes(i.op) || i.row || i.anchor,
+						),
+					"denied",
+				);
+				if (m.transfer) {
+					check(!m.event);
+					await intake.preview(
+						m.transfer.data,
+						generation,
+						() => clients.get(sha(auth)) === c && c.until > Date.now(),
+					);
+				}
+				check(
+					clients.get(sha(auth)) === c &&
+						c.until > Date.now() &&
+						store.read().generation === generation,
+					"denied",
+				);
+				if (m.confirm) {
+					c.confirmed = true;
+					c.until = Date.now() + 86400000;
+				}
+			}
 			const ack = m.event
 				? await apply(
 						store,
@@ -309,7 +384,7 @@ export function bridge(store: Store) {
 						() => clients.get(sha(auth)) === c && c.until > Date.now(),
 					)
 				: null;
-			return { ack, books: catalog(store.read()) };
+			return { ack, pending: intake?.pending(), books: catalog(store.read()) };
 		},
 	};
 }

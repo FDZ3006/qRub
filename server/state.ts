@@ -14,6 +14,7 @@ import { z } from "zod";
 import { book, key, type Book } from "../src/domain.ts";
 
 export const privateDir = resolve(import.meta.dirname, "../../private");
+export const candidateRoot = join(privateDir, "runtime/qrub-candidate-041");
 export const personal = join(privateDir, "runtime/qrub-data");
 export const work = join(privateDir, "work/QRUB-001");
 export const sha = (data: string | Buffer) =>
@@ -119,7 +120,8 @@ export class Store {
 	constructor(root: string, create = false) {
 		this.root = root;
 		check(
-			root === personal ||
+			root === candidateRoot ||
+				root === personal ||
 				root.startsWith(work + "/stage-") ||
 				root.startsWith("/tmp/qrub-"),
 		);

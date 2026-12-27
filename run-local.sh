@@ -5,7 +5,18 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(dirname -- "$here")
 if [[ -f "$root/private/runtime/env.sh" ]]; then source "$root/private/runtime/env.sh"; fi
 cd "$here"
-mode=${1:---personal}
+mode=${1:---candidate}
+if [[ $mode == --candidate ]]; then
+  test -s build/index.html
+  folder="$root/private/runtime/qrub-candidate-041"
+  test "$(realpath "$root/private/runtime")" = "$root/private/runtime"
+  test ! -L "$folder"
+  mkdir -p -m 700 "$folder"
+  exec 9<"$folder"
+  flock -n 9 || { echo "Candidate already running."; exit 1; }
+  export QRUB_CANDIDATE_LAUNCHER=1
+  exec node server/candidate.ts
+fi
 port=4273
 case "$mode" in
   --demo) port=4282 ;;
