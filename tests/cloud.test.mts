@@ -7,7 +7,21 @@ import { library } from "../beta/library.mjs";
 test("database isolates owners and rejects stale or cross-origin writes", async () => {
 	const db = fixtureDB();
 	const origin = "https://example.org";
-	const payload = gzipSync(JSON.stringify({ books: 55 })).toString("base64");
+	const payload = gzipSync(
+		JSON.stringify({
+			revision: 1,
+			meta: {},
+			files: {},
+			state: {
+				books: [],
+				history: [],
+				unassigned: [],
+				version: 2,
+				generation: "fixture",
+				mode: "off",
+			},
+		}),
+	).toString("base64");
 	const call = (
 		method = "GET",
 		owner = "a",
@@ -39,6 +53,8 @@ test("database isolates owners and rejects stale or cross-origin writes", async 
 		(await call("PUT", "a", "new", "a", origin, "A".repeat(1600001))).status,
 		413,
 	);
+	for (const bad of ["H4sI", gzipSync("{}").toString("base64")])
+		assert.equal((await call("PUT", "a", "new", "a", origin, bad)).status, 400);
 	const created = await call("PUT");
 	assert.equal(created.status, 200);
 	const version = created.headers.get("x-revision");

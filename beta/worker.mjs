@@ -1,3 +1,4 @@
+import { authenticate, within } from "./auth.mjs";
 import { library } from "./library.mjs";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 let issuerCache, keys;
@@ -6,7 +7,7 @@ const headers = {
 	"referrer-policy": "no-referrer",
 	"x-content-type-options": "nosniff",
 	"content-security-policy":
-		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
 };
 async function identity(request, env, resolve) {
 	const issuer = env.ACCESS_ISSUER;
@@ -47,6 +48,7 @@ async function identity(request, env, resolve) {
 		subject: Array.from(new Uint8Array(digest), (x) =>
 			x.toString(16).padStart(2, "0"),
 		).join(""),
+		issued: p.iat * 1000,
 		expires: p.exp * 1000,
 	};
 }
@@ -54,18 +56,37 @@ export default {
 	async fetch(request, env) {
 		const url = new URL(request.url);
 		const denied = new Response(null, { status: 403, headers });
-		if (
-			url.origin !== env.BETA_ORIGIN ||
-			url.protocol !== "https:" ||
-			(url.pathname !== "/library" && request.method !== "GET")
-		)
+		if (url.origin !== env.BETA_ORIGIN || url.protocol !== "https:")
 			return denied;
 		try {
-			const user = await identity(request, env);
+			const enabled = env.AUTH_MODE && env.AUTH_MODE !== "access";
+			if (!enabled && url.pathname !== "/library" && request.method !== "GET")
+				return denied;
+			const user = enabled
+				? await authenticate(request, env, headers, () =>
+						identity(request, env),
+					)
+				: await identity(request, env);
+			if (user instanceof Response) return user;
+			if (
+				enabled &&
+				url.pathname === "/library" &&
+				["PUT", "DELETE"].includes(request.method) &&
+				!(await within(env.DB, "write:" + user.subject, 30))
+			)
+				return new Response(null, { status: 429, headers });
 			if (url.pathname === "/library")
 				return library(request, env.DB, user.subject, headers);
 			if (url.pathname === "/session")
-				return Response.json({ ...user, sync: !!env.DB }, { headers });
+				return Response.json(
+					{
+						subject: user.subject,
+						expires: user.expires,
+						auth: user.auth,
+						sync: !!env.DB,
+					},
+					{ headers },
+				);
 			if (url.pathname === "/demo") url.pathname = "/";
 			if (
 				url.pathname !== "/" &&

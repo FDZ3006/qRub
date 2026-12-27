@@ -5,6 +5,7 @@ import {
 	start,
 	profile,
 	demo,
+	authMode,
 	localPreview,
 } from "./runtime.ts";
 import {
@@ -1200,7 +1201,19 @@ function App() {
 												? t("My library", "Koleksi saya")
 												: t("Try demo", "Coba demo")}
 										</a>
-										{!localPreview && (
+										{authMode === "link" && (
+											<form method="post" action="/auth/link">
+												<button>
+													{t("Link Google account", "Hubungkan akun Google")}
+												</button>
+											</form>
+										)}
+										{authMode === "google" && (
+											<form method="post" action="/auth/logout">
+												<button>{t("Sign out", "Keluar")}</button>
+											</form>
+										)}
+										{!localPreview && authMode !== "google" && (
 											<a href="/cdn-cgi/access/logout">
 												{t("Sign out", "Keluar")}
 											</a>

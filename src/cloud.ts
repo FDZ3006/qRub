@@ -14,7 +14,7 @@ export function account(subject: string) {
 			r.ok,
 			r.status === 409 || r.status === 403
 				? "conflict"
-				: r.status === 413
+				: r.status === 413 || r.status === 429
 					? "limit"
 					: "offline",
 		);

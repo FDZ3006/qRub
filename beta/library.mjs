@@ -48,6 +48,7 @@ export async function library(request, db, owner, headers) {
 			/[^A-Za-z0-9+/=]/.test(text)
 		)
 			return reply(400);
+		if (!(await validSnapshot(text))) return reply(400);
 		const next = crypto.randomUUID();
 		const write =
 			expected === "new"
@@ -65,5 +66,57 @@ export async function library(request, db, owner, headers) {
 		return result.meta.changes === 1 ? reply(200, null, next) : reply(409);
 	} catch {
 		return reply(503);
+	}
+}
+
+// Bound inflation before parsing. The client additionally validates the full
+// book schema, history and asset hashes when opening a snapshot.
+async function validSnapshot(encoded) {
+	try {
+		const raw = atob(encoded);
+		if (raw.length > 1200000 || btoa(raw) !== encoded) return false;
+		const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+		const reader = new Blob([bytes])
+			.stream()
+			.pipeThrough(new DecompressionStream("gzip"))
+			.getReader();
+		let size = 0;
+		const decoder = new TextDecoder("utf-8", { fatal: true });
+		const parts = [];
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > 24000000) {
+				await reader.cancel();
+				return false;
+			}
+			parts.push(decoder.decode(value, { stream: true }));
+		}
+		parts.push(decoder.decode());
+		const { revision, meta, files, state } = JSON.parse(parts.join(""));
+		const record = (v) => v && typeof v === "object" && !Array.isArray(v);
+		return (
+			Number.isSafeInteger(revision) &&
+			revision > 0 &&
+			record(meta) &&
+			record(files) &&
+			state.mode === "off" &&
+			[1, 2].includes(state.version) &&
+			typeof state.generation === "string" &&
+			Array.isArray(state.books) &&
+			state.books.length <= 5000 &&
+			Array.isArray(state.history) &&
+			state.history.length <= 30000 &&
+			Array.isArray(state.unassigned) &&
+			state.books.every(
+				(b) =>
+					typeof b.id === "string" &&
+					typeof b.title === "string" &&
+					record(b.cover),
+			)
+		);
+	} catch {
+		return false;
 	}
 }
