@@ -61,6 +61,7 @@ async function identity(request, env, resolve) {
 export default {
 	async fetch(request, env) {
 		const url = new URL(request.url);
+		let stage = "access";
 		const denied = new Response(null, { status: 403, headers });
 		if (url.origin !== env.BETA_ORIGIN || url.protocol !== "https:")
 			return denied;
@@ -81,8 +82,14 @@ export default {
 			if (!enabled && url.pathname !== "/library" && request.method !== "GET")
 				return denied;
 			const user = enabled
-				? await authenticate(request, env, headers, () =>
-						identity(request, env),
+				? await authenticate(
+						request,
+						env,
+						headers,
+						() => identity(request, env),
+						(step) => {
+							stage = step;
+						},
 					)
 				: await identity(request, env);
 			if (user instanceof Response) return user;
@@ -128,7 +135,9 @@ export default {
 				].includes(url.pathname)
 			)
 				return new Response(
-					'<!doctype html><meta charset="utf-8"><title>qRub</title><h1>Sign-in could not finish</h1><p>Your library has not been replaced. Return to qRub and try again with a fresh Access session.</p><a href="/">Return to qRub</a>',
+					'<!doctype html><meta charset="utf-8"><title>qRub</title><h1>Sign-in could not finish</h1><p>Step: ' +
+						stage +
+						'</p><p>Your library has not been replaced. Return to qRub and try again with a fresh Access session.</p><a href="/">Return to qRub</a>',
 					{
 						status: 403,
 						headers: {

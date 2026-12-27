@@ -49,7 +49,7 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	const token = (sub, iss, aud, nonce = "") =>
 		new SignJWT({ nonce, email: "reader@example.org", email_verified: true })
 			.setProtectedHeader({ alg: "RS256", kid: "test" })
-			.setIssuedAt()
+			.setIssuedAt(Math.floor(Date.now() / 1000) + (aud === "app" ? 2 : 0))
 			.setExpirationTime("10m")
 			.setIssuer(iss)
 			.setAudience(aud)
@@ -63,7 +63,7 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 		if (String(url) === "https://oauth2.googleapis.com/token") {
 			assert.equal(
 				createHash("sha256")
-					.update(opts.body.get("code_verifier"))
+					.update(new URLSearchParams(opts.body).get("code_verifier"))
 					.digest("base64url"),
 				challenge,
 			);

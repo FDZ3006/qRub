@@ -38,7 +38,13 @@ export async function within(db, key, max) {
 		.run();
 	return result.meta.changes === 1;
 }
-export async function authenticate(req, env, headers, access) {
+export async function authenticate(
+	req,
+	env,
+	headers,
+	access,
+	progress = () => {},
+) {
 	const {
 		DB: db,
 		AUTH_MODE: mode,
@@ -181,15 +187,20 @@ export async function authenticate(req, env, headers, access) {
 				url.searchParams.getAll("state").length === 1 &&
 				!url.searchParams.has("error"),
 		);
+		progress("transaction");
 		const txn = await sql(
 			"DELETE FROM login_attempts WHERE digest=? AND browser=? AND expires>? AND google='' RETURNING *",
 			await digest(state),
 			await digest(browser),
 			now,
 		).first();
-		check(txn && (!txn.proof || txn.proof === (await proof())));
+		check(txn);
+		progress("access-session");
+		check(!txn.proof || txn.proof === (await proof()));
+		progress("google-exchange");
 		const resp = await fetch("https://oauth2.googleapis.com/token", {
 			method: "POST",
+			headers: { "content-type": "application/x-www-form-urlencoded" },
 			redirect: "error",
 			signal: AbortSignal.timeout(8000),
 			body: new URLSearchParams({
@@ -199,16 +210,31 @@ export async function authenticate(req, env, headers, access) {
 				redirect_uri,
 				code_verifier: txn.verifier,
 				grant_type: "authorization_code",
-			}),
+			}).toString(),
 		});
-		check(resp.ok);
+		if (!resp.ok) {
+			const { error } = await resp.json();
+			if (
+				[
+					"invalid_client",
+					"invalid_grant",
+					"redirect_uri_mismatch",
+					"invalid_request",
+				].includes(error)
+			)
+				progress("google-" + error);
+			throw Error("exchange");
+		}
+		progress("google-signature");
 		const { payload: p } = await jwtVerify((await resp.json()).id_token, keys, {
 			issuer: ["https://accounts.google.com", "accounts.google.com"],
 			audience: client_id,
 			algorithms: ["RS256"],
 			requiredClaims: ["exp", "iat", "nonce", "sub"],
 			maxTokenAge: "10m",
+			clockTolerance: 30,
 		});
+		progress("google-claims");
 		check(
 			p.nonce === txn.nonce &&
 				p.aud === client_id &&
@@ -223,6 +249,7 @@ export async function authenticate(req, env, headers, access) {
 		);
 		google = await digest("https://accounts.google.com|" + p.sub);
 		if (txn.proof) {
+			progress("confirmation");
 			const ticket = random();
 			await sql(
 				"INSERT INTO login_attempts VALUES(?,?,?,?,?,?,?)",
