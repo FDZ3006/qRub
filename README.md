@@ -2,7 +2,7 @@
 
 A local reading library for saving links and tracking reading positions across editions. Find a title by alias, resume on its original site and correct a position without marking a chapter complete.
 
-Start with [Companion installation and limits](docs/COMPANION.md) or [development setup](docs/DEVELOPMENT_SETUP.md). This candidate targets standalone use and a disposable demo. Keep existing personal installations on their original build.
+Start with [Companion installation and limits](docs/COMPANION.md) or [development setup](docs/DEVELOPMENT_SETUP.md). The isolated personal candidate runs on http://localhost:4286 with a persistent library. Start with [Companion import](docs/ALPHA.md) to preview a standalone backup. Keep existing personal installations on their original build.
 
 - [Visual decisions](DESIGN.md)
 - [Scope, data and trade-offs](docs/STATUS.md)

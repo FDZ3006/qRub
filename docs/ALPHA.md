@@ -1,5 +1,13 @@
 # Daily use
 
+## Import Companion into the personal candidate
+
+Start at http://localhost:4286. Choose Import Companion on the empty home page or under Settings → Companion. Select a standalone qrub-companion.json file up to 15 MB. Preview reads saved books only. The summary excludes inbox and pending edits. Keep your original backup until you verify the result.
+
+Review flagged rows. Compare the series address, edition, actual destination and counts before choosing Save selection. Safe rows start selected. Defer leaves a row for later review. A preview persists locally until applied or discarded. Finish or discard the current preview before sending another one. Reopen Import Companion → Last import to undo entries untouched since the last batch. Check protected edits individually.
+
+Source ratios stay visible even without a saved position. Optionally use compatible Asura ratios as imported positions on new series. A matching latest value or an explicit caught-up ratio is required. Check the source before enabling this. A manually cleared position stays empty. Continue opens the stored destination even if the chapter differs from your correction. A caught-up item without that link opens the series. Reimports can add evidence without replacing the preferred destination. Inspect other records and change the selected link explicitly when needed.
+
 ## Browse the collection
 
 Choose **20 per page** or **Continuous scroll**. Search, filters and sort apply to all matching records. A new query, filter or order returns to page one. Use the arrows above the grid or the numbered controls below it. With the keyboard, Tab to a page and press Enter or Space. The next view starts at the result range. Escape closes details and restores focus. Searches stay in memory.
@@ -22,6 +30,6 @@ Quick save accepts a single title or HTTP(S) link. For a batch, choose Import ti
 
 ## Change artwork
 
-Use the image button on the card or choose Cover in the menu. Keyboard focus and hover reveal the controls. Touch devices keep them visible. If a candidate awaits review, the cover shortcut goes directly to that review. A text fallback can also indicate a pending or failed image. Check details for status. Pick, drop or paste a JPEG, PNG or WebP up to 6 MB that you may use. Settings → Covers → Upload multiple covers accepts up to 40 files. Review exact filename suggestions, choose other unlocked targets or skip. Apply saves one at a time. If a file fails, earlier saves remain and the remaining rows stay available. Uploaded files are normalized and included in portable backups.
+Use the image button on the card or choose Cover in the menu. Keyboard focus and hover reveal the controls. Touch devices keep them visible. If a candidate awaits review, the cover shortcut goes directly to that review. A text fallback can also indicate a pending or failed image. Check details for status. Pick, drop or paste a JPEG, PNG or WebP up to 6 MB that you may use. Settings → Covers → Upload multiple covers accepts up to 100 files. Review exact filename suggestions, choose other unlocked targets or skip. Apply saves one at a time. If a file fails, earlier saves remain and the remaining rows stay available. Uploaded files are normalized and included in portable backups.
 
-In personal mode Settings offers optional MangaDex lookup. Try selected titles first. Confirm a choice only after checking the title, year, language and artwork. Pause or disable online use at any time. Requeue failed lookups after the waiting period. Previously chosen references remain. Open Library works independently. Both services can see your IP. Online images require connectivity. Arbitrary HTTPS image links are text references. See [provider limits](STATUS.md) and [backup instructions](HANDOFF.md).
+The candidate keeps providers offline. In the older online-capable build Settings offers optional MangaDex lookup. Try selected titles first. Confirm a choice only after checking the title, year, language and artwork. Pause or disable online use at any time. Requeue failed lookups after the waiting period. Previously chosen references remain. Open Library works independently. Both services can see your IP. Online images require connectivity. Arbitrary HTTPS image links are text references. See [provider limits](STATUS.md) and [backup instructions](HANDOFF.md).

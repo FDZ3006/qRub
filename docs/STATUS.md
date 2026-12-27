@@ -12,6 +12,8 @@ Version 1 uses SQLite user_version, a checked singleton JSON aggregate and a sep
 
 ## Current candidate
 
+QRUB-004.1 targets a single isolated persistent library. The intake planner validates standalone qrub-1 files and version 1 paired transfers. Decisions bind to the current generation, library state and draft ID. Matching checks series addresses, edition and ownership of other links. Ambiguous names and chapter-only links require review. Changed evidence can be added to existing sources without overwriting corrections, archived records, preferred links or locked artwork. The latest batch supports rollback of unchanged rows. Synthetic rehearsals cover overlap, aliases, stale decisions, capacity rollback, restart, explicit pairing and portable migration. Real data, native browser grants and site-specific navigation still require user testing. No live database transition or hosted service is included.
+
 Gallery uses frame-based motion and a stable root gutter. Cards and List keep explicit reading controls. The extension keeps standalone records separate from each web generation. Web owns paired edits. Browser diagnostics and Linux fixtures establish implementation behavior only. Native Windows permission prompts, real clipboard fidelity and Opera GX remain acceptance gates.
 
 ## Data dictionary

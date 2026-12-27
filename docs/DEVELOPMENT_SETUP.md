@@ -21,21 +21,21 @@ Use Linux Node 24.24 and npm 11 with the prepared Bash environment. From the wor
 
 ```bash
 source private/runtime/env.sh
-cd alpha4
+cd alpha41
 npm run typecheck
 npm run lint
 npm test
 npm run build
 npm run browser
 npm run companion
-bash run-local.sh --preview
+bash run-local.sh --candidate
 ```
 
 For a new checkout, provision the runtime first and run the dependency and browser setup above before the checks. The local Bash helper is workspace-specific. A compatible Linux environment with the browser cache variable and required libraries also works. The candidate serves built HTML and referenced bundles from build/. Preserve dist/ for existing processes. Rebuild with the server stopped after client changes. Never use a filesystem server on the workspace root. Avoid installing global tools.
 
-The linked alpha4 worktree uses port 4285 and its own build directory. Stop only that preview before rebuilding. See [Companion](COMPANION.md) for the optional full browser runtime. Do not launch a personal profile for tests.
+The linked alpha41 worktree uses port 4286 and its own build directory. Stop only that candidate before rebuilding. See [Companion](COMPANION.md) for the optional full browser runtime. Do not launch a personal profile for tests.
 
-Unit tests use disposable Linux temporary roots. Browser tests start a dedicated synthetic fixture on an ephemeral port, without the live provider worker. They write synthetic captures outside the repository under the workspace QA directory private/work/QRUB-004/latest. Run against the current build. The original smoke fixture is independent. Neither test command initializes, restores or resets a personal profile.
+Unit tests use disposable Linux temporary roots. Browser tests start a dedicated synthetic fixture on an ephemeral port, without the live provider worker. They write synthetic captures outside the repository under the workspace QA directory private/work/QRUB-004.1/latest. Run against the current build. The original smoke fixture is independent. Neither test command initializes, restores or resets a personal profile.
 
 ## Independent checkout
 

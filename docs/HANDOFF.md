@@ -2,9 +2,11 @@
 
 ## Candidate and isolation
 
-Use the linked alpha4 checkout. Build only with its preview stopped. From the prepared workspace root run `bash alpha4/run-local.sh --preview` and check http://localhost:4285/health. The fixture creates a guarded temporary SQLite library and local images. Reload preserves the running state. A new process starts a separate synthetic profile and revokes pairing. The extension retains its standalone records and profile-specific queues. See [Companion](COMPANION.md).
+Build from the alpha41 checkout with its server stopped. From the prepared workspace root run `bash alpha41/run-local.sh --candidate` and check http://localhost:4286/health. The default launch also selects this candidate. Keep the original personal writer and older previews unchanged. Never expose this listener through a tunnel or proxy.
 
-Leave the older personal service and prior previews unchanged. Their serving roots are project/dist, alpha2/dist, alpha2/build and alpha3/build. Do not rebuild or switch them during candidate work.
+The candidate holds a writer lock on its own private/runtime/qrub-candidate-041 directory. It starts empty and reopens the same SQLite database. Keep backups and exports private. Each Companion apply or undo first verifies a local snapshot. The separate intake table holds one pending review, the latest batch undo IDs and a retry receipt bound to the current generation. Preview content and snapshot files can contain sensitive links. Snapshots accumulate locally. Monitor disk space.
+
+Settings → Import & export → portable writes an unencrypted web package to the candidate exports directory. Copy it to a protected location. To rehearse recovery use a separate empty installation, verify the preview counts and assets, then confirm replacement there. Web restore replaces all records and rotates the generation. A portable export excludes intake drafts, undo IDs and client queues. Finish these first. Use Import Companion for additive changes. See [Companion](COMPANION.md) for pairing and recovery.
 
 ## Personal transition gate
 

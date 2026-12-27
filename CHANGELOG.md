@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added an isolated persistent web candidate on port 4286 and Companion 0.4.1. Preview standalone backups or paired submissions, check changes by source and undo untouched rows from the last batch.
+- Separated source indicators from saved positions and resume links. Added local cover matching by saved image filename, explicit pairing confirmation and offline correction recovery.
+
 - Companion 0.4.0 adds on-demand collection capture, shared saved-page and paste recognition, independent batch removal, local cover matching and editable import review. The new isolated demo uses port 4285. Keep the previous demo and its queues separate.
 - Review incomplete matches and verify Windows browser behavior before relying on site compatibility.
 

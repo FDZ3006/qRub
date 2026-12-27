@@ -17,3 +17,7 @@ In Appearance, Off preserves a still gallery. Subtle and Expressive scale visibl
 ## Companion collection review
 
 Prioritize capture in the toolbar popup. Show the current profile, library size and pending draft count separately. Once a batch exists, collapse the alternative inputs and bring destination, selection and confirmation into view. Keep destructive batch actions in Manage batches. Use two columns for full-page review and a single column in the popup. Show the source domain and chapter evidence first, with full URLs and local image replacement in expandable details. Preserve the distinction between a source observation and an edited position.
+
+## Personal candidate
+
+Keep the empty-library action visible without pairing. Lead with the destination and projected library size. Show selected changes, references and actual uploads separately. Keep exceptions open and safe rows collapsible. Display the source observation beside the real resume target and distinguish manual positions from both. Preserve the gallery geometry for reference-only covers.
