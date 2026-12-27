@@ -1598,3 +1598,49 @@ aside a:hover {
 .syncPrefs details {
 	margin-top: 16px;
 }
+.top .accountTrigger {
+	anchor-name: --account;
+	border-radius: 50%;
+	width: 44px;
+	flex: none;
+	background: var(--wash);
+	color: var(--accent);
+	font-size: 17px;
+	font-weight: 750;
+}
+#accountPanel {
+	position: fixed;
+	inset: 72px 4vw auto auto;
+	margin: 0;
+	width: min(290px, 92vw);
+	padding: 8px;
+	color: var(--ink);
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	box-shadow: 0 10px 32px var(--shadow);
+}
+@supports (top: anchor(bottom)) {
+	#accountPanel {
+		position-anchor: --account;
+		top: calc(anchor(bottom) + 8px);
+		right: anchor(right);
+	}
+}
+.accountIdentity {
+	display: grid;
+	gap: 2px;
+	padding: 10px 12px 14px;
+	border-bottom: 1px solid var(--line);
+	margin-bottom: 6px;
+	overflow-wrap: anywhere;
+}
+#accountPanel .accountIdentity small {
+	color: var(--muted);
+}
+#accountPanel :is(button, a) {
+	width: 100%;
+	justify-content: flex-start;
+	padding: 10px 12px;
+	gap: 12px;
+}

@@ -175,6 +175,14 @@ try {
 		web.getByRole("button", { name, exact: true }).first();
 	await web.goto(origin);
 	await button("Import Companion").waitFor();
+	for (const width of [390, 1280]) {
+		await web.setViewportSize({ width, height: 820 });
+		await button("Account").click();
+		await web.locator("#accountPanel").getByText("Sign out").waitFor();
+		await shot(web, "account" + width);
+		await web.keyboard.press("Escape");
+		await web.locator("#accountPanel").waitFor({ state: "hidden" });
+	}
 	const target = await ui.evaluate(async () => {
 		const [tab] = await chrome.tabs.query({
 			active: true,

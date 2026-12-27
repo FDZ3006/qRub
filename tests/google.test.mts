@@ -148,7 +148,8 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	const body =
 		"ticket=" +
 		(await confirmation.text()).match(/name="ticket" value="([\w-]+)"/)[1];
-	const confirm = () => call("/auth/confirm", browser, "POST", body);
+	const confirm = () =>
+		call("/auth/confirm", browser + "; " + first(confirmation), "POST", body);
 	assert.equal(
 		(
 			await call(
@@ -169,6 +170,20 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	env.AUTH_MODE = "google";
 	assertion = "";
 	const session = first(linked);
+	const display = linked.headers
+		.getSetCookie()
+		.find((c) => c.startsWith("__Host-qrub-display="))
+		.split(";")[0];
+	assert.ok(!display.includes("reader"));
+	assert.equal(
+		(await (await call("/session", session + "; " + display)).json()).email,
+		"reader@example.org",
+	);
+	assert.equal((await call("/session", display)).status, 403);
+	assert.match(
+		await (await call("/")).text(),
+		/Sign in to qRub.*Continue with Google/s,
+	);
 	assert.match(
 		linked.headers.getSetCookie()[0],
 		/^__Host-qrub=.+; Path=\/; Secure; HttpOnly; SameSite=Lax/,
@@ -200,7 +215,26 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	subject = "g2";
 	assert.equal((await login()).status, 403);
 	env.REGISTRATION = "open";
-	const second = first(await login());
+	const direct = await login();
+	const second = first(direct);
+	assert.equal(
+		(await (await call("/session", second + "; " + display)).json()).email,
+		undefined,
+	);
+	assert.equal(
+		(
+			await (
+				await call(
+					"/session",
+					direct.headers
+						.getSetCookie()
+						.map((c) => c.split(";")[0])
+						.join("; "),
+				)
+			).json()
+		).email,
+		"reader@example.org",
+	);
 	const id = (await (await call("/session", second)).json()).subject;
 	assert.notEqual(id, owner);
 	for (const method of ["GET", "PUT", "DELETE"])

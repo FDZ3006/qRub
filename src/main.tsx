@@ -10,6 +10,7 @@ import {
 	profile,
 	demo,
 	authMode,
+	accountEmail,
 	notifyLogout,
 	localPreview,
 } from "./runtime.ts";
@@ -22,6 +23,9 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+	CircleUserRound,
+	LogOut,
+	RefreshCw,
 	House,
 	Library,
 	Heart,
@@ -455,6 +459,7 @@ function App() {
 		}>();
 	const [reference, setRef] = useState(""),
 		[tab, section] = useState("progress");
+	const accountPanel = useRef<HTMLDivElement>(null);
 	const guard = useRef(false),
 		version = useRef(0),
 		retry = useRef<(() => void) | null>(null),
@@ -1266,27 +1271,6 @@ function App() {
 												? t("My library", "Koleksi saya")
 												: t("Try demo", "Coba demo")}
 										</a>
-										{!demo && authMode === "link" && (
-											<form method="post" action="/auth/link">
-												<button type="submit">
-													{t("Link Google account", "Hubungkan akun Google")}
-												</button>
-											</form>
-										)}
-										{authMode === "google" && (
-											<form
-												onSubmit={notifyLogout}
-												method="post"
-												action="/auth/logout"
-											>
-												<button type="submit">{t("Sign out", "Keluar")}</button>
-											</form>
-										)}
-										{!localPreview && authMode !== "google" && (
-											<a onClick={notifyLogout} href="/cdn-cgi/access/logout">
-												{t("Sign out", "Keluar")}
-											</a>
-										)}
 									</>
 								)}
 							</aside>
@@ -1330,6 +1314,92 @@ function App() {
 						>
 							{idn ? "EN" : "ID"}
 						</button>
+						{beta && !localPreview && (
+							<>
+								<button
+									type="button"
+									className="accountTrigger"
+									aria-label={t("Account", "Akun")}
+									title={t("Account", "Akun")}
+									popoverTarget="accountPanel"
+									onClick={() => menu(false)}
+								>
+									{accountEmail ? (
+										accountEmail.charAt(0).toUpperCase()
+									) : (
+										<CircleUserRound />
+									)}
+								</button>
+								<div
+									popover="auto"
+									id="accountPanel"
+									ref={accountPanel}
+									role="dialog"
+									aria-label={t("Account", "Akun")}
+								>
+									<div className="accountIdentity">
+										<strong>
+											{accountEmail.split("@")[0] ||
+												(authMode === "google"
+													? t("Google account", "Akun Google")
+													: t("Account", "Akun"))}
+										</strong>
+										{accountEmail && <small>{accountEmail}</small>}
+									</div>
+									{!demo && data?.syncMode && (
+										<button
+											type="button"
+											onClick={() => {
+												accountPanel.current?.hidePopover();
+												navigate("Settings");
+												choose(4);
+											}}
+										>
+											<RefreshCw />
+											{data.syncMode === "account"
+												? t("Cloud sync on", "Sinkronisasi aktif")
+												: t("Storage & sync", "Penyimpanan & sinkronisasi")}
+										</button>
+									)}
+									<button
+										type="button"
+										onClick={() => {
+											accountPanel.current?.hidePopover();
+											navigate("Settings");
+											choose(0);
+										}}
+									>
+										<Settings />
+										{t("Settings")}
+									</button>
+									{!demo && authMode === "link" && (
+										<form method="post" action="/auth/link">
+											<button type="submit">
+												{t("Link Google account", "Hubungkan akun Google")}
+											</button>
+										</form>
+									)}
+									{authMode === "google" && (
+										<form
+											onSubmit={notifyLogout}
+											method="post"
+											action="/auth/logout"
+										>
+											<button type="submit">
+												<LogOut />
+												{t("Sign out", "Keluar")}
+											</button>
+										</form>
+									)}
+									{!localPreview && authMode !== "google" && (
+										<a onClick={notifyLogout} href="/cdn-cgi/access/logout">
+											<LogOut />
+											{t("Sign out", "Keluar")}
+										</a>
+									)}
+								</div>
+							</>
+						)}
 					</header>
 					{beta && demo && (
 						<div className="sampleNotice">

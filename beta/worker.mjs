@@ -109,6 +109,7 @@ export default {
 						subject: user.subject,
 						expires: user.expires,
 						auth: user.auth,
+						email: user.email,
 						sync: !!env.DB,
 					},
 					{ headers },

@@ -1,9 +1,16 @@
-import { base64url, createRemoteJWKSet, jwtVerify } from "jose";
+import {
+	EncryptJWT,
+	jwtDecrypt,
+	base64url,
+	createRemoteJWKSet,
+	jwtVerify,
+} from "jose";
 const keys = createRemoteJWKSet(
 	new URL("https://www.googleapis.com/oauth2/v3/certs"),
 );
 const day = 86400000;
 const sid = "__Host-qrub";
+const display = "__Host-qrub-display";
 const flow = "__Host-qrub-flow";
 const random = () =>
 	base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
@@ -71,7 +78,16 @@ export async function authenticate(
 	};
 	const page = (body, status = 200, extra = {}) =>
 		new Response(
-			`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>qRub · Reading library</title><style>body{background:#151618;color:#faf8f6;font:16px/1.6 system-ui;margin:12vh auto;padding:24px;max-width:30rem}strong,a{color:#ffa27c}h1{line-height:1.2}button{cursor:pointer;background:#ff966a;border:0;padding:12px 20px;border-radius:9px;font:inherit;font-weight:600;color:#24140f}footer{margin-top:32px;display:flex;gap:20px}</style><strong>qRub</strong><main>${body}</main><footer><a href="/">Home</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer></html>`,
+			`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>qRub · Reading library</title><style>
+body{background:#141517;color:#f8f6f1;font:16px/1.55 system-ui;margin:0;display:grid;place-items:center;min-height:100svh}
+article{width:min(26rem,calc(100% - 32px));box-sizing:border-box;border:1px solid #393a3c;background:#222327;border-radius:16px;padding:clamp(22px,5vw,38px);overflow-wrap:anywhere}
+strong,a{color:#ff946b}strong{font-size:24px;letter-spacing:-1px;font-weight:850}strong:before{content:"";display:inline-block;background:currentColor;width:16px;height:20px;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);margin-right:7px}
+h1{font-size:26px;line-height:1.2;letter-spacing:-.03em;margin:24px 0 8px}p{margin:0 0 24px;color:#cecbca}
+button{width:100%;cursor:pointer;background:#ff946b;border:0;padding:12px;border-radius:9px;font:inherit;font-weight:650;color:#24170f}
+button:hover{filter:brightness(.94)}button:focus-visible,a:focus-visible{outline:3px solid #ff946b;outline-offset:4px}
+footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecbca}
+@media(prefers-color-scheme:light){body{background:#f8f7f4;color:#23211f}article{background:white;border-color:#dcd8d1}strong,a{color:#b53812}p,footer a{color:#665f59}}
+</style><article><strong>qRub</strong><main>${body}</main><footer><a href="/">Home</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer></article></html>`,
 			{
 				status,
 				headers: {
@@ -86,16 +102,42 @@ export async function authenticate(
 		`<form method="post" action="${action}"><button>${title}</button></form>`;
 	const login = () =>
 		page(
-			"<h1>Your reading library</h1><p>Save titles, track chapters and pick up where you left off. Sync across devices when you choose.</p>" +
+			"<h1>Sign in to qRub</h1><p>Choose your Google account to open your reading library.</p>" +
 				form("/auth/google", "Continue with Google"),
 		);
 	const post = req.method === "POST";
 	if (post) check(req.headers.get("origin") === url.origin);
 	else check(req.method === "GET" || path === "/library");
 	const session = await digest(read(req, sid));
+	// Display only. Bind the encrypted email to this session (or short-lived
+	// confirmation ticket). Missing or stale metadata never grants access.
+	const displayKey = (binding) =>
+		hash("qrub-display-v1|" + secret + "|" + binding);
+	const seal = async (email, binding, age) =>
+		cookie(
+			display,
+			await new EncryptJWT({ email })
+				.setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+				.setExpirationTime(Math.floor(now / 1000) + age)
+				.encrypt(await displayKey(binding)),
+			age,
+		);
+	const emailFor = async (binding) => {
+		const value = read(req, display);
+		if (!value) return;
+		try {
+			const { payload } = await jwtDecrypt(value, await displayKey(binding), {
+				keyManagementAlgorithms: ["dir"],
+				contentEncryptionAlgorithms: ["A256GCM"],
+			});
+			return payload.email;
+		} catch {
+			return undefined;
+		}
+	};
 	if (path === "/privacy")
 		return page(
-			"<h1>Privacy</h1>Google verifies your identity. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
+			"<h1>Privacy</h1>Google verifies your identity. Your email is shown in the account menu using an encrypted browser cookie that expires with sign-out or after 30 days. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
 		);
 	if (path === "/terms")
 		return page(
@@ -106,6 +148,7 @@ export async function authenticate(
 		return redirect(
 			mode === "link" ? "/cdn-cgi/access/logout" : "/",
 			cookie(sid, "", 0),
+			cookie(display, "", 0),
 			cookie(flow, "", 0),
 		);
 	}
@@ -174,7 +217,7 @@ export async function authenticate(
 			cookie(flow, binding, 600),
 		);
 	}
-	let google, owner;
+	let google, owner, verifiedEmail;
 	if (path === "/auth/google/callback" && !post) {
 		const state = url.searchParams.get("state"),
 			code = url.searchParams.get("code");
@@ -250,6 +293,7 @@ export async function authenticate(
 				p.email.length > 0 &&
 				p.email.length <= 320,
 		);
+		verifiedEmail = p.email;
 		google = await digest("https://accounts.google.com|" + p.sub);
 		if (txn.proof) {
 			progress("confirmation");
@@ -272,6 +316,8 @@ export async function authenticate(
 					'<form method="post" action="/auth/confirm"><input type="hidden" name="ticket" value="' +
 					ticket +
 					'"><button>Link my library</button></form>',
+				200,
+				{ "set-cookie": await seal(p.email, ticket, 600) },
 			);
 		}
 		const lookup = () =>
@@ -311,6 +357,7 @@ export async function authenticate(
 			now,
 		).first();
 		check(txn);
+		verifiedEmail = await emailFor(ticket);
 		owner = legacy.subject;
 		const inserted = await sql(
 			"INSERT INTO accounts SELECT ?,?,1 WHERE EXISTS(SELECT 1 FROM libraries WHERE owner=?)",
@@ -345,6 +392,7 @@ export async function authenticate(
 						7 * day,
 				),
 				auth: "google",
+				email: path === "/session" ? await emailFor(session) : undefined,
 			};
 		}
 		if (legacy) {
@@ -379,5 +427,12 @@ export async function authenticate(
 			now,
 		),
 	]);
-	return redirect("/", cookie(sid, token, 30 * 86400), cookie(flow, "", 0));
+	return redirect(
+		"/",
+		cookie(sid, token, 30 * 86400),
+		cookie(flow, "", 0),
+		verifiedEmail
+			? await seal(verifiedEmail, await digest(token), 30 * 86400)
+			: cookie(display, "", 0),
+	);
 }
