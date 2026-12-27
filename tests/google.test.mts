@@ -203,6 +203,9 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 		403,
 	);
 	assert.equal((await (await call("/session", session)).json()).subject, owner);
+	assert.equal((await call("/account/close", session, "POST")).status, 403);
+	assert.equal((await call("/qRub-Companion.zip")).status, 403);
+	assert.equal((await call("/guide")).status, 200);
 	const stored = await call("/library", session);
 	assert.equal(stored.headers.get("x-revision"), "unchanged");
 	assert.equal(await stored.text(), payload);
@@ -252,6 +255,17 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	subject = "g1";
 	const old = first(await login());
 	assert.equal(await (await call("/library", old)).text(), payload);
+	const close = (profile) =>
+		call("/account/close", second, "POST", undefined, profile);
+	assert.equal((await close(owner)).status, 403);
+	db.prepare("INSERT INTO libraries VALUES(?,?,?)")
+		.bind(id, "test", payload)
+		.run();
+	assert.equal((await close(id)).status, 409);
+	db.prepare("DELETE FROM libraries WHERE owner=?").bind(id).run();
+	assert.equal((await close(id)).status, 204);
+	assert.equal((await call("/session", second)).status, 403);
+	assert.equal(await (await call("/library", old)).text(), payload);
 	db.prepare("UPDATE sessions SET touched=?").bind(0).run();
 	assert.equal((await call("/session", old)).status, 403);
 	const expired = await begin();
@@ -261,4 +275,12 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	assert.equal((await call("/")).status, 403);
 	env.AUTH_MODE = "unexpected";
 	assert.equal((await call("/session")).status, 403);
+});
+
+test("Daily quotas refuse excess requests independently of the minute counter", async () => {
+	const { within } = await import("../beta/auth.mjs");
+	const db = fixtureDB();
+	for (const expected of [true, true, false])
+		assert.equal(await within(db, "day", 2, 86400000), expected);
+	assert.equal(await within(db, "minute", 2), true);
 });

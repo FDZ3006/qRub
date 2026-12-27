@@ -2,15 +2,17 @@
 
 Save reading links, track chapters and pick up a series on its original site. Start in one browser and turn on account sync when you want to read elsewhere.
 
-## Start here if you received a beta invite
+## Start reading
 
-Your host will send you a link after adding your email. No installation, GitHub account or local server is needed to try the web app. Use a regular Chrome profile on your own device.
+[Open qRub](https://qrub-beta.fajardz3006.workers.dev/) · [Quick guide](https://qrub-beta.fajardz3006.workers.dev/guide)
 
-1. Open the link and enter the invited address. Select **Send login code** and enter the code on Cloudflare Access. Never share the code. Check spam and confirm the address with the host if it does not arrive.
+All you need is a Google account and a regular browser profile on your own device. The extension is optional. The hosted pilot has room for 20 accounts including the host.
+
+1. Choose **Continue with Google**. Pick the account you want to keep using. The first sign-in creates your own library if a spot is available. Open the account icon at the top right to check your email. No separate qRub password or email invitation is required.
 2. Select **☰ → Try demo** to explore sample titles. Choose **My library** to leave the demo. New accounts start empty. Use **ID** in the top bar for Indonesian.
 3. Choose **Quick save**, enter a title and reading link, then **Save**. Click the title, enter your chapter under **Progress** and save it. Reload and search for the title to check your progress. Opening a link does not mark the chapter complete.
 4. Go to **Settings → Import & export → Portable JSON**. Check your downloads for `qrub-portable-….json`. Keep this unencrypted backup private. It includes uploaded covers. Export before switching browsers or clearing site data.
-5. Use **☰ → Sign out** when finished. This leaves browser data on the device. If the session locks, reconnect and reload.
+5. Use **Account → Sign out** when finished. This leaves browser data on the device. If the session locks, reconnect and reload.
 
 ### Show covers from your reading sites
 
@@ -33,14 +35,20 @@ Sync is optional. The host can read data on Cloudflare including titles, URLs, p
 
 ### Optional · bring in bookmarks with Companion
 
-Use the **beta ZIP from your host** in a fresh Chrome profile. The preview build targets localhost. Keep existing paired installations in their own profile.
+In the signed-in web app, open **Settings → Companion → Download Companion** in the desktop Chrome profile you plan to use. The preview build targets localhost. Keep existing paired installations in their own profile.
 
 1. Extract the ZIP into a permanent folder. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin qRub Companion.
 2. Stay in **Standalone**. Open a permitted bookmarks page, click Companion in the toolbar and choose **Import this page**. Repeat for each page, then check **Import → Confirm import**. If the site layout is unsupported, use **Quick save** in the web app instead.
-3. Open the original beta link in the same profile, outside the demo. Click the toolbar icon there. Under **Send to qRub**, select up to 200 series, verify the address and transfer code under **Settings → Companion**, then choose **Send for review**.
-4. Close the popup. Choose **Review → Save selection → View library** in qRub. Check a few links and positions. The extension retains its own copy. Later edits inside Companion do not sync automatically. Scroll resume on supported pages stays in Companion. Follow the cover setup below to display imported links.
+3. Open [the library](https://qrub-beta.fajardz3006.workers.dev/) in the same profile, outside the demo. Click the toolbar icon there. Under **Send to qRub**, select up to 200 series, verify the address and transfer code under **Settings → Companion**, then choose **Send for review**.
+4. Close the popup. Choose **Review → Save selection → View library** in qRub. Check a few links and positions. The extension retains its own copy. Later edits inside Companion do not sync automatically. Scroll resume on supported pages stays in Companion. Follow the cover setup above to display imported links.
 
-If **Send to qRub** is missing, reopen the exact invite link without any extra path, query or fragment and click the icon again. Check that you installed the beta ZIP. For feedback, include the browser, site name, steps, expected result and what happened. Omit private links, login codes and backup files.
+If **Send to qRub** is missing, reopen the library link without any extra path, query or fragment and click the icon again. Check that you installed the ZIP from the hosted site. For feedback, include the browser, site name, steps, expected result and what happened. Omit private links, login codes and backup files.
+
+### Troubleshooting and privacy
+
+- **Registration is full** means existing accounts can still sign in. Check the Google account you selected. Contact the person who shared qRub if you need help.
+- **Unexpected empty library** often means a different Google account, browser profile, demo, or device. Check these before importing. Cloud sync is opt-in.
+- **Leaving qRub**? Save a Portable JSON first. New readers can remove a synced library under **Storage & sync → Remove synced library** and then select **Close account**. This ends all qRub sessions. Closing the account leaves local data on disk and you lose access to it even if you register again. Clear the site's browser storage only after saving your backup. Companion storage is separate.
 
 ## Development and local installations
 
@@ -48,7 +56,7 @@ For build instructions and hosted acceptance checks see [the beta guide](docs/BE
 
 For the SQLite build start with [Companion installation and limits](docs/COMPANION.md) or [development setup](docs/DEVELOPMENT_SETUP.md). The isolated personal candidate runs on http://localhost:4286 with a persistent library. For an existing library, enable covers on Home and pair Companion 0.4.2 with Connect only. For a new library use [Companion import](docs/ALPHA.md) to preview a standalone backup. Keep existing personal installations on their original build.
 
-- [Private beta decisions](docs/BETA.md)
+- [Hosted deployment](docs/BETA.md)
 - [Visual decisions](DESIGN.md)
 - [Scope, data and trade-offs](docs/STATUS.md)
 - [Operations, recovery and future work](docs/HANDOFF.md)

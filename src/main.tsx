@@ -11,6 +11,7 @@ import {
 	demo,
 	authMode,
 	accountEmail,
+	canCloseAccount,
 	notifyLogout,
 	localPreview,
 } from "./runtime.ts";
@@ -1380,6 +1381,11 @@ function App() {
 										</form>
 									)}
 									{authMode === "google" && (
+										<a href="/guide" target="_blank" rel="noreferrer">
+											{t("Getting started", "Panduan awal")}
+										</a>
+									)}
+									{authMode === "google" && (
 										<form
 											onSubmit={notifyLogout}
 											method="post"
@@ -1871,6 +1877,60 @@ function App() {
 															</button>
 														</>
 													)}
+													{canCloseAccount && !demo && (
+														<details>
+															<summary>
+																{t("Close account", "Tutup akun")}
+															</summary>
+															<p>
+																{t(
+																	"Export a backup first. Delete your online copy before closing. This signs you out everywhere. Browser copies stay on disk but will no longer open, even if you register again.",
+																	"Ekspor cadangan dahulu. Hapus salinan daring sebelum menutup akun. Semua sesi akan berakhir. Salinan di browser tetap tersimpan tetapi tidak bisa dibuka lagi meski mendaftar ulang.",
+																)}
+															</p>
+															{data.syncMode === "local" && (
+																<button
+																	type="button"
+																	disabled={pending}
+																	onClick={async () => {
+																		if (
+																			!confirm(
+																				t(
+																					"Permanently close your qRub account?",
+																					"Tutup akun qRub secara permanen?",
+																				),
+																			)
+																		)
+																			return;
+																		try {
+																			const res = await fetch(
+																				"/account/close",
+																				{
+																					method: "POST",
+																					headers: {
+																						"x-qrub-profile": profile,
+																					},
+																					redirect: "error",
+																				},
+																			);
+																			if (res.status !== 204) throw Error();
+																			notifyLogout();
+																			location.replace("/");
+																		} catch {
+																			alert(
+																				t(
+																					"Could not close account. Reload and check sync status.",
+																					"Gagal menutup akun. Muat ulang dan periksa sinkronisasi.",
+																				),
+																			);
+																		}
+																	}}
+																>
+																	{t("Close my account", "Tutup akun saya")}
+																</button>
+															)}
+														</details>
+													)}
 												</section>
 											)}
 											{data.candidate && (
@@ -1977,6 +2037,20 @@ function App() {
 									{beta && category === 6 && (
 										<>
 											<h2>qRub Companion</h2>
+											{!localPreview && (
+												<div>
+													<a
+														href="/qRub-Companion.zip"
+														download
+														className="primary"
+													>
+														{t("Download Companion", "Unduh Companion")}
+													</a>
+													<a href="/guide" target="_blank" rel="noreferrer">
+														{t("Setup guide", "Panduan instalasi")}
+													</a>
+												</div>
+											)}
 											<small>
 												{t("Transfer code", "Kode transfer")} ·{" "}
 												{profile.slice(0, 10)}

@@ -34,9 +34,9 @@ const read = (req, name) =>
 function check(condition) {
 	if (!condition) throw Error("Denied");
 }
-export async function within(db, key, max) {
+export async function within(db, key, max, interval = 60000) {
 	const now = Date.now(),
-		end = (Math.floor(now / 60000) + 1) * 60000;
+		end = (Math.floor(now / interval) + 1) * interval;
 	const result = await db
 		.prepare(
 			"INSERT INTO limits VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<?",
@@ -103,7 +103,10 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 	const login = () =>
 		page(
 			"<h1>Sign in to qRub</h1><p>Choose your Google account to open your reading library.</p>" +
-				form("/auth/google", "Continue with Google"),
+				form("/auth/google", "Continue with Google") +
+				(mode === "google" && env.REGISTRATION === "open"
+					? '<p style="margin:16px 0 0;font-size:14px">New here? Signing in creates a free account if space is available. <a href="/guide">How qRub works</a></p>'
+					: ""),
 		);
 	const post = req.method === "POST";
 	if (post) check(req.headers.get("origin") === url.origin);
@@ -135,9 +138,17 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 			return undefined;
 		}
 	};
+	if (path === "/guide" && !post)
+		return page(`<h1>Start reading</h1>
+<p><a href="/">Sign in with Google</a> and choose Quick save. Add a title and its link. Open the saved title to record your chapter under Progress.</p>
+<h2>Keep a copy</h2><p>New libraries start in this browser. Use Settings → Import &amp; export → Portable JSON to download a backup. To use multiple devices, choose Storage &amp; sync and turn on sync in the browser with your collection.</p>
+<h2>Bring bookmarks</h2><p>Companion is optional. On desktop Chrome, open Settings → Companion after signing in. Download the ZIP, extract it, then open chrome://extensions, enable Developer mode and choose Load unpacked. Select the folder with manifest.json.</p>
+<p>Pin Companion. On a permitted bookmarks page choose Import this page, review and confirm in Standalone. Return to the <a href="/">library</a>, open Companion and check the transfer code in Settings → Companion before sending. Review and save the selection in qRub.</p>
+<p>Enable trusted image sources in Settings → Covers. Companion keeps its own copy. Later changes do not transfer automatically.</p>
+<h2>Need help?</h2><p>Contact the person who shared qRub with you. Include your browser and what happened. Keep sign-in codes, callback URLs and backups private.</p>`);
 	if (path === "/privacy")
 		return page(
-			"<h1>Privacy</h1>Google verifies your identity. Your email is shown in the account menu using an encrypted browser cookie that expires with sign-out or after 30 days. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
+			"<h1>Privacy</h1>Google verifies your identity. Your email is shown in the account menu using an encrypted browser cookie that expires with sign-out or after 30 days. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. New readers can then close their account in the same panel. Export first. Browser data stays on the device and cannot be reopened after account closure. Cloudflare may retain recovery copies temporarily. We use short-lived hashed IP rate limits to protect sign-in. For help, contact the person who shared qRub with you. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
 		);
 	if (path === "/terms")
 		return page(
@@ -174,10 +185,11 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 			);
 		const link = path === "/auth/link" ? await proof() : "";
 		if (
+			!(await within(db, "login-day", 600, day)) ||
 			!(await within(db, "login-global", 30)) ||
 			!(await within(db, "login:" + req.headers.get("cf-connecting-ip"), 10))
 		)
-			return page("Too many attempts. Try again in a minute.", 429);
+			return page("Too many attempts. Please try again later.", 429);
 		const state = random(),
 			verifier = random(),
 			nonce = random(),
@@ -337,7 +349,7 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 		}
 		if (!owner)
 			return page(
-				"Registration is closed or full. Existing accounts can still sign in.",
+				'<h1>Registration is closed or full</h1><p>Existing accounts can still sign in.</p><a href="/">Choose another account</a>',
 				403,
 			);
 	} else if (post && path === "/auth/confirm") {
@@ -367,7 +379,8 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 		).run();
 		check(inserted.meta.changes === 1);
 	} else {
-		check(!post && !path.startsWith("/auth/"));
+		const closing = post && path === "/account/close" && mode === "google";
+		check(closing || (!post && !path.startsWith("/auth/")));
 		const row =
 			/^[\w-]{43}$/.test(read(req, sid)) &&
 			(await sql(
@@ -376,6 +389,27 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 				now - 30 * day,
 				now - 7 * day,
 			).first());
+		if (closing) {
+			check(
+				row &&
+					row.owner !== env.LEGACY_OWNER &&
+					req.headers.get("x-qrub-profile") === row.owner,
+			);
+			// The session FK cascades. Never remove an account with an online library.
+			const result = await sql(
+				"DELETE FROM accounts WHERE owner=? AND legacy=0 AND NOT EXISTS(SELECT 1 FROM libraries WHERE owner=?) AND EXISTS(SELECT 1 FROM sessions WHERE digest=? AND owner=?)",
+				row.owner,
+				row.owner,
+				session,
+				row.owner,
+			).run();
+			if (result.meta.changes !== 1)
+				return new Response(null, { status: 409, headers });
+			const h = new Headers(headers);
+			for (const key of [sid, display, flow])
+				h.append("set-cookie", cookie(key, "", 0));
+			return new Response(null, { status: 204, headers: h });
+		}
 		if (row) {
 			check(!legacy || legacy.subject === row.owner);
 			if (now - row.touched > 3600000)
@@ -392,6 +426,7 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 						7 * day,
 				),
 				auth: "google",
+				canClose: mode === "google" && row.owner !== env.LEGACY_OWNER,
 				email: path === "/session" ? await emailFor(session) : undefined,
 			};
 		}

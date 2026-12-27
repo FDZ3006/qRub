@@ -24,3 +24,22 @@ for (const file of readdirSync("dist/site", { recursive: true })) {
 	)
 		throw Error("Local dependency in beta");
 }
+
+// Package only the fixed file list from the release-origin Companion build.
+if (process.env.QRUB_BETA_ORIGIN) {
+	await import("../companion/build.mjs");
+	const { version } = JSON.parse(
+		readFileSync("companion/manifest.json", "utf8"),
+	);
+	const { copyFileSync } = await import("node:fs");
+	if (
+		!readFileSync("build/companion/beta.js", "utf8").includes(
+			JSON.stringify(process.env.QRUB_BETA_ORIGIN),
+		)
+	)
+		throw Error("Wrong Companion origin");
+	copyFileSync(
+		"build/qRub-Companion-" + version + ".zip",
+		"dist/site/qRub-Companion.zip",
+	);
+}

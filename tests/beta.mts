@@ -52,7 +52,22 @@ let account = "a";
 let serve;
 if (release) {
 	const { fixture } = await import("./worker-fixture.mjs");
-	serve = await fixture(origin);
+	serve = await fixture(origin, process.env.QRUB_TEST_GOOGLE === "1");
+	if (process.env.QRUB_TEST_GOOGLE === "1") {
+		const req = {
+			url: () => origin + "/qRub-Companion.zip",
+			method: () => "GET",
+			postDataBuffer: () => null,
+			headers: () => ({}),
+		};
+		assert.equal((await serve(req, "")).status, 403);
+		const archive = await serve(req, "a");
+		assert.equal(archive.status, 200);
+		assert.deepEqual(
+			Buffer.from(await archive.arrayBuffer()),
+			readFileSync("dist/site/qRub-Companion.zip"),
+		);
+	}
 	await ctx.route(origin + "/**", async (route) => {
 		const response = await serve(route.request(), account);
 		await route.fulfill({

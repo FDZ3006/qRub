@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import worker from "../dist/edge/worker.mjs";
 
-export async function fixture(origin) {
+import { createHash } from "node:crypto";
+export async function fixture(origin, google = false) {
 	const { publicKey, privateKey } = await generateKeyPair("RS256");
 	const key = await exportJWK(publicKey);
 	const issuer = "https://fixture.cloudflareaccess.com";
@@ -29,6 +30,47 @@ export async function fixture(origin) {
 		},
 	};
 	const tokens = new Map();
+	if (google) {
+		Object.assign(env, {
+			AUTH_MODE: "google",
+			LEGACY_OWNER: "a".repeat(64),
+			GOOGLE_CLIENT_ID: "fixture",
+			GOOGLE_CLIENT_SECRET: "test",
+			REGISTRATION: "open",
+		});
+		for (const account of ["a", "b"]) {
+			const owner = account.repeat(64),
+				sid = account.repeat(43);
+			env.DB.prepare("INSERT INTO accounts VALUES(?,?,?)")
+				.bind(owner, account, account === "a" ? 1 : 0)
+				.run();
+			env.DB.prepare("INSERT INTO sessions VALUES(?,?,?,?)")
+				.bind(
+					createHash("sha256").update(sid).digest("base64url"),
+					owner,
+					Date.now(),
+					Date.now(),
+				)
+				.run();
+			tokens.set(account, sid);
+		}
+		return (req, account) =>
+			worker.fetch(
+				new Request(req.url(), {
+					method: req.method(),
+					body: req.postDataBuffer(),
+					headers: {
+						...req.headers(),
+						...(req.postDataBuffer()
+							? { "content-length": String(req.postDataBuffer().length) }
+							: {}),
+						cookie: "__Host-qrub=" + (tokens.get(account) ?? ""),
+					},
+				}),
+				env,
+			);
+	}
+
 	for (const account of ["a", "b"]) {
 		tokens.set(
 			account,

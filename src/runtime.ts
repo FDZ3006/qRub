@@ -2,6 +2,7 @@ import type { browserStore } from "./browserStore.ts";
 export const beta = import.meta.env.MODE === "beta";
 export const demo = beta && location.pathname === "/demo";
 export let localPreview = false;
+export let canCloseAccount = false;
 export let accountEmail = "";
 export let authMode = "";
 export let profile = "";
@@ -36,7 +37,8 @@ export async function start() {
 				signal: AbortSignal.timeout(8000),
 			});
 			if (!res.ok) throw Error();
-			const { subject, expires, preview, sync, auth, email } = await res.json();
+			const { subject, expires, preview, sync, auth, email, canClose } =
+				await res.json();
 			if (
 				locked ||
 				typeof subject !== "string" ||
@@ -47,6 +49,7 @@ export async function start() {
 			)
 				throw Error();
 			enabled = sync === true;
+			canCloseAccount = canClose === true;
 			accountEmail = typeof email === "string" ? email : "";
 			authMode = auth ?? "";
 			profile = subject;

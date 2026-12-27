@@ -98,11 +98,18 @@ export default {
 				url.pathname === "/library" &&
 				request.headers.get("x-qrub-profile") === user.subject &&
 				["PUT", "DELETE"].includes(request.method) &&
-				!(await within(env.DB, "write:" + user.subject, 30))
+				(!(await within(env.DB, "writes-day", 6000, 86400000)) ||
+					!(await within(env.DB, "write:" + user.subject, 30)))
 			)
 				return new Response(null, { status: 429, headers });
 			if (url.pathname === "/library")
-				return library(request, env.DB, user.subject, headers);
+				return library(
+					request,
+					env.DB,
+					user.subject,
+					headers,
+					user.auth === "google",
+				);
 			if (url.pathname === "/session")
 				return Response.json(
 					{
@@ -110,12 +117,15 @@ export default {
 						expires: user.expires,
 						auth: user.auth,
 						email: user.email,
+						canClose: user.canClose,
 						sync: !!env.DB,
 					},
 					{ headers },
 				);
+			const companion = url.pathname === "/qRub-Companion.zip";
 			if (url.pathname === "/demo") url.pathname = "/";
 			if (
+				!companion &&
 				url.pathname !== "/" &&
 				!/^\/assets\/[a-zA-Z0-9_-]+\.(js|css)$/.test(url.pathname)
 			)
@@ -124,6 +134,13 @@ export default {
 			if (!asset.ok) return denied;
 			const out = new Response(asset.body, asset);
 			for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
+			if (companion) {
+				out.headers.set("content-type", "application/zip");
+				out.headers.set(
+					"content-disposition",
+					'attachment; filename="qRub-Companion.zip"',
+				);
+			}
 			return out;
 		} catch {
 			if (
@@ -139,6 +156,21 @@ export default {
 					'<!doctype html><meta charset="utf-8"><title>qRub</title><h1>Sign-in could not finish</h1><p>Step: ' +
 						stage +
 						'</p><p>Your library has not been replaced. Return to qRub and try again with a fresh Access session.</p><a href="/">Return to qRub</a>',
+					{
+						status: 403,
+						headers: {
+							...headers,
+							"content-type": "text/html; charset=utf-8",
+							"referrer-policy": "no-referrer",
+						},
+					},
+				);
+			if (
+				env.AUTH_MODE === "google" &&
+				url.pathname === "/auth/google/callback"
+			)
+				return new Response(
+					'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>qRub</title><h1>Sign-in did not finish</h1><a href="/">Try again with Google</a>',
 					{
 						status: 403,
 						headers: {

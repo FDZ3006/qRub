@@ -1,5 +1,11 @@
 // The authenticated subject is the only source of the database key.
-export async function library(request, db, owner, headers) {
+export async function library(
+	request,
+	db,
+	owner,
+	headers,
+	requireAccount = false,
+) {
 	const reply = (status, body = null, revision = "") =>
 		new Response(body, {
 			status,
@@ -54,7 +60,9 @@ export async function library(request, db, owner, headers) {
 			expected === "new"
 				? db
 						.prepare(
-							"INSERT INTO libraries(owner, revision, payload) VALUES(?,?,?) ON CONFLICT(owner) DO NOTHING",
+							requireAccount
+								? "INSERT INTO libraries(owner, revision, payload) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM accounts WHERE owner=?1) ON CONFLICT(owner) DO NOTHING"
+								: "INSERT INTO libraries(owner, revision, payload) VALUES(?,?,?) ON CONFLICT(owner) DO NOTHING",
 						)
 						.bind(owner, next, text)
 				: db
