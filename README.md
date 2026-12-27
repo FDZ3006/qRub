@@ -1,8 +1,20 @@
-<img src="public/qrub.svg" alt="qRub" width="154">
+<p align="center">
+  <img src="public/qrub.svg" alt="qRub" width="260">
+</p>
 
-# Quick Reading Hub
+<h1 align="center">Quick Reading Hub</h1>
 
-Save reading links, track chapters and pick up a series on its original site. Start in one browser and turn on account sync when you want to read elsewhere.
+<p align="center">Keep track of what you’re reading and pick up where you left off across different sites.</p>
+
+## Why I built qRub
+
+I’m [FDZ3006](https://github.com/FDZ3006). I’ve worked on bioinformatics projects using Python and machine learning, and in my spare time I read manga, manhwa and web novels. qRub started with a small problem I kept running into as a reader.
+
+After a break from a series, I’d recognize the cover but forget which site I’d been reading on or where I’d stopped. Each site had its own bookmarks. Even when I found the right chapter, I still had to figure out whether I’d finished it or just opened it.
+
+I wanted one shelf on my computer where I could recognize a series by its cover, find it under a different title and jump back to the exact link I’d saved. That’s why opening a chapter in qRub never marks it as read.
+
+I still build qRub primarily for myself. When I wanted a friend to try it, I realized their reading sites and habits might be different from mine. I decided to share the code and document how to run it locally in case it helps someone else, too. If you try it, I’d love to hear where it fits your routine and where it gets in the way.
 
 [Download the local edition](https://github.com/FDZ3006/qrub/releases/download/v0.6.1/qRub-Local-0.6.1.zip) · [Send feedback](https://github.com/FDZ3006/qrub/issues/new/choose) · [Developer guide](CONTRIBUTING.md)
 
