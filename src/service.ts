@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { blank, book, duplicates, imageUrl, validURL } from "./domain.ts";
+import { assets } from "./portable.ts";
+import { key, blank, book, duplicates, imageUrl, validURL } from "./domain.ts";
 import { record, check, type State, type event } from "./state.ts";
 import { changeMode, enqueue } from "./coverState.ts";
 export function view(s: State) {
@@ -55,7 +56,11 @@ const fields = [
 const equal = (x: unknown, y: unknown) =>
 	JSON.stringify(x) === JSON.stringify(y);
 export function mutate<T>(
-	store: { transaction(fn: (s: State) => void): void; put(value: T): string },
+	store: {
+		transaction(fn: (s: State) => void): void;
+		put(value: T): string;
+		release?(id: string): void;
+	},
 	msg: Record<string, unknown>,
 	upload?: T,
 ) {
@@ -63,6 +68,30 @@ export function mutate<T>(
 		undo = "";
 	store.transaction((s) => {
 		check(s.generation === msg.generation, "conflict");
+		if (msg.action === "delete-series") {
+			check(msg.confirm === true);
+			const rows = z
+				.array(
+					z.strictObject({ id: key, revision: z.number().int().nonnegative() }),
+				)
+				.min(1)
+				.max(5000)
+				.parse(msg.rows);
+			const target = new Map(rows.map((r) => [r.id, r.revision]));
+			const found = s.books.filter((b) => target.has(b.id));
+			check(
+				target.size === rows.length &&
+					found.length === rows.length &&
+					found.every((b) => target.get(b.id) === b.revision),
+				"conflict",
+			);
+			const before = assets(s);
+			s.books = s.books.filter((b) => !target.has(b.id));
+			s.history = s.history.filter((h) => !target.has(h.book));
+			const retained = assets(s);
+			for (const id of before) if (!retained.has(id)) store.release?.(id);
+			return;
+		}
 		if (msg.action === "mode") {
 			changeMode(s, z.enum(["on", "off", "paused"]).parse(msg.value));
 			return;

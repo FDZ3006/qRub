@@ -17,6 +17,7 @@ const files = [
 	"import.js",
 	"cards.js",
 	"transfer.js",
+	"deleteDialog.js",
 	"icon.png",
 	"qrub.svg",
 ];
@@ -27,9 +28,11 @@ for (const name of files) {
 			? readFileSync("public/icon128.png")
 			: name === "qrub.svg"
 				? readFileSync("public/qrub.svg")
-				: name === "transfer.js"
-					? stripTypeScriptTypes(readFileSync("src/transfer.ts", "utf8"))
-					: readFileSync("companion/" + name);
+				: name === "deleteDialog.js"
+					? stripTypeScriptTypes(readFileSync("src/deleteDialog.ts", "utf8"))
+					: name === "transfer.js"
+						? stripTypeScriptTypes(readFileSync("src/transfer.ts", "utf8"))
+						: readFileSync("companion/" + name);
 	let output = bytes;
 	if (name === "beta.js" && process.env.QRUB_BETA_ORIGIN) {
 		const origin = new URL(process.env.QRUB_BETA_ORIGIN);

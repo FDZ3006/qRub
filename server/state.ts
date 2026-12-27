@@ -106,6 +106,9 @@ export class Store {
 		this.db.prepare("INSERT OR IGNORE INTO assets VALUES(?,?)").run(id, data);
 		return id;
 	}
+	release(id: string) {
+		this.db.prepare("DELETE FROM assets WHERE id=?").run(id);
+	}
 	asset(id: string) {
 		const row = this.db.prepare("SELECT data FROM assets WHERE id=?").get(id);
 		return row ? Buffer.from(row.data as Uint8Array) : null;

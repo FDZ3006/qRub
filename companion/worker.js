@@ -684,6 +684,31 @@ async function run(m, sender) {
 					(m.op !== "complete" || m.value.trim()),
 			);
 			commit(s, [{ op: m.op, id: m.id, rev: m.rev, value: m.value.trim() }]);
+		} else if (m.op === "delete-series") {
+			check(
+				s.mode === "local" &&
+					m.mode === "local" &&
+					m.confirm === true &&
+					m.version === (b.version || "legacy"),
+				"conflict",
+			);
+			check(
+				Array.isArray(m.rows) &&
+					m.rows.length > 0 &&
+					m.rows.length <= b.books.length,
+			);
+			const selected = new Map(m.rows.map((r) => [r.id, r.rev]));
+			const found = b.books.filter((x) => selected.has(x.id));
+			check(
+				found.length === m.rows.length &&
+					selected.size === found.length &&
+					found.every((x) => x.rev === selected.get(x.id)),
+				"conflict",
+			);
+			b.books = b.books.filter((x) => !selected.has(x.id));
+			b.points = b.points?.filter((x) => !selected.has(x.id)) || [];
+			if (b.undo?.ids.some((id) => selected.has(id))) delete b.undo;
+			b.version = uuid();
 		} else if (m.op === "undo") {
 			check(s.mode === "local" && b.undo);
 			b.books = [

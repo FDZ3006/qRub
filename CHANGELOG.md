@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Delete individual series or review a selection across filtered pages. Search by site hostname in the web app and Companion Standalone.
+- Deletion removes related history and unused covers while preserving artwork still referenced elsewhere.
+
 ## 0.6.0
 
 - Download the local edition and test the reader workflow without an account. The hosted edition supports Google sign-in with a limited number of accounts.

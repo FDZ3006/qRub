@@ -1,3 +1,4 @@
+import { chooseDeletion } from "./deleteDialog.js";
 import { betaTab, reviewTarget, sendSelection } from "./beta.js";
 import {
 	safeCandidate,
@@ -412,12 +413,42 @@ function library() {
 		);
 	node(main, "h2", t("Library", "Koleksi") + " · " + state.books.length);
 	const filter = input(main, t("Find a series", "Cari seri"));
+	const toolbar = group(main);
+	async function removeSeries(items, single = false) {
+		const version = state.version;
+		const chosen = await chooseDeletion(
+			items,
+			single,
+			(b) => (b.links.length ? new URL(b.links[0]).hostname : ""),
+			t,
+			t(
+				"Only this standalone copy will change. The web library stays intact.",
+				"Hanya salinan Mandiri ini yang berubah. Koleksi web tetap utuh.",
+			),
+		);
+		if (chosen.length)
+			await update("delete-series", {
+				mode: "local",
+				version,
+				confirm: true,
+				rows: chosen.map(({ id, rev }) => ({ id, rev })),
+			});
+	}
 	const list = node(main, "section", "", "results");
 	function fill() {
 		list.replaceChildren();
-		const books = state.books.filter((x) =>
-			x.title.toLowerCase().includes(filter.value.toLowerCase()),
+		const books = state.books.filter(
+			(x) =>
+				x.title.toLowerCase().includes(filter.value.toLowerCase()) ||
+				x.links.some((link) =>
+					new URL(link).hostname.includes(filter.value.trim().toLowerCase()),
+				),
 		);
+		toolbar.replaceChildren();
+		if (books.length && state.mode === "local")
+			button(toolbar, t("Select series", "Pilih seri"), () =>
+				removeSeries(books),
+			);
 		if (active)
 			books.sort(
 				(a, b) =>
@@ -442,6 +473,10 @@ function library() {
 		for (const book of books) {
 			const box = node(list, "article"),
 				d = describe(box, book);
+			if (state.mode === "local")
+				button(d, t("Delete permanently", "Hapus permanen"), () =>
+					removeSeries([book], true),
+				);
 			if (book.archived) {
 				node(d, "small", t("Archived", "Diarsipkan"));
 				continue;

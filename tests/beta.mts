@@ -410,6 +410,41 @@ try {
 		} finally {
 			await second.close();
 		}
+		await web.reload();
+		await web.getByPlaceholder("Search titles").fill("asurascans");
+		await button("Select series").click();
+		await button("Select all filtered (55)").click();
+		await button("Review deletion (55)").click();
+		assert.equal(await web.locator(".deleteList label").count(), 55);
+		await button("Cancel").click();
+		await button("Select series").click();
+		await button("Select all filtered (55)").click();
+		await button("Review deletion (55)").click();
+		await button("Delete permanently (55)").click();
+		await web
+			.getByText(/No titles here/)
+			.first()
+			.waitFor();
+		await web.reload();
+		await web.getByText("Online sample", { exact: true }).first().waitFor();
+		await settings(web);
+		const remaining = await download(web);
+		assert.equal(JSON.parse(remaining["library.json"]).books.length, 1);
+		assert.equal(Object.keys(remaining.assets).length, 0);
+		console.log("PASS filtered deletion across pages and cloud readback");
+		await web.reload();
+		await web.getByText("Online sample", { exact: true }).first().click();
+		await button("Delete permanently").click();
+		await button("Delete permanently (1)").click();
+		await web
+			.getByRole("dialog", { name: "Online sample" })
+			.waitFor({ state: "hidden" });
+		await settings(web);
+		assert.equal(
+			JSON.parse((await download(web))["library.json"]).books.length,
+			0,
+		);
+		console.log("PASS individual deletion from series details");
 		await web.getByText("Remove synced library").click();
 		web.once("dialog", (d) => d.accept("DELETE"));
 		await button("Delete online copy").click();

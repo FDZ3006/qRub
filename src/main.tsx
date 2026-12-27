@@ -1,3 +1,4 @@
+import { chooseDeletion } from "./deleteDialog.ts";
 import { createContext, useContext } from "react";
 import { installPolicy, activeHosts } from "./imagePolicy.ts";
 import { knownCover, coverHost, domains } from "./coverLinks.ts";
@@ -847,7 +848,10 @@ function App() {
 		.filter(
 			(b) =>
 				b.archived === (page === "Archive") &&
-				matches(b, q) &&
+				(matches(b, q) ||
+					b.sources.some((s) =>
+						new URL(s.url).hostname.includes(q.trim().toLowerCase()),
+					)) &&
 				(page !== "Recently updated" ||
 					(b.observed && b.observations.length > 1)) &&
 				(page !== "Plan to Read" || b.status === "Plan to Read") &&
@@ -874,6 +878,39 @@ function App() {
 				a.id.localeCompare(b.id)
 			);
 		});
+	async function removeSeries(items: Item[], single = false) {
+		if (!data || pending) return;
+		const chosen = await chooseDeletion(
+			items,
+			single,
+			(b) =>
+				[...new Set(b.sources.map((s) => new URL(s.url).hostname))].join(", "),
+			t,
+			data.syncMode === "account"
+				? t(
+						"This affects your synced library on all devices.",
+						"Berlaku untuk koleksi tersinkron di semua perangkat.",
+					)
+				: t(
+						"Only this library will change.",
+						"Hanya koleksi ini yang berubah.",
+					),
+		);
+		if (!chosen.length) return;
+		await save(
+			{
+				action: "delete-series",
+				confirm: true,
+				rows: chosen.map(({ id, revision }) => ({ id, revision })),
+			},
+			undefined,
+			() => {
+				pick("");
+				write(undefined);
+				close();
+			},
+		);
+	}
 	function targetHost(b: Item) {
 		const s = b.sources.find((s) => s.id === b.preferred);
 		return s ? new URL(s.url).hostname : "";
@@ -2395,6 +2432,15 @@ function App() {
 													{filters.hide && <Check />}
 													{t("Hide caught up", "Sembunyikan yang terkejar")}
 												</button>
+												{!!filtered.length && (
+													<button
+														type="button"
+														disabled={pending}
+														onClick={() => removeSeries(filtered)}
+													>
+														{t("Select series", "Pilih seri")}
+													</button>
+												)}
 												{count > 0 && (
 													<button type="button" onClick={clear}>
 														{t("Clear filters", "Hapus filter")}
@@ -2908,6 +2954,13 @@ function App() {
 												: coverStatus === "loading"
 													? t("Loading image", "Memuat gambar")
 													: t(coverStatus || selected.cover.state)}
+								</button>
+								<button
+									type="button"
+									disabled={pending}
+									onClick={() => removeSeries([selected], true)}
+								>
+									{t("Delete permanently", "Hapus permanen")}
 								</button>
 								<div className="tabs">
 									{["progress", "edit", "source", "cover", "Activity"].map(

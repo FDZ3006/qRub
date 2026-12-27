@@ -4,7 +4,7 @@
 
 Save reading links, track chapters and pick up a series on its original site. Start in one browser and turn on account sync when you want to read elsewhere.
 
-[Download the local edition](https://github.com/FDZ3006/qrub/releases/download/v0.6.0/qRub-Local-0.6.0.zip) · [Send feedback](https://github.com/FDZ3006/qrub/issues/new/choose) · [Developer guide](CONTRIBUTING.md)
+[Download the local edition](https://github.com/FDZ3006/qrub/releases/download/v0.6.1/qRub-Local-0.6.1.zip) · [Send feedback](https://github.com/FDZ3006/qrub/issues/new/choose) · [Developer guide](CONTRIBUTING.md)
 
 ![Sample library with three fictional titles](docs/library.png)
 
@@ -12,11 +12,11 @@ Save reading links, track chapters and pick up a series on its original site. St
 
 The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and a cap of 20 accounts. **You can try the full reading workflow and give feedback without visiting the hosted site or using a cloud account.**
 
-1. Install [Node.js 24 LTS](https://nodejs.org/), extract **qRub-Local-0.6.0.zip** and open a terminal in the extracted folder.
+1. Install [Node.js 24 LTS](https://nodejs.org/), extract **qRub-Local-0.6.1.zip** and open a terminal in the extracted folder.
 2. Run `node beta/preview.mjs`. Open [the sample library](http://localhost:4287/demo) or [a clean library](http://localhost:4287/). Keep the terminal open. Press Ctrl+C to stop.
 3. Try **Quick save**, update a chapter and reload. The preview keeps your library in this browser profile. Use **Settings → Import & export → Portable JSON** for a backup. The preview has no network login or cloud sync. Keep it on loopback.
 
-For local bookmark imports use [Companion for localhost](https://github.com/FDZ3006/qrub/releases/download/v0.6.0/qRub-Companion-0.6.0-local.zip) and [the installation steps](docs/LOCAL.md). Use the release archive above for the prebuilt app. GitHub's **Code → Download ZIP** contains the source and requires a build.
+For local bookmark imports use [Companion for localhost](https://github.com/FDZ3006/qrub/releases/download/v0.6.1/qRub-Companion-0.6.1-local.zip) and [the installation steps](docs/LOCAL.md). Use the release archive above for the prebuilt app. GitHub's **Code → Download ZIP** contains the source and requires a build.
 
 ## Start reading
 
@@ -65,6 +65,12 @@ If **Send to qRub** is missing, reopen the library link without any extra path, 
 - **Registration is full** means existing accounts can still sign in. Check the Google account you selected. Contact the person who shared qRub if you need help.
 - **Unexpected empty library** often means a different Google account, browser profile, demo, or device. Check these before importing. Cloud sync is opt-in.
 - **Leaving qRub**? Save a Portable JSON first. New readers can remove a synced library under **Storage & sync → Remove synced library** and then select **Close account**. This ends all qRub sessions. Closing the account leaves local data on disk and you lose access to it even if you register again. Clear the site's browser storage only after saving your backup. Companion storage is separate.
+
+## Remove a series
+
+Open a title and choose **Delete permanently**. For several titles, search by title or site hostname, choose **Select series** and tick individual entries or **Select all filtered** across pages. Choose **Review deletion** and check every title and domain before confirming. Each selected series is removed in full, including any other links, reading history and unused uploaded covers. Export Portable JSON first if you might change your mind. Archive keeps the entry for later.
+
+Deleting from a synced library affects all synced devices. Browser copies, Companion Standalone and old backups remain independent. In Standalone use the same controls in Library. For a paired library, delete in the connected web app and sync.
 
 ## Resume on a reading site
 

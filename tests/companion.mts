@@ -71,6 +71,19 @@ try {
 		"https://example.org/book?chapter=1#resume",
 	);
 	console.log("standalone zero, restart, export and new profile restore PASS");
+	await button("Delete permanently").click();
+	await button("Cancel").click();
+	await button("Select series").click();
+	await button("Select all filtered (1)").click();
+	await button("Review deletion (1)").click();
+	await button("Delete permanently (1)").click();
+	await p
+		.getByText("Stellar Rose", { exact: true })
+		.waitFor({ state: "hidden" });
+	await p.reload();
+	await button("ID").waitFor();
+	assert.equal(await p.locator("article").count(), 0);
+	console.log("Standalone deletion and restart PASS");
 	const outside = [];
 	ctx.on("request", (r) => {
 		if (!r.url().startsWith("chrome-extension:")) outside.push(1);

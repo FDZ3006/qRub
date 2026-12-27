@@ -1644,3 +1644,27 @@ aside a:hover {
 	padding: 10px 12px;
 	gap: 12px;
 }
+
+.deleteDialog {
+	width: min(480px, 94vw);
+	max-height: 92vh;
+	padding: 20px;
+	border-radius: 16px;
+	border: 1px solid var(--line);
+	background: var(--paper);
+	color: inherit;
+}
+.deleteDialog::backdrop { background: #0009; }
+.deleteDialog h2 { margin: 0; }
+.deleteDialog button[hidden] { display: none; }
+.deleteList {
+	overflow: auto;
+	max-height: 42vh;
+	margin: 12px 0;
+	border-block: 1px solid var(--line);
+}
+.deleteList label { display: flex; gap: 12px; align-items: center; padding: 9px 2px; margin: 0; overflow-wrap: anywhere; }
+.deleteList input[type=checkbox] { width: 18px; height: 18px; min-height: 0; flex: none; accent-color: var(--accent); }
+.deleteList small { display: block; color: var(--muted); }
+.deleteActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+button.deleteFinal { background: #ab2929; color: white; }
