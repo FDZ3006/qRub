@@ -1,6 +1,12 @@
 import { readCards } from "./cards.js";
 import { draft, mergeDraft, safeCandidate } from "./import.js";
-import { readerMatch, entry, identity, cleanLink } from "./transfer.js";
+import {
+	readerOrigin,
+	readerMatch,
+	entry,
+	identity,
+	cleanLink,
+} from "./transfer.js";
 import { compare, root, libraryPage } from "./import.js";
 const uuid = () => crypto.randomUUID();
 const bucket = () => ({ books: [], inbox: [], queue: [], pages: 0 });
@@ -291,8 +297,16 @@ function asEntry(b) {
 		),
 	);
 }
-const site = "https://asurascans.com/*";
-const permission = () => chrome.permissions.contains({ origins: [site] });
+// Preserve only the original opt-in when upgrading existing profiles.
+const sites = (b) => (b.smart ? (b.sites ?? ["https://asurascans.com"]) : []);
+const permission = (origin) =>
+	chrome.permissions.contains({ origins: [origin + "/*"] });
+async function granted(b) {
+	const enabled = [];
+	for (const origin of sites(b))
+		if (await permission(origin)) enabled.push(origin);
+	return enabled;
+}
 async function publish(s, point) {
 	if (s.mode === "local" || !s.key) return;
 	const reading = point
@@ -313,12 +327,13 @@ async function tracker(s, m, sender) {
 	const b = active(s);
 	check(
 		sender.frameId === 0 &&
-			sender.origin === "https://asurascans.com" &&
-			b.smart &&
-			(await permission()),
+			sites(b).includes(sender.origin) &&
+			readerOrigin(sender.url) === sender.origin &&
+			(await permission(sender.origin)),
 		"denied",
 	);
 	const raw = sender.tab?.url || sender.url || "";
+	check(readerOrigin(raw) === sender.origin, "denied");
 	if (
 		m.op === "resume" &&
 		s.key &&
@@ -371,7 +386,7 @@ async function tracker(s, m, sender) {
 	await publish(s, point);
 	return {};
 }
-async function configure(s, track, restore) {
+async function configure(s, track, restore, origin) {
 	const b = active(s);
 	check(
 		["smart", "manual"].includes(track) &&
@@ -379,24 +394,47 @@ async function configure(s, track, restore) {
 	);
 	const reg = await chrome.scripting.getRegisteredContentScripts();
 	if (track === "smart") {
-		check(protect && (await permission()), "denied");
-		if (!reg.some((x) => x.id === "asura"))
+		check(
+			protect &&
+				origin &&
+				readerOrigin(origin) === origin &&
+				b.books.some(
+					(book) =>
+						!book.archived &&
+						book.links.some((link) => readerOrigin(link) === origin),
+				) &&
+				(await permission(origin)),
+			"denied",
+		);
+		const allowed = new Set(await granted(b));
+		allowed.add(origin);
+		const id =
+			origin === "https://asurascans.com"
+				? "asura"
+				: "reader-" + new URL(origin).hostname;
+		if (!reg.some((x) => x.id === id))
 			await chrome.scripting.registerContentScripts([
 				{
-					id: "asura",
-					matches: ["https://asurascans.com/comics/*"],
+					id,
+					matches: [origin + "/*"],
 					js: ["reader.js"],
 					runAt: "document_idle",
 				},
 			]);
+		b.sites = [...allowed];
 		b.smart = uuid();
 		b.restore = restore;
 	} else {
-		for (const profile of [s.local, ...Object.values(s.profiles)])
+		const origins = new Set();
+		for (const profile of [s.local, ...Object.values(s.profiles)]) {
+			for (const o of sites(profile)) origins.add(o + "/*");
 			delete profile.smart;
+			delete profile.sites;
+		}
 		if (reg.length) await chrome.scripting.unregisterContentScripts();
 		await publish(s, null);
-		await chrome.permissions.remove({ origins: [site] });
+		if (origins.size)
+			await chrome.permissions.remove({ origins: [...origins] });
 	}
 }
 function payload(books) {
@@ -448,13 +486,15 @@ async function run(m, sender) {
 		const b = active(s);
 		if (m.op === "badge")
 			return { pending: b.queue.length, status: b.status, mode: s.mode };
-		if (m.op === "view")
+		if (m.op === "view") {
+			const enabled = await granted(b);
 			return {
 				lang: s.lang,
 				mode: s.mode,
 				profiles: Object.keys(s.profiles),
 				connected: !!s.key,
-				track: b.smart && (await permission()) ? "smart" : "manual",
+				sites: enabled,
+				track: enabled.length ? "smart" : "manual",
 				restore: b.restore || "ask",
 				points: (b.points || []).filter(
 					(p) => readerMatch(b.books, p.url)?.book.id === p.id,
@@ -483,6 +523,7 @@ async function run(m, sender) {
 				duplicates: b.duplicates,
 				undo: !!b.undo,
 			};
+		}
 		if (m.op === "export") {
 			check(m.mode === s.mode, "conflict");
 			return backup(s);
@@ -692,8 +733,8 @@ async function run(m, sender) {
 			if (next.queue.length) retry();
 			if (
 				next.smart &&
-				(await permission()) &&
 				next.points?.length &&
+				(await granted(next)).includes(readerOrigin(next.points[0].url)) &&
 				readerMatch(next.books, next.points[0].url)?.book.id ===
 					next.points[0].id
 			)
@@ -782,7 +823,7 @@ async function run(m, sender) {
 			for (let i = 0; i < m.data.inbox.length; i += 500)
 				stage(b, m.data.inbox.slice(i, i + 500));
 		} else if (m.op === "tracking") {
-			await configure(s, m.track, m.restore);
+			await configure(s, m.track, m.restore, m.origin);
 		} else if (m.op === "forget") {
 			check(m.mode === s.mode, "conflict");
 			delete b.points;
@@ -809,12 +850,21 @@ chrome.alarms.onAlarm.addListener((a) => {
 	if (a.name === "send") serial(sync);
 });
 chrome.permissions.onRemoved.addListener(({ origins }) => {
-	if (!origins?.includes(site)) return;
+	if (!origins?.some((o) => o.startsWith("https://"))) return;
 	serial(async (s) => {
-		if (await permission()) return;
-		if (active(s).smart) await publish(s, null);
-		for (const profile of [s.local, ...Object.values(s.profiles)])
-			delete profile.smart;
+		for (const profile of [s.local, ...Object.values(s.profiles)]) {
+			if (!profile.smart) continue;
+			const enabled = await granted(profile);
+			if (enabled.length === sites(profile).length) continue;
+			if (profile === active(s)) await publish(s, null);
+			profile.sites = enabled;
+			if (!enabled.length) delete profile.smart;
+		}
+		const ids = [];
+		for (const reg of await chrome.scripting.getRegisteredContentScripts()) {
+			if (!(await permission(new URL(reg.matches[0]).origin))) ids.push(reg.id);
+		}
+		if (ids.length) await chrome.scripting.unregisterContentScripts({ ids });
 		await save(s);
 	});
 });

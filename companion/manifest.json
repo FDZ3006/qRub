@@ -1,14 +1,14 @@
 {
 	"manifest_version": 3,
 	"name": "qRub Companion",
-	"version": "0.5.3",
+	"version": "0.6.0",
 	"description": "Save reading links, review import batches and resume locally.",
 	"action": { "default_popup": "index.html" },
 	"options_page": "index.html",
 	"background": { "service_worker": "worker.js", "type": "module" },
 	"permissions": ["activeTab", "storage", "scripting", "alarms"],
 	"optional_permissions": ["tabs"],
-	"optional_host_permissions": ["http://localhost/*", "https://asurascans.com/*"],
+	"optional_host_permissions": ["http://localhost/*", "https://*/*"],
 	"incognito": "not_allowed",
 	"icons": { "128": "icon.png" },
 	"content_security_policy": {

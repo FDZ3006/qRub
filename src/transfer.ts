@@ -117,7 +117,7 @@ export function readerMatch<T extends { links: string[]; archived?: boolean }>(
 		/^https:\/\/asurascans\.com\/comics\/([a-z0-9_-]{1,300})\/chapter\/(\d{1,6}(?:\.\d{1,4})?)\/?(?:[?#].*)?$/i.exec(
 			raw,
 		);
-	if (!match) return;
+	if (!match) return genericReader(books, raw);
 	const [, slug, chapter] = match;
 	const series = "https://asurascans.com/comics/" + slug;
 	const owners = (base: string) =>
@@ -132,4 +132,74 @@ export function readerMatch<T extends { links: string[]; archived?: boolean }>(
 		found = owners(series.slice(0, -9));
 	if (found.length !== 1 || found[0].archived) return;
 	return { book: found[0], chapter, url: series + "/chapter/" + chapter };
+}
+
+// Scores such as 6.0/10 must not become reading positions. Keep the
+// original import in history. Only surface ambiguous scales with evidence.
+export function sourceRatio(r?: {
+	ratio?: string;
+	latest?: string | null;
+	status?: string;
+}) {
+	const ratio = r?.ratio;
+	if (!ratio) return "";
+	const [read, total] = ratio.split("/").map(Number);
+	if (total <= 0 || read > total) return "";
+	if (
+		[5, 10, 100].includes(total) &&
+		Number(r?.latest) !== total &&
+		!(r?.status === "Up to Date" && read === total)
+	)
+		return "";
+	return ratio;
+}
+
+export function readerOrigin(raw: string) {
+	try {
+		const u = new URL(raw);
+		if (
+			u.protocol === "https:" &&
+			!u.username &&
+			!u.password &&
+			!u.port &&
+			/^[a-z0-9.-]+\.[a-z]{2,63}$/.test(u.hostname) &&
+			!/(?:^|\.)(?:internal|local|lan|localhost|home|test|onion)$/.test(
+				u.hostname,
+			)
+		)
+			return u.origin;
+	} catch {}
+	return "";
+}
+
+// Match explicit chapter routes within a saved series. Do not infer
+// ownership from titles, similar slugs, a hostname alone or query strings.
+function genericReader<T extends { links: string[]; archived?: boolean }>(
+	books: T[],
+	raw: string,
+) {
+	const origin = readerOrigin(raw);
+	if (!origin || raw.length > 2048) return;
+	const path = new URL(raw).pathname.replace(/\/$/, "");
+	const m = path.match(
+		/^(\/[\w.~-]+(?:\/[\w.~-]+){0,8})\/(?:chapter|chap|ch|episode|ep|bab)[-_/](\d{1,6}(?:\.\d{1,4})?)$/i,
+	);
+	if (!m) return;
+	const [, base, chapter] = m;
+	const series = new Set([base]);
+	const reader = base.match(/^\/read\/([\w.~-]+)(?:\/[a-z]{2,3})?$/i);
+	if (reader)
+		for (const prefix of ["manga", "series", "comic", "komik", "title"])
+			series.add("/" + prefix + "/" + reader[1]);
+	const found = books.filter((b) =>
+		b.links.some((link) => {
+			if (readerOrigin(link) !== origin) return false;
+			const u = new URL(link);
+			if (u.search) return false;
+			const saved = u.pathname.replace(/\/$/, "");
+			return series.has(saved) || saved === path;
+		}),
+	);
+	if (found.length !== 1 || found[0].archived) return;
+	return { book: found[0], url: origin + path, chapter };
 }

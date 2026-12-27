@@ -1,7 +1,7 @@
 import { sha } from "./digest.ts";
 import { z } from "zod";
 import { blank, book, key, normalize, pointer, type Book } from "./domain.ts";
-import { cleanLink, entry, type Entry } from "./transfer.ts";
+import { cleanLink, entry, sourceRatio, type Entry } from "./transfer.ts";
 import { check, record, validate, type State } from "./state.ts";
 
 const envelope = z.strictObject({
@@ -171,7 +171,7 @@ function plan(s: State, d: Draft): Summary[] {
 			title: r.title,
 			url: r.url,
 			edition: r.edition,
-			ratio: r.ratio,
+			ratio: sourceRatio(r),
 			destination: r.resume,
 			latestUrl: r.latestUrl,
 			next: r.next,
@@ -340,7 +340,7 @@ function insert(
 			destination: r.resume || null,
 			latest: r.latest || null,
 			latestUrl: r.latestUrl || null,
-			ratio: r.ratio,
+			ratio: sourceRatio(r),
 			manual: r.manual,
 			position: r.position || null,
 			opened: r.opened || null,

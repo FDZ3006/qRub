@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { mkdtempSync } from "node:fs";
 import { Store } from "../server/state.ts";
 import { blank } from "../src/domain.ts";
-import { readerMatch } from "../src/transfer.ts";
+import { readerMatch, sourceRatio } from "../src/transfer.ts";
 import { jacketReference } from "../src/reading.ts";
 import { jackets } from "../server/jackets.ts";
 import { allowed } from "../server/covers.ts";
@@ -139,4 +139,40 @@ test("reading hints require confirmed pairing, never mutate progress and vanish 
 	} finally {
 		store.db.close();
 	}
+});
+
+test("chapter routes require a unique saved series on the same host", () => {
+	const book = { links: ["https://mangafire.to/manga/sample.ab12"] };
+	const url = "https://mangafire.to/read/sample.ab12/en/chapter-31.5";
+	assert.deepEqual(readerMatch([book], url + "?token=discard"), {
+		book,
+		chapter: "31.5",
+		url,
+	});
+	assert.equal(readerMatch([book, { ...book }], url), undefined);
+	assert.equal(readerMatch([{ ...book, archived: true }], url), undefined);
+	for (const link of [
+		url.replace("sample", "similar"),
+		url.replace("to/", "to.example.org/"),
+		url.replace("https:", "http:"),
+		url.replace("31.5", "index"),
+		url.replace("//", "//name@"),
+	])
+		assert.equal(readerMatch([book], link), undefined);
+	const base = "https://v1.ikiru.ws/komik/synthetic";
+	assert.equal(
+		readerMatch([{ links: [base] }], base + "/chapter/109")?.chapter,
+		"109",
+	);
+	assert.equal(
+		readerMatch([{ links: [base + "?id=2"] }], base + "/chapter/109"),
+		undefined,
+	);
+});
+
+test("legacy ratings stay hidden without chapter evidence", () => {
+	for (const ratio of ["6.0/10", "8.3 / 10", "4/5", "60/100", "11/10"])
+		assert.equal(sourceRatio({ ratio }), "");
+	assert.equal(sourceRatio({ ratio: "7/19" }), "7/19");
+	assert.equal(sourceRatio({ ratio: "4/10", latest: "10" }), "4/10");
 });

@@ -31,8 +31,8 @@ const launch = () =>
 		],
 	});
 const config = JSON.parse(original.toString());
-assert.equal(config.version, "0.5.3");
-config.host_permissions = config.optional_host_permissions;
+assert.equal(config.version, "0.6.0");
+config.host_permissions = ["http://localhost/*", "https://asurascans.com/*"];
 delete config.optional_host_permissions;
 writeFileSync(manifest, JSON.stringify(config));
 try {
@@ -291,7 +291,11 @@ try {
 		chapter,
 	);
 	assert.deepEqual(before, store.read());
-	await send("tracking", { track: "smart", restore: "always" });
+	await send("tracking", {
+		track: "smart",
+		origin: "https://asurascans.com",
+		restore: "always",
+	});
 	await reader.bringToFront();
 	await reader.goto("about:blank");
 	await reader.goto(chapter);
@@ -305,7 +309,11 @@ try {
 	await reader.mouse.wheel(0, 1400);
 	await reader.waitForTimeout(850);
 	assert.deepEqual((await view()).points, [first]);
-	await send("tracking", { track: "smart", restore: "never" });
+	await send("tracking", {
+		track: "smart",
+		origin: "https://asurascans.com",
+		restore: "never",
+	});
 	await reader.goto(chapter);
 	await reader.waitForTimeout(1000);
 	assert.equal(await reader.evaluate(() => scrollY), 0);

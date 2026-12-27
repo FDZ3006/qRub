@@ -120,20 +120,15 @@ export function OnlineCovers({
 			{count > 0 && (
 				<section className="coverChoice">
 					<div>
-						<strong>
-							{t("Asura covers", "Sampul Asura")} · {count}
-						</strong>
+						<strong>cdn.asurascans.com</strong>
 						<small>
-							{t(
-								"Show saved links as you browse. Only enable this if you have permission. Asura’s CDN sees your IP and image paths. No images are uploaded to qRub.",
-								"Tampilkan tautan tersimpan saat menjelajah. Aktifkan hanya jika kamu punya izin. CDN Asura melihat IP dan lokasi gambar. Gambar tidak diunggah ke qRub.",
-							)}
+							{count} {t("saved links", "tautan tersimpan")}
 						</small>
 					</div>
 					<button type="button" onClick={() => toggle("asura", !asura)}>
 						{asura
-							? t("Turn off Asura covers", "Matikan sampul Asura")
-							: t("Load Asura covers", "Muat sampul Asura")}
+							? t("Turn off cdn.asurascans.com", "Matikan cdn.asurascans.com")
+							: t("Allow cdn.asurascans.com", "Izinkan cdn.asurascans.com")}
 					</button>
 				</section>
 			)}

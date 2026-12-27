@@ -73,6 +73,7 @@ import type { view } from "../server/service.ts";
 import type { Discovery } from "../server/discovery.ts";
 import { Enrich, Online, Thumbnail, Candidates } from "./Discovery.tsx";
 import { CompanionImport } from "./Intake.tsx";
+import { sourceRatio } from "./transfer.ts";
 import { selectedEvidence } from "./domain.ts";
 import { ImportList, BatchArt, bytes } from "./Batch.tsx";
 import { Collection, usePreference } from "./Collection.tsx";
@@ -591,6 +592,12 @@ function App() {
 	const coverKey = beta
 		? "qrub-covers:" + profile + ":" + data?.generation + ":"
 		: "asura-covers:" + data?.generation;
+	const pendingCovers =
+		beta && !demo && (page === "Home" || page === "Library")
+			? [...domains(books, location.origin).keys()].filter(
+					(h) => !localStorage.getItem(coverKey + h),
+				)
+			: [];
 	useEffect(() => {
 		if (
 			beta &&
@@ -654,7 +661,7 @@ function App() {
 		<div className="coverChoice">
 			<div>
 				<strong>
-					{t("Asura covers", "Sampul Asura")} · {eligible}
+					{t("Linked covers", "Sampul tertaut")} · {eligible}
 				</strong>
 				<small>
 					{t(
@@ -918,8 +925,10 @@ function App() {
 	}
 	function position(b: Item) {
 		const kind = positionType(b);
-		const indicator = selectedEvidence(b)?.ratio;
+		const indicator = sourceRatio(selectedEvidence(b));
 		if (!b.position && indicator) return t("Source ", "Sumber ") + indicator;
+		if (!b.position && b.latest)
+			return t("Latest Ch. ", "Bab terbaru ") + b.latest;
 		return b.position
 			? (kind === "Estimated" ? "≈ " : kind === "Known" ? "" : "? ") +
 					(b.info?.unit || "Ch.") +
@@ -2247,9 +2256,7 @@ function App() {
 								(home || page === "Library") &&
 								((!localStorage.getItem(coverKey + "asura") &&
 									books.some((b) => jacketReference(b.cover))) ||
-									[...domains(books, location.origin).keys()].some(
-										(h) => !localStorage.getItem(coverKey + h),
-									)) && (
+									pendingCovers.length > 0) && (
 									<button
 										type="button"
 										onClick={() => {
@@ -2257,7 +2264,13 @@ function App() {
 											choose(3);
 										}}
 									>
-										{t("Set up covers", "Atur sampul")}
+										{t("Allow cover sources", "Izinkan sumber sampul")}
+										{pendingCovers.length > 0 &&
+											" · " +
+												pendingCovers[0] +
+												(pendingCovers.length > 1
+													? " +" + (pendingCovers.length - 1)
+													: "")}
 									</button>
 								)}
 							{(home || page === "Library") &&
@@ -2802,7 +2815,7 @@ function App() {
 												: proof.status}
 										<br />
 										{[
-											proof.ratio,
+											sourceRatio(proof),
 											proof.read && t("Read ", "Terbaca ") + proof.read,
 											proof.latest && t("Latest ", "Terbaru ") + proof.latest,
 											proof.next &&
@@ -2826,7 +2839,7 @@ function App() {
 											{selected.position && " · " + t(positionType(selected))}
 										</strong>
 										<p>
-											{proof?.ratio && !selected.position
+											{sourceRatio(proof) && !selected.position
 												? t("No saved position", "Belum ada posisi tersimpan")
 												: position(selected)}
 											{selected.position === "0" &&
@@ -2866,7 +2879,8 @@ function App() {
 											.filter((e) => e !== proof)
 											.map((e) => (
 												<p key={e.signature || e.source}>
-													{e.edition} · {e.observed.slice(0, 10)} · {e.ratio}{" "}
+													{e.edition} · {e.observed.slice(0, 10)} ·{" "}
+													{sourceRatio(e)}{" "}
 													{e.read && t("Read ", "Terbaca ") + e.read}{" "}
 													{e.next && t("Continue ", "Lanjut ") + e.next}{" "}
 													{e.latest && t("Latest ", "Terbaru ") + e.latest}
@@ -3149,7 +3163,7 @@ function App() {
 														{selected.info.archive} tab
 													</p>
 													{selected.info.original && (
-														<p>Asura · {selected.info.original}</p>
+														<p>Source · {selected.info.original}</p>
 													)}
 													<p>{selected.info.comment}</p>
 												</details>
@@ -3406,7 +3420,7 @@ function App() {
 									<>
 										<p>
 											{jacketReference(selected.cover)
-												? "Asura"
+												? "cdn.asurascans.com"
 												: selected.cover.ref?.startsWith(
 															"https://uploads.mangadex.org/",
 														)

@@ -55,6 +55,33 @@ try {
 	const base = new URL("index.html", worker.url()).href;
 	let ui = await ctx.newPage();
 	await ui.goto(base + "#import");
+	const synthetic = await ui.evaluate(async () => {
+		const { readCards } = await import("./cards.js");
+		const html = document.createElement("template");
+		html.innerHTML =
+			Array.from(
+				{ length: 12 },
+				(_, i) =>
+					`<article><a href="https://v1.ikiru.ws/komik/fixture-${i}"><img src="https://cdn.ikiru.app/featured/sample-${i}.jpg"><span>★ 6.0/10</span><h3>Fixture ${i}</h3></a><span>Chapter</span><b>${109 + i}</b><time>2 hari lalu</time></article>`,
+			).join("") +
+			'<article><a href="https://mangafire.to/manga/sample.ab12"><h3>Sample</h3></a><span class="rating">9/10</span><a href="https://mangafire.to/read/sample.ab12/en/chapter-23">Chapter 23</a></article>';
+		return readCards("", html.content).rows;
+	});
+	assert.equal(synthetic.length, 13);
+	for (const [i, r] of synthetic.entries()) {
+		assert.equal(r.ratio, undefined);
+		assert.equal(r.lastRead, undefined);
+		assert.equal(r.latest, i === 12 ? "23" : String(109 + i));
+		if (i < 12)
+			assert.equal(r.cover, `https://cdn.ikiru.app/featured/sample-${i}.jpg`);
+	}
+	assert.equal(
+		synthetic[12].latestUrl,
+		"https://mangafire.to/read/sample.ab12/en/chapter-23",
+	);
+	console.log(
+		"Synthetic Ikiru and MangaFire cards keep chapter hints separate from ratings PASS",
+	);
 	const button = (name: string) =>
 		ui.getByRole("button", { name, exact: true });
 	const send = (op: string, params = {}) =>

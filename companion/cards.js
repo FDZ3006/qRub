@@ -36,9 +36,9 @@ export function readCards(expected, fragment) {
 		}
 	}
 	const chapterPath =
-		/\/(?:chapter|episode|chapters|episodes|read|ch)(?:[/-]|$)/i;
+		/\/(?:chapter|episode|chapters|episodes|read|chap|bab|ch)(?:[/-]|$)/i;
 	const seriesPath =
-		/\/(?:comics?|series|books?|manga|manhwa|novels?|titles?|webtoons?)\/[^/]+\/?$/i;
+		/\/(?:comics?|series|books?|manga|komik|manhua|manhwa|novels?|titles?|webtoons?)\/[^/]+\/?$/i;
 	const groups = new Map(),
 		chapters = [];
 	for (const a of anchors) {
@@ -50,7 +50,7 @@ export function readCards(expected, fragment) {
 		if (
 			chapterPath.test(url.pathname) ||
 			url.hash === "#resume" ||
-			/^(?:ch(?:apter)?|ep(?:isode)?)\.?\s*\d/i.test(label)
+			/^(?:ch(?:ap(?:ter)?)?|bab|ep(?:isode)?)\.?\s*\d/i.test(label)
 		) {
 			chapters.push({ a, href, label });
 			continue;
@@ -101,6 +101,8 @@ export function readCards(expected, fragment) {
 			card.querySelector("img");
 		const title =
 			text(named.querySelector("h1,h2,h3,h4,h5")) ||
+			named.getAttribute("title")?.trim() ||
+			(named.querySelector("img") && img?.getAttribute("alt")?.trim()) ||
 			text(named) ||
 			img?.getAttribute("alt")?.trim();
 		if (
@@ -134,12 +136,52 @@ export function readCards(expected, fragment) {
 			(!named.querySelector("h1,h2,h3,h4,h5") && named.querySelector("img"))
 		)
 			row.review = true;
-		const content = text(card).slice(0, 3000).replace(title, "");
-		if (/Reading/i.test(content)) row.status = "Reading";
-		const last = content.match(/Last Read\s*:?\s*(\d+(?:\.\d+)?)/i);
+		// Keep adjacent rating, chapter and date nodes separated.
+		const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+		let content = "";
+		for (
+			let n = walker.nextNode();
+			n && content.length < 3000;
+			n = walker.nextNode()
+		) {
+			if (
+				!n.parentElement?.closest(
+					ignore + ",[class*=rating i],[class*=score i],time",
+				)
+			)
+				content += " " + n.nodeValue.trim();
+		}
+		content = content.replace(/\s+/g, " ").replace(title, "");
+		const hints = [
+			...content.matchAll(
+				/\b(?:chapter|chap|ch|episode|ep|bab)\.?\s*[:#-]?\s*(\d{1,6}(?:\.\d{1,4})?)\b/gi,
+			),
+		];
+		if (
+			!/Up to Date/i.test(content) &&
+			hints.length === 1 &&
+			!/last read|terakhir dibaca|resume|continue|lanjut|progress|read chapter/i.test(
+				content,
+			)
+		)
+			row.latest = hints[0][1];
+		if (/Reading|Sedang Dibaca/i.test(content)) row.status = "Reading";
+		const last = content.match(
+			/(?:Last Read|Terakhir Dibaca)\s*:?\s*(?:Ch(?:apter)?\.?|Bab)?\s*(\d+(?:\.\d+)?)/i,
+		);
 		if (last) row.lastRead = last[1];
 		const ratio = content.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
-		if (ratio) row.ratio = ratio[0].slice(0, 60);
+		if (
+			ratio &&
+			+ratio[1] <= +ratio[2] &&
+			!/[★⭐]|rating|score|nilai/i.test(
+				content.slice(Math.max(0, ratio.index - 12), ratio.index),
+			) &&
+			(![5, 10, 100].includes(+ratio[2]) ||
+				row.latest === ratio[2] ||
+				/Up to Date/i.test(content))
+		)
+			row.ratio = ratio[0].slice(0, 60);
 		const src =
 			img?.getAttribute("data-src") ||
 			img?.getAttribute("data-original") ||
@@ -181,13 +223,17 @@ export function readCards(expected, fragment) {
 		if (
 			seriesPath.test(new URL(key).pathname) &&
 			chapterPath.test(path) &&
-			!path.startsWith(new URL(key).pathname + "/")
+			!path.startsWith(new URL(key).pathname + "/") &&
+			!(
+				path.startsWith("/read/") &&
+				path.split("/")[2] === new URL(key).pathname.split("/").pop()
+			)
 		) {
 			row.review = true;
 			continue;
 		}
 		const num = label.match(
-			/^(?:ch(?:apter)?|ep(?:isode)?)\.?\s*(\d+(?:\.\d+)?)/i,
+			/^(?:ch(?:ap(?:ter)?)?|bab|ep(?:isode)?)\.?\s*(\d+(?:\.\d+)?)/i,
 		)?.[1];
 		if (!num) continue;
 		if (/Up to Date/i.test(label)) {
@@ -195,7 +241,8 @@ export function readCards(expected, fragment) {
 			continue;
 		}
 		const resume = /Continue|Resume/i.test(label) || href.endsWith("#resume");
-		if (!resume && !/Latest/i.test(label)) continue;
+		if (!resume && !/Latest|Terbaru/i.test(label) && row.latest !== num)
+			continue;
 		const field = resume ? "resume" : "latestUrl";
 		if (row[field] && row[field] !== href) {
 			row.review = true;

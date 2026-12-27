@@ -7,7 +7,13 @@ import {
 	root,
 	fixture,
 } from "./import.js";
-import { readerMatch, identity, cleanLink } from "./transfer.js";
+import {
+	readerOrigin,
+	sourceRatio,
+	readerMatch,
+	identity,
+	cleanLink,
+} from "./transfer.js";
 const $ = (s) => document.querySelector(s),
 	main = $("main"),
 	notice = $("#message");
@@ -183,7 +189,7 @@ function describe(p, r) {
 					? t("Reading", "Sedang dibaca")
 					: r.status,
 		);
-	if (r.ratio)
+	if (sourceRatio(r))
 		node(d, "small", t("Source indicator · ", "Indikator sumber · ") + r.ratio);
 	if (r.next || r.latest || r.lastRead || r.position)
 		node(
@@ -380,8 +386,8 @@ function library() {
 	button(
 		main,
 		smart
-			? t("Smart resume · Asura", "Lanjut cerdas · Asura")
-			: t("Set up Asura resume", "Atur lanjut baca Asura"),
+			? t("Smart resume", "Lanjut cerdas")
+			: t("Set up smart resume", "Atur lanjut baca"),
 		() => render("settings"),
 	);
 	const last = current
@@ -943,7 +949,7 @@ const grant = async () => {
 };
 function readerSettings() {
 	const reader = node(main, "section", "", "capture");
-	node(reader, "h2", t("Asura smart resume", "Lanjut cerdas Asura"));
+	node(reader, "h2", t("Smart resume", "Lanjut cerdas"));
 	node(
 		reader,
 		"small",
@@ -952,7 +958,42 @@ function readerSettings() {
 			"Hanya seri tersimpan. Posisi gulir disimpan di profil ini. Saat terhubung, web menampilkan titik terakhir. Bab tidak ditandai selesai otomatis.",
 		),
 	);
+	const origins = [
+		...new Set(
+			state.books
+				.filter((b) => !b.archived)
+				.flatMap((b) => b.links.map(readerOrigin))
+				.filter(Boolean),
+		),
+	].sort();
+	const enabled = state.sites || [];
+	if (enabled.length)
+		node(reader, "p", t("Enabled on ", "Aktif di ") + enabled.join(", "));
+	if (!origins.length)
+		node(
+			reader,
+			"p",
+			t(
+				"Save an HTTPS series link first.",
+				"Simpan tautan seri HTTPS terlebih dahulu.",
+			),
+		);
+	else
+		node(
+			reader,
+			"p",
+			t(
+				"Enable one site at a time. The restore mode applies to all enabled sites. Only recognized chapter links in vertical readers are supported.",
+				"Aktifkan per situs. Mode berlaku di semua situs aktif. Hanya tautan bab yang dikenali di pembaca vertikal yang didukung.",
+			),
+		);
 	const controls = group(reader);
+	const website = select(
+		controls,
+		origins.map((o) => [o, o]),
+		origins.find((o) => o === readerOrigin(tab?.url)) || origins[0],
+	);
+	website.setAttribute("aria-label", t("Reading site", "Situs baca"));
 	const restore = select(
 		controls,
 		[
@@ -964,22 +1005,27 @@ function readerSettings() {
 	);
 	restore.setAttribute("aria-label", t("Restore scroll", "Pulihkan gulir"));
 	const smart = state.track === "smart";
-	button(
-		controls,
-		smart
-			? t("Update resume", "Perbarui pengaturan")
-			: t("Enable smart resume", "Aktifkan lanjut cerdas"),
-		async () => {
-			if (
-				!(await chrome.permissions.request({
-					origins: ["https://asurascans.com/*"],
-				}))
-			)
-				throw Error("denied");
-			await update("tracking", { track: "smart", restore: restore.value });
-		},
-		true,
-	);
+	if (origins.length)
+		button(
+			controls,
+			smart
+				? t("Update resume", "Perbarui pengaturan")
+				: t("Enable smart resume", "Aktifkan lanjut cerdas"),
+			async () => {
+				if (
+					!(await chrome.permissions.request({
+						origins: [website.value + "/*"],
+					}))
+				)
+					throw Error("denied");
+				await update("tracking", {
+					track: "smart",
+					origin: website.value,
+					restore: restore.value,
+				});
+			},
+			true,
+		);
 	if (smart) {
 		button(controls, t("Turn off", "Nonaktifkan"), () =>
 			update("tracking", { track: "manual", restore: state.restore }),
@@ -988,8 +1034,8 @@ function readerSettings() {
 			reader,
 			"small",
 			t(
-				"Active · Reload any open Asura tabs after changes. Auto resume respects an existing site position.",
-				"Aktif · Muat ulang tab Asura setelah mengubah setelan. Mode otomatis menghormati posisi dari situs.",
+				"Active · Reload reader tabs after changes. Auto resume respects an existing site position.",
+				"Aktif · Muat ulang tab bacaan setelah mengubah setelan. Mode otomatis menghormati posisi dari situs.",
 			),
 		);
 	}

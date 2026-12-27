@@ -332,8 +332,8 @@ export function CompanionImport({
 										onChange={(e) => setRatios(e.target.checked)}
 									/>
 									{t(
-										"Use Asura indicators as imported positions",
-										"Pakai indikator Asura sebagai posisi impor",
+										"Use verified source ratios as imported positions",
+										"Pakai rasio sumber terverifikasi sebagai posisi impor",
 									)}{" "}
 									(+{eligible.length})
 								</label>

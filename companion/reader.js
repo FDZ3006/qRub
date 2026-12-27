@@ -1,12 +1,14 @@
 // Isolated main frame only. Never inspect image URLs, account details or reader text.
-if (location.origin === "https://asurascans.com") {
+if (location.protocol === "https:") {
 	let path = "",
 		cancel = () => {};
 	function route() {
 		if (path === location.pathname) return;
 		cancel();
 		path = location.pathname;
-		if (!/^\/comics\/[a-z0-9_-]+\/chapter\/\d+(?:\.\d+)?\/?$/i.test(path))
+		if (
+			!/\/(?:chapter|chap|ch|episode|ep|bab)[-_\/]\d+(?:\.\d+)?\/?$/i.test(path)
+		)
 			return;
 		const expected = path,
 			control = new AbortController(),
