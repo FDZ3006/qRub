@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Download the local edition and test the reader workflow without an account. The hosted edition supports Google sign-in with a limited number of accounts.
+- Find qRub in your tabs with a new wordmark and app icons.
+- Companion recognizes more chapter links and separates rating badges from progress. Smart resume requests access per site. Enable cover hosts independently.
+- Back up Companion before replacing files in the same folder and reloading the extension. No database migration or repeat import is required.
+
 ## QRUB-005B
 
 - Added optional account storage with verified first copy, revision checks, independent browser recovery and account deletion. The demo stays separate.

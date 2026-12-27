@@ -1,3 +1,7 @@
+# Current editions
+
+Start with [the reader guide](../README.md). The local archive uses IndexedDB. The hosted edition adds Google authentication and optional D1 sync. Companion 0.6.0 supports individual reader grants. The remaining notes describe earlier local SQLite builds.
+
 # Local release status
 
 The SQLite build is described here. See [the browser beta](BETA.md) for the separate IndexedDB build and release checks.

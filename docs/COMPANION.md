@@ -1,4 +1,4 @@
-# qRub Companion 0.5.1
+# qRub Companion 0.6.0
 
 This is an unpacked Manifest V3 test build. Use an isolated test profile. The standalone library belongs to that browser profile. Keep it independent of anyone else's web server.
 
@@ -16,7 +16,7 @@ Extract the ZIP once into a dedicated, stable directory. Open chrome://extension
 
 ## Import a collection from the current page
 
-1. Use a new folder for 0.5.1 alongside the old build. In standalone mode no pairing is required. Keep the old demo profile separate. Keep earlier folders intact. Finish pending work in its original profile.
+1. Use a new folder for 0.6.0 alongside the old build. In standalone mode no pairing is required. Keep the old demo profile separate. Keep earlier folders intact. Finish pending work in its original profile.
 2. Open a permitted collection page. Check the active filters, load the desired items and use the extension toolbar popup → Import this page. Repeat for other pages. This reads the loaded main document once, using temporary access. There is no crawl, automatic pagination, account API, cookie collection or network fetch by the importer. Virtualized or filtered lists may be incomplete.
 3. Open Import. Check the destination, titles, source links and chapter labels. Manage batches removes one contribution at a time. The repeat count concerns the last remaining batch. Review links and corrections before confirming. A source ratio is an observation, never a confirmed position. An explicit Continue link can point to a different chapter from a manual correction. Caught up records a status at import. Confirmed additions do not mark anything opened or completed.
 
@@ -46,7 +46,7 @@ External image addresses are references. The importer does not fetch external ar
 
 ## Pair with the isolated candidate
 
-The simplest path is [web file import](ALPHA.md) from a standalone 0.4.0 backup. Install 0.5.1 separately for ongoing edits. In Web Settings → Companion create a code. Enter it in extension Settings and approve optional localhost access. Browser match patterns cover localhost across ports. The client and its connection policy target http://localhost:4286 exclusively. Check the profile prefix, counts and destination. Choose Connect only if the web library is ready. The other option submits local books to web review. Standalone storage remains separate. Paired quick saves and page imports also require confirmation on the web.
+The simplest path is [web file import](ALPHA.md) from a standalone 0.4.0 backup. Install 0.6.0 separately for ongoing edits. In Web Settings → Companion create a code. Enter it in extension Settings and approve optional localhost access. Browser match patterns cover localhost across ports. The client and its connection policy target http://localhost:4286 exclusively. Check the profile prefix, counts and destination. Choose Connect only if the web library is ready. The other option submits local books to web review. Standalone storage remains separate. Paired quick saves and page imports also require confirmation on the web.
 
 The server accepts a one-use eight-digit code for two minutes and at most five attempts. Preview provides the profile and count. Confirmation enables catalog access and progress edits. Issuing another code cancels outstanding proposals. Revoke ends active connections. A random installation ID, actual extension origin, library generation and revocable credential are checked. Pair again after 24 hours or a server restart. This assumes a trusted machine and browser profile.
 
@@ -54,18 +54,18 @@ Use Sync to pull web changes. Corrections and explicit completion queue locally 
 
 ## Smart resume
 
-Pair first if the series already live in the web candidate. Select Connect only. In Companion Settings choose Ask first, Auto resume or Save only, then Enable smart resume. Approve the optional asurascans.com grant and reload existing reader tabs. The standalone profile can also opt in. The setting is scoped to the active library. Turning off removes the site grant across profiles. Clear scroll history removes the active profile’s points.
+Pair first if the series already live in the web candidate. Select Connect only. In Companion Settings choose Ask first, Auto resume or Save only, then Enable smart resume. Select the saved HTTPS site, approve its optional site permission and reload existing reader tabs. The standalone profile can also opt in. The setting is scoped to the active library. Enable additional sites individually. Turning off removes reader grants across profiles. The optional HTTPS pattern allows the browser to request a specific host only when you choose it. Clear scroll history removes the active profile’s points.
 
 Only a unique, unarchived series match can save a point. The main frame observes scrolling after interaction. It uses rendered image geometry and a document percentage fallback. Query strings and fragments are excluded. Up to 300 chapter points persist in the extension profile outside portable backups. The latest chapter link and percentage can appear on Home while paired. That hint lives in server memory until revocation, expiry or restart. Pairing again can republish the last local point. This never alters source links, manual progress or completion.
 
-Scroll and pause briefly, then reopen that chapter. The qRub prompt offers Resume, Start over and Stay here. Auto resume avoids overriding an existing scroll offset. Late site movement, lazy-loaded panels, embedded frames and unusual chapter URLs may affect accuracy. Other sites retain manual progress and the general page importer.
+Scroll and pause briefly, then reopen that chapter. The qRub prompt offers Resume, Start over and Stay here. Auto resume avoids overriding an existing scroll offset. Late site movement, lazy-loaded panels, embedded frames and unusual chapter URLs may affect accuracy. The matcher accepts explicit paths like /komik/example/chapter/4 or /read/example/en/chapter-4 for /manga/example. Use manual progress on unsupported sites.
 
 ## Build and validation
 
-Run `npm run build` before `npm run companion`. Vite clears build output. The second step uses Node 24 type stripping, the existing Sharp package for the original icon and Python's standard ZIP library. It produces build/companion and build/qRub-Companion-0.5.1.zip. Only the explicit runtime inventory is packaged. No provider code or assets are downloaded. With a full compatible Linux Chromium executable in QRUB_TEST_CHROME, run `npm run extension-test` for isolated standalone checks. The headless shell alone is insufficient. See [Playwright extension testing](https://playwright.dev/docs/chrome-extensions), [Chrome permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [Opera testing](https://help.opera.com/en/extensions/testing/).
+Run `npm run build` before `npm run companion`. Vite clears build output. The second step uses Node 24 type stripping and Python's standard ZIP library. It produces build/companion and build/qRub-Companion-0.6.0.zip. Only the explicit runtime inventory is packaged. No provider code or assets are downloaded. With a full compatible Linux Chromium executable in QRUB_TEST_CHROME, run `npm run extension-test` for isolated standalone checks. The headless shell alone is insufficient. See [Playwright extension testing](https://playwright.dev/docs/chrome-extensions), [Chrome permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [Opera testing](https://help.opera.com/en/extensions/testing/).
 
 
-The collection tests use a copied extension with access to an intercepted test origin. They cover page and file grouping, status and resume evidence, conflicting editions, stale previews, removal, restart, local image matching and undo. The package requests no mandatory site access. The optional Asura grant persists until removed. These tests do not exercise native grants or a live user account.
+The collection tests use a copied extension with access to an intercepted test origin. They cover page and file grouping, status and resume evidence, conflicting editions, stale previews, removal, restart, local image matching and undo. The package requests no mandatory site access. The optional site grant persists until removed. These tests do not exercise native grants or a live user account.
 
 
 Run `node tests/personal.mts` with port 4296 free and QRUB_TEST_CHROME set. It creates a disposable database, remaps the port in a temporary copy, pre-grants localhost and the intercepted reader origin, restores optional permissions and verifies paired flows. Set QRUB_TEST_PACKAGE to an extracted build for package checks. The test never uses the persistent candidate.

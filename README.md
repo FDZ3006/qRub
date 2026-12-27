@@ -1,6 +1,22 @@
-# qRub · Quick Reading Hub
+<img src="public/qrub.svg" alt="qRub" width="154">
+
+# Quick Reading Hub
 
 Save reading links, track chapters and pick up a series on its original site. Start in one browser and turn on account sync when you want to read elsewhere.
+
+[Download the local edition](https://github.com/FDZ3006/qrub/releases/download/v0.6.0/qRub-Local-0.6.0.zip) · [Send feedback](https://github.com/FDZ3006/qrub/issues/new/choose) · [Developer guide](CONTRIBUTING.md)
+
+![Sample library with three fictional titles](docs/library.png)
+
+## Try it locally
+
+The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and a cap of 20 accounts. **You can try the full reading workflow and give feedback without visiting the hosted site or using a cloud account.**
+
+1. Install [Node.js 24 LTS](https://nodejs.org/), extract **qRub-Local-0.6.0.zip** and open a terminal in the extracted folder.
+2. Run `node beta/preview.mjs`. Open [the sample library](http://localhost:4287/demo) or [a clean library](http://localhost:4287/). Keep the terminal open. Press Ctrl+C to stop.
+3. Try **Quick save**, update a chapter and reload. The preview keeps your library in this browser profile. Use **Settings → Import & export → Portable JSON** for a backup. The preview has no network login or cloud sync. Keep it on loopback.
+
+For local bookmark imports use [Companion for localhost](https://github.com/FDZ3006/qrub/releases/download/v0.6.0/qRub-Companion-0.6.0-local.zip) and [the installation steps](docs/LOCAL.md). Use the release archive above for the prebuilt app. GitHub's **Code → Download ZIP** contains the source and requires a build.
 
 ## Start reading
 
@@ -16,11 +32,11 @@ All you need is a Google account and a regular browser profile on your own devic
 
 ### Show covers from your reading sites
 
-1. Open **Settings → Covers** after saving a series. Look for **Online covers** and the image hostname. Sites often use a separate CDN. If you recognize it and have permission to display the images, select **Allow** for that specific host, or **Load Asura covers**. The tab reloads.
+1. Open **Settings → Covers** after saving a series. Look for **Online covers** and the image hostname. Sites often use a separate CDN. If you recognize it and have permission to display the images, select **Allow** for that specific host, such as **Allow cdn.ikiru.app**. The tab reloads.
 2. Check **Home**. The browser requests saved images as cards come into view. The host receives your IP address and image path and may receive cookies. Each permission applies to that host in this browser, profile and library. Return to **Covers** to turn it off.
 3. No image? Open the title's **Cover** tab and check for an HTTPS image URL. Missing links, unsupported formats, expired addresses and sites that block embedding can leave a title card. Upload a permitted file, or for titles without links enable **Load Open Library covers → Find missing covers**. Choose which titles to send, then review suggestions.
 
-A browser bookmark file often contains only titles and links. For better results open a collection page with visible book cards, use Companion on that tab and review the selections. Try one page first. Smart Resume for scrolling is currently specific to supported Asura chapters. Other sites can still use saved links and manual progress.
+A browser bookmark file often contains only titles and links. For better results open a collection page with visible book cards, use Companion on that tab and review the selections. Try one page first. Ratings like 6.0/10 are not chapters. A latest chapter hint does not mark it as read. The importer can miss items in dynamic lists. Review the count before saving.
 
 ### Use your library on another device
 
@@ -50,36 +66,27 @@ If **Send to qRub** is missing, reopen the library link without any extra path, 
 - **Unexpected empty library** often means a different Google account, browser profile, demo, or device. Check these before importing. Cloud sync is opt-in.
 - **Leaving qRub**? Save a Portable JSON first. New readers can remove a synced library under **Storage & sync → Remove synced library** and then select **Close account**. This ends all qRub sessions. Closing the account leaves local data on disk and you lose access to it even if you register again. Clear the site's browser storage only after saving your backup. Companion storage is separate.
 
-## Development and local installations
+## Resume on a reading site
 
-For build instructions and hosted acceptance checks see [the beta guide](docs/BETA.md). The local preview uses a synthetic login and must stay on loopback.
+In **Companion → Settings → Smart resume**, choose a site with a saved series, pick **Ask first**, **Auto resume** or **Save only** and approve that site. Reload the reader tab. Scroll, pause and reopen the chapter. Position stays in this extension profile. Turn off tracking to remove the reader permissions. Only enable sites you trust.
 
-For the SQLite build start with [Companion installation and limits](docs/COMPANION.md) or [development setup](docs/DEVELOPMENT_SETUP.md). The isolated personal candidate runs on http://localhost:4286 with a persistent library. For an existing library, enable covers on Home and pair Companion 0.4.2 with Connect only. For a new library use [Companion import](docs/ALPHA.md) to preview a standalone backup. Keep existing personal installations on their original build.
+| Site or layout | What to check |
+| --- | --- |
+| Asura | Saved series links and vertical chapter pages. Some chapters change the series suffix. |
+| Ikiru | Check the chapter label and allow the image host separately. Previously imported scores are hidden. Missing chapter hints may require a new review. |
+| MangaFire | Try one page first. The series ID must match the reader URL. Use vertical scrolling or record progress manually. |
+| Other sites | Try visible title cards, then check the preview. Embedded frames, image protection and custom readers can limit support. |
 
-- [Hosted deployment](docs/BETA.md)
-- [Visual decisions](DESIGN.md)
-- [Scope, data and trade-offs](docs/STATUS.md)
-- [Operations, recovery and future work](docs/HANDOFF.md)
+Ikiru and MangaFire have synthetic layout tests. Site changes, account views and pagination can affect real results. qRub never marks a chapter complete just because you opened it.
 
-Keep all inputs, exports, backups and the entire runtime outside this repository. Treat the database and exports as sensitive. Do not expose the listener to a network.
+## Feedback and development
 
-## Alpha 4 · Local UAT
+[Report a bug or suggest a change](https://github.com/FDZ3006/qrub/issues/new/choose). Give the browser version, local or hosted edition, steps and expected result. Use fictional titles. Issues are public. Report security problems [privately](SECURITY.md).
 
-From the prepared workspace root, use `bash alpha4/run-local.sh --preview` at http://localhost:4285. Stop with Ctrl+C. Demo profiles reset on restart. Read [recovery](docs/HANDOFF.md) and [daily use](docs/ALPHA.md).
+- [Build, test and contribute](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
+- [Companion](docs/COMPANION.md) · [Hosted deployment](docs/BETA.md)
+- [Personal SQLite installation](docs/ALPHA.md) · [Recovery](docs/HANDOFF.md)
 
-The loopback build supports quick saves by title or URL, multiple sources, favorites, search, filters, progress corrections, undo and reversible archiving. It has English and Indonesian interfaces, system and manual themes, local image uploads and independent opt-ins for MangaDex and Open Library. Automatic comic identification has limited evidence. The loopback build has no login or encryption and is unsuitable for public hosting.
+## Project status
 
-The React 19 and TypeScript client is built with Vite. A Node HTTP server serves the client and keeps the library in SQLite. On Linux x64 use Node 24, npm 11, Python 3, Bash and the browser libraries listed in [setup](docs/DEVELOPMENT_SETUP.md). Clone into a dedicated parent directory with room for a private sibling. From the checkout run the following for a synthetic check.
-
-```bash
-npm ci --ignore-scripts --no-audit --no-fund
-export PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/ms-playwright"
-bash tests/install-browser.sh
-npm run build
-npm test
-npm run browser
-```
-
-Build the extension separately with `npm run companion`. Keep private inputs, browser profiles and packages out of source control.
-
-See the [changelog](CHANGELOG.md) and [proposed roadmap](docs/ROADMAP.md). No application license has been selected. Third-party dependencies and Lucide icons retain their respective licenses. See the lockfile and installed package notices. No provider artwork ships with the source.
+Source is public for review, personal testing and feedback. No general open-source license has been selected. Third-party libraries and Lucide icons retain their licenses. The local archive includes their notices. No provider artwork ships with qRub.

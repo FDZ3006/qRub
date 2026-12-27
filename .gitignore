@@ -58,3 +58,17 @@ coverage/
 /qrub-csv-*.csv
 /.npmrc
 /.netrc
+
+# Local databases, tokens and reader exports inside subdirectories
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.har
+*.zip
+qrub-portable-*.json
+qrub-json-*.json
+qrub-csv-*.csv
+client_secret_*.json
