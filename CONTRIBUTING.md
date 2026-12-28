@@ -1,6 +1,6 @@
 # Working on qRub
 
-Start with a [local trial](docs/LOCAL.md) and [file feedback](https://github.com/FDZ3006/qrub/issues/new/choose) using fictional examples. Describe the task you were doing, the edition and browser, what you expected and what happened. For reading sites, give a hostname and a made-up example path. Keep accounts, exports, cookies and personal images out of issues and commits.
+Start with a [local trial](docs/LOCAL.md) and [file feedback](https://github.com/FDZ3006/qRub/issues/new/choose) using fictional examples. Describe the task you were doing, the edition and browser, what you expected and what happened. For reading sites, give a hostname and a made-up example path. Keep accounts, exports, cookies and personal images out of issues and commits.
 
 ## Run from source
 

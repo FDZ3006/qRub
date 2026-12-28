@@ -1,6 +1,6 @@
 # Security reports
 
-Use [GitHub private reporting](https://github.com/FDZ3006/qrub/security/advisories/new) for a suspected data exposure, authentication issue or unsafe browser permission. If the form is unavailable, ask the maintainer for a private channel without posting details. Never attach a real library, credentials, cookies, sign-in messages, callback URLs or profile folders.
+Use [GitHub private reporting](https://github.com/FDZ3006/qRub/security/advisories/new) for a suspected data exposure, authentication issue or unsafe browser permission. If the form is unavailable, ask the maintainer for a private channel without posting details. Never attach a real library, credentials, cookies, sign-in messages, callback URLs or profile folders.
 
 Include the affected edition, version, browser and a minimal reproduction with fictional data. Test only your isolated local installation. Do not access anyone else's records. Reports for the current hosted version and latest local release take priority.
 

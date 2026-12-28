@@ -14,7 +14,7 @@ In my free time, I enjoy reading manga, manhwa, and web novels. Over time, I've 
 
 I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. I eventually decided to make the project public and document it here in case anyone else finds it useful.
 
-[Download the local edition](https://github.com/FDZ3006/qrub/releases/download/v0.6.1/qRub-Local-0.6.1.zip) · [Send feedback](https://github.com/FDZ3006/qrub/issues/new/choose) · [Developer guide](CONTRIBUTING.md)
+[Download the local edition](https://github.com/FDZ3006/qRub/releases/download/v0.6.1/qRub-Local-0.6.1.zip) · [Send feedback](https://github.com/FDZ3006/qRub/issues/new/choose) · [Developer guide](CONTRIBUTING.md)
 
 ![Sample library with three fictional titles](docs/library.png)
 
@@ -26,7 +26,7 @@ The shared site runs on the free tiers of Cloudflare Workers and [D1](https://de
 2. Run `node beta/preview.mjs`. Open [the sample library](http://localhost:4287/demo) or [a clean library](http://localhost:4287/). Keep the terminal open. Press Ctrl+C to stop.
 3. Try **Quick save**, update a chapter and reload. The preview keeps your library in this browser profile. Use **Settings → Import & export → Portable JSON** for a backup. The preview has no network login or cloud sync. Keep it on loopback.
 
-For local bookmark imports use [Companion for localhost](https://github.com/FDZ3006/qrub/releases/download/v0.6.1/qRub-Companion-0.6.1-local.zip) and [the installation steps](docs/LOCAL.md). Use the release archive above for the prebuilt app. GitHub's **Code → Download ZIP** contains the source and requires a build.
+For local bookmark imports use [Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v0.6.1/qRub-Companion-0.6.1-local.zip) and [the installation steps](docs/LOCAL.md). Use the release archive above for the prebuilt app. GitHub's **Code → Download ZIP** contains the source and requires a build.
 
 ## Start reading
 
@@ -97,7 +97,7 @@ Ikiru and MangaFire have synthetic layout tests. Site changes, account views and
 
 ## Feedback and development
 
-[Report a bug or suggest a change](https://github.com/FDZ3006/qrub/issues/new/choose). Give the browser version, local or hosted edition, steps and expected result. Use fictional titles. Issues are public. Report security problems [privately](SECURITY.md).
+[Report a bug or suggest a change](https://github.com/FDZ3006/qRub/issues/new/choose). Give the browser version, local or hosted edition, steps and expected result. Use fictional titles. Issues are public. Report security problems [privately](SECURITY.md).
 
 - [Build, test and contribute](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
 - [Companion](docs/COMPANION.md) · [Hosted deployment](docs/BETA.md)
