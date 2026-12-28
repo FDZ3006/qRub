@@ -4,9 +4,21 @@ qRub helps readers keep manhwa, manga, and manhua bookmarks across sites and ret
 
 ## Foundation
 
-- **Baseline and recovery.** Repeat the [snapshot measurement](development/baseline.md) and [recovery checks](maintenance/recovery.md) before changing storage. Next, make size limits visible before a failed save and preserve pending work after an error.
-- **Reads and refresh.** Measure redundant requests during focus and edits. An unchanged revision should allow a lighter refresh while still detecting expiry, owner changes and deletion.
+- **Baseline and recovery.** Keep the [snapshot measurement](development/baseline.md) and [edit recovery checks](maintenance/recovery.md) passing as storage changes.
+- **Reads and refresh.** Keep revision checks lightweight while detecting expiry, owner changes and deletion. Track the remaining cost of uploading full snapshots.
 - **Sync design.** Evaluate per-series changes against the current [whole-library decision](decisions/001-library-authority.md). Require old-format recovery, conflict handling and rollback before considering migration.
+
+## Account and library controls planned for QRUB-007.4
+
+Design three distinct actions under **Settings → Data & Privacy** before migrating storage. These are proposals. The current browser and cloud controls affect different copies.
+
+| Action | Remove | Keep |
+| --- | --- | --- |
+| Clear library | Series including archives, progress, history and associated files | qRub account and preferences |
+| Start fresh | Library and custom preferences | qRub account with default settings |
+| Delete account | qRub account and associated data, revoke its sessions | Google account |
+
+Show which device and synced copies are affected, offer an optional export, require proportionate confirmation and reauthenticate for account deletion. Document retention, independent backups and disconnected Companion profiles. Test that an old tab, offline queue or earlier generation cannot recreate removed records.
 
 ## Further exploration
 

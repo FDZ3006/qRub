@@ -14,8 +14,11 @@ Start by identifying the edition, origin, browser profile, account and demo flag
 
 1. [The UI](../../src/main.tsx) collects a reading position for a particular series. [Domain rules](../../src/domain.ts) distinguish source links, observed chapters and confirmed progress. Opening a page or saving a scroll point cannot establish completion.
 2. In the browser edition, [runtime](../../src/runtime.ts) checks the session. A changed subject or expired session locks the view. The demo is excluded from account sync. A timer and visibility events also check the session.
-3. [Browser storage](../../src/browserStore.ts) chooses the current authority. A synced edit reads the snapshot and checks its tag against the displayed tag. [Mutation rules](../../src/service.ts) check the generation and applicable book revision. [State](../../src/state.ts) records history with full book snapshots, including previous values where applicable.
-4. The client validates the result, keeps uploads referenced by books or history, and rechecks authorization before writing. IndexedDB compares the local revision inside its transaction. An account write sends the previous server tag with a compressed snapshot. Read the [measurement](../development/baseline.md) before changing refresh behavior.
+3. [Browser storage](../../src/browserStore.ts) chooses the current authority. Each synced edit starts from a fresh parse of the validated snapshot held in this tab. The client checks the displayed revision and the Worker atomically rejects stale writes. [Mutation rules](../../src/service.ts) check the generation and applicable book revision. [State](../../src/state.ts) records history with full book snapshots, including previous values where applicable.
+4. The client validates the result, keeps uploads referenced by books or history, and rechecks authorization before writing. [IndexedDB](../../src/indexedLibrary.ts) compares the local revision inside its transaction. An account write sends the previous server tag with a compressed snapshot. [Preflight](../../src/snapshot.ts) measures the actual upload before transmission.
+5. A refresh checks the current server tag before reusing an accepted snapshot. A different tag requires a validated download. See [refresh policy](../decisions/002-browser-refresh.md) and [measurement](../development/baseline.md).
+
+[Browser library utilities](../../src/browserLibrary.ts) handle archives, validation and local artwork. [Save feedback](../../src/SaveFeedback.tsx) offers manual recovery for unconfirmed edits. [Browser regression tests](../../tests/save.mts) exercise the production bundle against a local fixture.
 
 ## Boundaries that matter during review
 
