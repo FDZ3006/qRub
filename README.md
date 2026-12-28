@@ -4,7 +4,17 @@
 
 <h1 align="center">Quick Reading Hub</h1>
 
-<p align="center">Keep track of what you’re reading and pick up where you left off across different sites.</p>
+<p align="center">
+  A personal bookmark manager for manhwa, manga, and manhua.<br>
+  Save links across sites, remember your chapter, and keep your own backup.
+</p>
+
+<p align="center">
+  <strong><a href="#try-it-locally">Run locally</a></strong> ·
+  <strong><a href="https://qrub-beta.fajardz3006.workers.dev/">Open qRub online</a></strong> ·
+  <a href="https://github.com/FDZ3006/qRub/issues/new/choose">Send feedback</a> ·
+  <a href="CONTRIBUTING.md">Developer guide</a>
+</p>
 
 ## A bit of background
 
@@ -14,31 +24,43 @@ In my free time, I enjoy reading manhwa, manga, and manhua. Over time, I've accu
 
 I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. I eventually decided to make the project public and document it here in case anyone else finds it useful.
 
-[Download the local edition](https://github.com/FDZ3006/qRub/releases/download/v0.6.1/qRub-Local-0.6.1.zip) · [Send feedback](https://github.com/FDZ3006/qRub/issues/new/choose) · [Developer guide](CONTRIBUTING.md)
+![The qRub sample library in dark mode with three fictional series, reading status filters, and Quick save](docs/library.png)
 
-![Sample library with three fictional titles](docs/library.png)
+## Choose how to start
+
+| Edition | What you need | Where your library lives |
+| --- | --- | --- |
+| [Local](#try-it-locally) | Node.js 24 and the release ZIP. No account needed. | In the browser profile you use at `localhost:4287`. |
+| [Hosted](#start-reading) | A browser and a Google account. No installation. | In this browser until you [turn on sync](#use-your-library-on-another-device). |
+
+Both editions open links on the original reading sites. qRub saves your reading records. A backup cannot restore chapters if a site disappears. The [Companion extension](#import-with-companion) is optional.
+
+The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and room for 20 accounts including the host. **You can try qRub locally and send feedback even when registration is full.**
 
 ## Try it locally
 
-The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and a cap of 20 accounts. **You can try the full reading workflow and give feedback without visiting the hosted site or using a cloud account.**
-
-1. Install [Node.js 24 LTS](https://nodejs.org/), extract **qRub-Local-0.6.1.zip** and open a terminal in the extracted folder.
-2. Run `node beta/preview.mjs`. Open [the sample library](http://localhost:4287/demo) or [a clean library](http://localhost:4287/). Keep the terminal open. Press Ctrl+C to stop.
-3. Try **Quick save**, update a chapter and reload. The preview keeps your library in this browser profile. Use **Settings → Import & export → Portable JSON** for a backup. The preview has no network login or cloud sync. Keep it on loopback.
-
-For local bookmark imports use [Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v0.6.1/qRub-Companion-0.6.1-local.zip) and [the installation steps](docs/LOCAL.md). Use the release archive above for the prebuilt app. GitHub's **Code → Download ZIP** contains the source and requires a build.
+1. Install [Node.js 24 LTS](https://nodejs.org/) and download [qRub-Local-0.6.1.zip](https://github.com/FDZ3006/qRub/releases/download/v0.6.1/qRub-Local-0.6.1.zip). GitHub's **Code → Download ZIP** contains source files that require a build.
+2. Extract the release ZIP. Open a terminal in the folder containing `beta`, `dist`, and `src`. Run `node beta/preview.mjs` and leave the terminal open. No npm install is required.
+3. Explore [three sample titles](http://localhost:4287/demo), then open [your own library](http://localhost:4287/) to [save your first series](#save-your-first-series). Keep the server on loopback.
+4. Press Ctrl+C to stop. Next time, run the same command and use the same browser profile and address. Copying the extracted folder alone will not back up your library.
 
 ## Start reading
 
-[Open qRub](https://qrub-beta.fajardz3006.workers.dev/) · [Quick guide](https://qrub-beta.fajardz3006.workers.dev/guide)
+[Open qRub online](https://qrub-beta.fajardz3006.workers.dev/) · [Quick guide](https://qrub-beta.fajardz3006.workers.dev/guide)
 
-All you need is a Google account and a regular browser profile on your own device. The extension is optional. The hosted pilot has room for 20 accounts including the host.
+1. Choose **Continue with Google** in a regular browser profile on your own device. The first sign-in creates an empty library if a spot is available. No separate qRub password or invitation is required. Confirm which account you chose using the account icon at the top right.
+2. Choose **☰ → Try demo** to explore sample titles and **My library** to return. Use **ID** in the top bar for Indonesian.
+3. [Save your first series](#save-your-first-series) outside the demo. When finished, choose **Account → Sign out**. Browser data stays on the device. If the session locks, reconnect and reload.
 
-1. Choose **Continue with Google**. Pick the account you want to keep using. The first sign-in creates your own library if a spot is available. Open the account icon at the top right to check your email. No separate qRub password or email invitation is required.
-2. Select **☰ → Try demo** to explore sample titles. Choose **My library** to leave the demo. New accounts start empty. Use **ID** in the top bar for Indonesian.
-3. Choose **Quick save**, enter a title and reading link, then **Save**. Click the title, enter your chapter under **Progress** and save it. Reload and search for the title to check your progress. Opening a link does not mark the chapter complete.
-4. Go to **Settings → Import & export → Portable JSON**. Check your downloads for `qrub-portable-….json`. Keep this unencrypted backup private. It includes uploaded covers. Export before switching browsers or clearing site data.
-5. Use **Account → Sign out** when finished. This leaves browser data on the device. If the session locks, reconnect and reload.
+## Save your first series
+
+1. In your own library, choose **Quick save**, enter a title and its reading link, then **Save**.
+2. Open the title, enter your chapter under **Progress**, and save. Reload and search for the title to check your progress. Opening a link never marks a chapter complete.
+3. Choose **Settings → Import & export → Portable JSON**. Keep the downloaded `qrub-portable-….json` private. This unencrypted backup includes uploaded covers but excludes remote image files and Companion scroll positions. Export before clearing site data or switching browsers.
+
+**Already have a list?** Open **Quick save → Import titles or bookmarks**. Paste up to 200 titles or URLs, one per line, and choose **Preview**. You can also select a browser bookmark HTML file with up to 200 entries (2 MB maximum). Check the entries and choose **Import selected**. For a collection on a reading site, try [Companion](#import-with-companion).
+
+[Show covers](#show-covers-from-your-reading-sites) · [Sync across devices](#use-your-library-on-another-device) · [Resume reading](#resume-on-a-reading-site) · [Troubleshooting](#troubleshooting-and-privacy)
 
 ### Show covers from your reading sites
 
@@ -50,6 +72,8 @@ A browser bookmark file often contains only titles and links. For better results
 
 ### Use your library on another device
 
+Hosted edition only. The local ZIP and hosted app use separate browser storage.
+
 **Already have a collection? Start in the browser where you can see it.** Use the same link and login. Do not import bookmarks again. If the count is wrong, stop and check the browser profile, demo and filters.
 
 1. Download a portable backup, then open **☰ → Storage & sync**. Finish any pending Companion review. Check the series count and select **Turn on sync**. Confirm the copy. The original browser copy stays separate.
@@ -59,18 +83,21 @@ A browser bookmark file often contains only titles and links. For better results
 
 Sync is optional. The host can read data on Cloudflare including titles, URLs, progress, history, uploads and subsequent import reviews. Avoid private tokens or signed links. Large collections can exceed the pilot limit of 1.2 MB compressed or 24 MB before compression. A rejected write leaves the last saved version intact. Browser-only data can be lost if site storage is cleared.
 
-### Optional · bring in bookmarks with Companion
+## Import with Companion
 
-In the signed-in web app, open **Settings → Companion → Download Companion** in the desktop Chrome profile you plan to use. The preview build targets localhost. Keep existing paired installations in their own profile.
+Choose the extension that matches your destination. Keep existing paired installations in their own profile.
 
-1. Extract the ZIP into a permanent folder. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin qRub Companion.
+- **Local** · [Download Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v0.6.1/qRub-Companion-0.6.1-local.zip) and open [your local library](http://localhost:4287/) while the preview is running.
+- **Hosted** · Sign in to [qRub online](https://qrub-beta.fajardz3006.workers.dev/) and choose **Settings → Companion → Download Companion** in the same desktop browser profile.
+
+1. Extract the ZIP into a permanent folder. Open `chrome://extensions` in Chrome or `opera://extensions` in Opera GX, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin qRub Companion.
 2. Stay in **Standalone**. Open a permitted bookmarks page, click Companion in the toolbar and choose **Import this page**. Repeat for each page, then check **Import → Confirm import**. If the site layout is unsupported, use **Quick save** in the web app instead.
-3. Open [the library](https://qrub-beta.fajardz3006.workers.dev/) in the same profile, outside the demo. Click the toolbar icon there. Under **Send to qRub**, select up to 200 series, verify the address and transfer code under **Settings → Companion**, then choose **Send for review**.
+3. Open the matching library in the same profile, outside the demo. Click the toolbar icon there. Under **Send to qRub**, select up to 200 series, verify the address and transfer code under **Settings → Companion**, then choose **Send for review**.
 4. Close the popup. Choose **Review → Save selection → View library** in qRub. Check a few links and positions. The extension retains its own copy. Later edits inside Companion do not sync automatically. Scroll resume on supported pages stays in Companion. Follow the cover setup above to display imported links.
 
-If **Send to qRub** is missing, reopen the library link without any extra path, query or fragment and click the icon again. Check that you installed the ZIP from the hosted site. For feedback, include the browser, site name, steps, expected result and what happened. Omit private links, login codes and backup files.
+If **Send to qRub** is missing, reopen the library link without any extra path, query or fragment and click the icon again. Check that you installed the matching ZIP. See the [Companion guide](docs/COMPANION.md) for browser testing and recovery.
 
-### Troubleshooting and privacy
+## Troubleshooting and privacy
 
 - **Registration is full** means existing accounts can still sign in. Check the Google account you selected. Contact the person who shared qRub if you need help.
 - **Unexpected empty library** often means a different Google account, browser profile, demo, or device. Check these before importing. Cloud sync is opt-in.
@@ -99,7 +126,7 @@ Ikiru and MangaFire have synthetic layout tests. Site changes, account views and
 
 [Report a bug or suggest a change](https://github.com/FDZ3006/qRub/issues/new/choose). Give the browser version, local or hosted edition, steps and expected result. Use fictional titles. Issues are public. Report security problems [privately](SECURITY.md).
 
-- [Build, test and contribute](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
+- [Build, test and contribute](CONTRIBUTING.md) · [Release notes](CHANGELOG.md) · [Brand assets](docs/brand/README.md)
 - [Companion](docs/COMPANION.md) · [Hosted deployment](docs/BETA.md)
 - [Personal SQLite installation](docs/ALPHA.md) · [Recovery](docs/HANDOFF.md)
 

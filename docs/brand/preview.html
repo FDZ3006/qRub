@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>qRub social preview</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; width: 1280px; height: 640px; position: relative; overflow: hidden;
+    background: #1c1c20; color: #f8f6f1; font-family: "Ubuntu Sans", system-ui, sans-serif }
+  main { position: absolute; left: 84px; top: 104px }
+  img { width: 365px; margin-left: -4px; display: block }
+  h1 { margin: 48px 0 22px; font-size: 59px; line-height: 1.07; letter-spacing: -2px; font-weight: 700 }
+  p { margin: 0; font-size: 32px; color: #ffad91; font-weight: 500 }
+  svg { position: absolute; right: 0; top: 0 }
+</style>
+<main>
+  <img src="../../public/qrub.svg" alt="qRub">
+  <h1>Your comic bookmarks<br>in one place.</h1>
+  <p>Manhwa, manga &amp; manhua</p>
+</main>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 640" width="600" height="640" aria-label="Three books with a ribbon marking a page in the front one">
+  <defs>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.3" fill="#1c1c20"/>
+    </pattern>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#35283b"/>
+      <stop offset=".54" stop-color="#a94841"/>
+      <stop offset="1" stop-color="#ff996d"/>
+    </linearGradient>
+    <path id="star" fill="#fff2cc" d="M0 -12 Q1 -1 9 0 Q1 1 0 12 Q-1 1 -9 0 Q-1 -1 0 -12"/>
+    <path id="book" d="M-150 -211 Q-150 -225 -136 -225 H150 V225 H-136 Q-150 225 -150 211Z"/>
+    <clipPath id="sun"><circle cx="5" cy="-40" r="105"/></clipPath>
+    <clipPath id="cut"><use href="#book"/></clipPath>
+  </defs>
+  <g transform="translate(306 324) scale(.94)">
+    <g transform="translate(-74 8) rotate(-15)">
+      <use href="#book" fill="#76aea9" stroke="#1c1c20" stroke-width="8"/>
+      <path d="M-129 -225V225 M-150 -186H150 M-150 186H150" stroke="#234342" stroke-width="4"/>
+      <path fill="url(#dots)" opacity=".48" d="M-148 -168H-46V175H-148Z"/>
+    </g>
+    <g transform="translate(51 -6) rotate(14)">
+      <use href="#book" fill="#f8dfae" stroke="#1c1c20" stroke-width="8"/>
+      <path d="M-150 -204H130V202H-150" stroke="#b36243" fill="none" stroke-width="4"/>
+      <path fill="url(#dots)" opacity=".28" d="M68 -186H115V186H68Z"/>
+    </g>
+    <g transform="translate(-15 3) rotate(-3)">
+      <use href="#book" stroke="#1c1c20" stroke-width="10"/>
+      <g clip-path="url(#cut)">
+        <use href="#book" fill="url(#sky)"/>
+        <use href="#book" fill="url(#dots)" opacity=".32"/>
+        <circle cx="5" cy="-40" r="105" fill="#ffdb9b"/>
+        <path d="M-120 -31H125M-120 -11H125M-120 9H125M-120 29H125" clip-path="url(#sun)" stroke="#ec875e" stroke-width="4"/>
+        <path d="M-150 38L-95 -7 -68 28 -9 -64 19 -35 36 -45 103 19 127 6 150 39V225H-150Z" fill="#bc5141"/>
+        <path d="M-95 -7L-50 51 -94 33 -132 66ZM-9 -64L19 -35 10 -36 -32 27 -25 2 -85 91ZM36 -45L103 19 57 -3 66 12 35 -17 2 19Z" fill="#ffac71"/>
+        <path d="M-151 31L-73 70 -41 53 50 98 154 40V230H-151Z" fill="#713345"/>
+        <path d="M-151 124L-82 87 -40 110 -10 106 50 65 96 58 154 -2V225H-151Z" fill="#402638"/>
+        <path d="M-151 145L-58 117 10 141 82 108 150 95V225H-151Z" fill="#211e2b"/>
+        <path d="M35 100L20 137 82 158 -38 191 12 225H-65L-81 187 55 157 13 139Z" fill="#ff906d"/>
+        <path d="M-132 -225V225" stroke="#170f20" opacity=".48" stroke-width="6"/>
+        <use href="#star" x="-88" y="-145"/><use href="#star" x="32" y="-182"/>
+        <use href="#star" x="123" y="-101"/>
+        <path d="M-99 -68L-14 -161 -91 -70Z" fill="#fff2cc"/>
+        <path d="M-86 -30L34 -159 -80 -30Z" fill="#fff2cc"/>
+      </g>
+      <path d="M63 -227H114V-125L89 -143 63 -125Z" fill="#ff906d" stroke="#201c25" stroke-linejoin="round" stroke-width="5"/>
+    </g>
+  </g>
+</svg>
+</html>
