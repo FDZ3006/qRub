@@ -10,7 +10,7 @@
 
 Hi, I'm Fajar (FDZ3006), a bioinformatics undergraduate at IPB University. Most of my programming experience comes from academic and personal projects involving Python, data analysis, and machine learning.
 
-In my free time, I enjoy reading manga, manhwa, and web novels. Over time, I've accumulated quite a few bookmarks across different websites, along with dozens of browser tabs that I intentionally leave open to keep track of what I'm reading. I wanted to organize everything in one place and have my own backup in case I ever lost access to any of those sites.
+In my free time, I enjoy reading manhwa, manga, and manhua. Over time, I've accumulated quite a few bookmarks across different websites, along with dozens of browser tabs that I intentionally leave open to keep track of what I'm reading. I wanted to organize everything in one place and have my own backup in case I ever lost access to any of those sites.
 
 I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. I eventually decided to make the project public and document it here in case anyone else finds it useful.
 
