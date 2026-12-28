@@ -4,6 +4,8 @@
 
 The [experiment](../../experiments/sync/) runs on a fresh in-memory SQLite database. Its schema, simulated sessions and browser queue have no production entry point. Never apply this SQL to a hosted database. The three controls below are design proposals.
 
+See the [local D1 pilot](sync-pilot.md) for the follow-up measurements, restartable staging and cleanup checks.
+
 ## Reproduce with fictional data
 
 Use the [Node 24 setup](../DEVELOPMENT_SETUP.md) and run from the repository root.
@@ -15,7 +17,7 @@ node tests/snapshot-baseline.mts --entities
 node tests/outbox.mts
 ```
 
-The [paired measurement](../../tests/snapshot-baseline.mts) starts both paths with the same deterministic clock and ID stream. It checks raw and gzip seed sizes, verifies the reconstructed collection, and runs nine edit and refresh cycles on the candidate. The [browser test](../../tests/outbox.mts) needs Chromium. It restarts a disposable profile twice, intercepts requests locally and exercises lost responses, invalid receipts, concurrent retries and a reset.
+The [paired measurement](../../tests/snapshot-baseline.mts) starts both paths with the same deterministic clock and ID stream. It checks raw and gzip seed sizes, verifies the reconstructed collection, and runs nine edit and refresh cycles on the candidate. The [browser test](../../tests/outbox.mts) needs Chromium. It restarts a disposable profile three times, intercepts requests locally and exercises lost responses, invalid receipts, concurrent retries and a reset.
 
 ## What changes for a reader
 
@@ -44,7 +46,7 @@ SQLite growth is the difference in allocated pages after loading the seed, inclu
 1. The server resolves the owner from a verified session. The harness supplies that identity and simulates revocation. A root tracks a random generation (epoch), change sequence, cursor floor, counts and export metadata. Stable qRub IDs survive changes to source URLs. Separate columns hold series details, aliases, source links and editions, progress, chapter observations and cover references. Unknown language stays unset. All fields in a series share one revision.
 2. The [queue](../../experiments/sync/outbox.ts) persists validated commands by profile, owner and epoch in IndexedDB. Web Locks serialize delivery. Remove the oldest item only after a matching receipt. Stop on failure. Acknowledging a write never advances the read cursor. The harness does not integrate optimistic UI edits or purge old profiles.
 3. A [command](../../experiments/sync/protocol.ts) carries a protocol version, operation UUID, epoch, series ID and expected revision. Reusing an operation ID with different contents fails. A conditional receipt insert guards the transaction against changes to the session, generation or series revision. SQLite simulates [D1 batch rollback](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch). A replay returns the original receipt while the same session scope is valid.
-4. [Pull](../../experiments/sync/engine.ts) returns the latest changed state per series, including deletion markers, in sequence order with at most 20 entries per page. Restart from an empty replica after an expired cursor or changed epoch. Keep offline work from the old epoch separate. Never replay it into a fresh collection. The lab simulates expiry and retains markers indefinitely.
+4. [Pull](../../experiments/sync/engine.ts) returns the latest changed state per series, including deletion markers, in sequence order with at most 20 entries per page. Restart from an empty replica after an expired cursor or changed epoch. Keep offline work from the old epoch separate. Never replay it into a fresh collection. The baseline simulates expiry. The pilot tests explicit retirement before cleanup.
 5. [History](../../experiments/sync/codec.ts) stores reverse field changes. A second patch preserves gaps between legacy events. Undo checks the latest event for that series. Staged cover files use owner-scoped content hashes and 256,000-character base64 parts. References include historical covers. Deleting a series removes its history and releases unshared files.
 
 ## Proposed Settings → Data & Privacy
@@ -63,7 +65,7 @@ Disclose the [seven-day D1 Free recovery window](https://developers.cloudflare.c
 
 ## Before a migration
 
-- Keep old reads and exports available. Finish pending Companion reviews first. The [staging rehearsal](../../experiments/sync/recovery.ts) refuses unsupported metadata, unreferenced files and an occupied snapshot destination. It exercises an empty, separate database. Production needs resumable, byte-bounded batches, bounded export memory, enforceable input limits, upload and import handling, duplicate review and tested interruption recovery. The current one-batch load and whole-library reconstruction are lab shortcuts.
+- Keep old reads and exports available. Finish pending Companion reviews first. The [staging rehearsal](../../experiments/sync/recovery.ts) refuses unsupported metadata, unreferenced files and an occupied snapshot destination. It exercises an empty, separate database. Production needs resumable, byte-bounded batches, bounded export memory, enforceable input limits, upload and import handling, duplicate review and tested interruption recovery. The baseline uses a single batch. The pilot pages writes and reads, with final assembly on the offline client.
 - Freeze writes briefly at a verified revision. Rebuild a hidden copy and compare IDs, order, favorites, sources, progress, observations, history, metadata and file hashes. Abort on drift or any mismatch. Test the latest state through portable restore and the old handler in a separate empty database before switching authority. If old limits prevent rollback, hold the switch. Never overwrite newer work with the original seed.
 - Require one authoritative writer. Explicitly reject obsolete create, update and account-close requests for migrated profiles. The lab uses triggers to model some of these checks. Test mixed clients, retries, conflicting edits and account changes with the real session layer. Keep the existing portable format.
 - Set and test receipt, tombstone and queue cleanup policies. Rotate generations or invalidate old writers before forgetting deletion markers. Bound large purges and account for the 5,000-series and 30,000-event checks. Verify actual D1 costs and rollback on disposable fixtures before any opt-in pilot. No live migration, login change or release is part of this experiment.
