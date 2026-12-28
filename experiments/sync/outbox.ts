@@ -1,4 +1,4 @@
-import { command, type Command } from "./protocol.ts";
+import { command, type Command } from "../../src/sync/protocol.ts";
 import { check } from "../../src/state.ts";
 
 type Pending = { key: number; scope: string; op: Command };

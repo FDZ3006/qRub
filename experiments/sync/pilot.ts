@@ -4,14 +4,14 @@ import type { Library } from "../../src/browserLibrary.ts";
 import { sha } from "../../src/digest.ts";
 import { check } from "../../src/state.ts";
 import { prepareSnapshot } from "../../src/snapshot.ts";
-import { bytes, json } from "./codec.ts";
+import { bytes, json } from "../../src/sync/codec.ts";
 import type { Database, Identity } from "./fixture.ts";
-import { plan, recover, root } from "./recovery.ts";
+import { plan, recover, root } from "../../src/sync/recovery.ts";
 
 export const maxPageBytes = 384000;
 export const maxStatements = 96;
 type Write = { sql: string; values: (string | number)[] };
-function* chunks(rows: Iterable<Write>) {
+export function* chunks(rows: Iterable<Write>) {
 	let first = true;
 	let page: Write[] = [],
 		size = 0;

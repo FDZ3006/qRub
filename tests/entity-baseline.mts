@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { fixture } from "../experiments/sync/fixture.ts";
-import { replica } from "../experiments/sync/engine.ts";
-import { stage, recover } from "../experiments/sync/recovery.ts";
+import { replica } from "../src/sync/engine.ts";
+import { stage, recover } from "../src/sync/recovery.ts";
 import { edit } from "./sync-fixture.mts";
 import type { Library } from "../src/browserLibrary.ts";
 

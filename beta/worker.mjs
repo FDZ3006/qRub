@@ -1,5 +1,7 @@
 import { brandFiles } from "../src/branding.ts";
 import { authenticate, within } from "./auth.mjs";
+import { entities } from "./entities.mjs";
+import { drain, sqlFor } from "./lifecycle.mjs";
 import { library } from "./library.mjs";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 let issuerCache, keys;
@@ -60,6 +62,17 @@ async function identity(request, env, resolve) {
 	};
 }
 export default {
+	async scheduled(_event, env) {
+		if (env.ENTITY_SYNC !== "enabled" || env.AUTH_MODE !== "google") return;
+		await sqlFor(env.DB)(
+			"DELETE FROM retirements WHERE fingerprint IN(SELECT fingerprint FROM retirements WHERE expires<=? LIMIT 50)",
+			Date.now(),
+		).run();
+		const row = await sqlFor(env.DB)(
+			"SELECT owner FROM erasures ORDER BY started LIMIT 1",
+		).first();
+		if (row) await drain(env.DB, row.owner, 6);
+	},
 	async fetch(request, env) {
 		const url = new URL(request.url);
 		let stage = "access";
@@ -103,6 +116,27 @@ export default {
 					)
 				: await identity(request, env);
 			if (user instanceof Response) return user;
+			if (url.pathname === "/entities")
+				return entities(request, env.DB, user, headers);
+			if (user.entities && ["/session", "/library"].includes(url.pathname)) {
+				const legacy = await sqlFor(env.DB)(
+					"SELECT 1 FROM libraries WHERE owner=?",
+					user.subject,
+				).first();
+				if (legacy) user.entities = false;
+			}
+			if (user.entities && url.pathname === "/library") {
+				// Legacy readers can export unconverted snapshots. Never report an empty
+				// online copy to an obsolete client after cutover.
+				if (
+					!["GET", "HEAD"].includes(request.method) ||
+					(await sqlFor(env.DB)(
+						"SELECT 1 FROM roots WHERE owner=?",
+						user.subject,
+					).first())
+				)
+					return new Response(null, { status: 409, headers });
+			}
 			if (
 				enabled &&
 				url.pathname === "/library" &&
@@ -128,6 +162,8 @@ export default {
 						auth: user.auth,
 						email: user.email,
 						canClose: user.canClose,
+						entities: user.entities,
+						verified: user.verified,
 						sync: !!env.DB,
 					},
 					{ headers },

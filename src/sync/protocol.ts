@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { key } from "../../src/domain.ts";
+import { key } from "../domain.ts";
 
 const base = {
 	protocol: z.literal(1),
@@ -24,6 +24,7 @@ export const command = z.discriminatedUnion("action", [
 		complete: z.boolean().optional(),
 	}),
 	z.strictObject({ ...base, action: z.literal("delete") }),
+	z.strictObject({ ...base, action: z.literal("opened"), source: key }),
 	z.strictObject({ ...base, action: z.literal("undo"), event: key }),
 ]);
 export type Command = z.infer<typeof command>;

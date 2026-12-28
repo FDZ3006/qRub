@@ -5,6 +5,7 @@ export function fixtureDB() {
 	db.exec(readFileSync("beta/schema.sql", "utf8"));
 	db.exec(readFileSync("beta/auth.sql", "utf8"));
 	return {
+		db,
 		batch(stmts) {
 			db.exec("BEGIN");
 			try {
@@ -21,6 +22,7 @@ export function fixtureDB() {
 			return {
 				bind(...values) {
 					return {
+						all: () => ({ results: statement.all(...values) }),
 						first: () => statement.get(...values),
 						run: () => ({ meta: statement.run(...values) }),
 					};

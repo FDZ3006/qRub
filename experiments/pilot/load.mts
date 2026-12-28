@@ -6,8 +6,8 @@ import { within } from "../../beta/auth.mjs";
 import { seed } from "../../tests/sync-fixture.mts";
 import { rollback } from "../../tests/pilot-rollback.mts";
 import { fixture } from "../sync/fixture.ts";
-import { replica } from "../sync/engine.ts";
-import { recover, stage } from "../sync/recovery.ts";
+import { replica } from "../../src/sync/engine.ts";
+import { recover, stage } from "../../src/sync/recovery.ts";
 import { metered } from "./meter.mjs";
 
 // Measure both the first and subsequent writes to the existing two rate buckets.

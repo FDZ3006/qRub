@@ -1,5 +1,7 @@
 # QRUB-007.4A · Local D1 pilot
 
+> Historical results. The [integrated trial](../maintenance/entity-rollout.md) supersedes the proposed next steps below. Hosted storage has not changed.
+
 **Decision** Keep the [hosted snapshot path](../decisions/001-library-authority.md) unchanged. The [per-series design](entity-sync.md) recovered interrupted copies and kept owners separate. A full rollout would exceed a free day's write allowance in one of the scenarios below. No real libraries, Cloudflare resources or OAuth accounts are required for the pilot.
 
 ## Reproduce

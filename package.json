@@ -15,7 +15,9 @@
 		"extension-test": "node tests/companion.mts && node tests/collection.mts",
 		"beta": "node beta/build.mjs",
 		"preview": "node beta/preview.mjs",
-		"beta-test": "node tests/beta.mts"
+		"beta-test": "node tests/beta.mts",
+		"preview:sync": "node tests/entity-preview.mts",
+		"test:sync": "node tests/entity-browser.mts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.12",

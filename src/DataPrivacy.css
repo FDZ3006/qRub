@@ -1,0 +1,55 @@
+.privacy {
+	overflow-wrap: anywhere;
+}
+.privacy p,
+.privacy small {
+	color: var(--muted);
+}
+.privacy section {
+	border-top: 1px solid var(--line);
+}
+.privacy .settingRow {
+	border: 0;
+	align-items: center;
+	gap: 14px;
+}
+.privacy .settingRow > div {
+	flex: 1 1 16rem;
+}
+.confirmPrivacy {
+	padding: 16px;
+	background: var(--rail);
+	border-radius: 12px;
+	margin-bottom: 16px;
+}
+.confirmPrivacy label,
+.confirmPrivacy input {
+	display: block;
+	width: 100%;
+}
+.confirmPrivacy input {
+	margin: 8px 0 14px;
+}
+.confirmPrivacy button {
+	margin: 4px 6px 4px 0;
+}
+.queueNotice {
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+}
+.queueNotice .row {
+	margin-top: 8px;
+}
+.privacy > button,
+.privacy .settingRow button {
+	border-color: var(--line);
+	background: var(--surface);
+}
+.privacy > button:hover,
+.privacy .settingRow button:hover {
+	background: var(--rail);
+}
+.privacy section:last-child .settingRow button {
+	color: var(--accent);
+}

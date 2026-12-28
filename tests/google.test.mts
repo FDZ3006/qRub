@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -46,8 +47,14 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 		.run();
 	const { privateKey, publicKey } = await generateKeyPair("RS256"),
 		key = await exportJWK(publicKey);
+	let authTime: number | undefined;
 	const token = (sub, iss, aud, nonce = "") =>
-		new SignJWT({ nonce, email: "reader@example.org", email_verified: true })
+		new SignJWT({
+			nonce,
+			auth_time: authTime,
+			email: "reader@example.org",
+			email_verified: true,
+		})
 			.setProtectedHeader({ alg: "RS256", kid: "test" })
 			.setIssuedAt(Math.floor(Date.now() / 1000) + (aud === "app" ? 2 : 0))
 			.setExpirationTime("10m")
@@ -103,14 +110,16 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 					"content-type": "application/x-www-form-urlencoded",
 					"content-length": String(body?.length ?? 0),
 					"cf-access-jwt-assertion": assertion,
+					"cf-connecting-ip":
+						path === "/auth/reverify" ? "192.0.2.2" : "192.0.2.1",
 					"x-qrub-profile": profile,
 				},
 			}),
 			env,
 		);
 	const first = (r) => r.headers.getSetCookie()[0].split(";")[0];
-	async function begin(path = "/auth/google") {
-		const r = await call(path, "", "POST");
+	async function begin(path = "/auth/google", binding = "") {
+		const r = await call(path, binding, "POST");
 		assert.equal(r.status, 303);
 		const q = new URL(r.headers.get("location")).searchParams;
 		nonce = q.get("nonce");
@@ -266,6 +275,29 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	assert.equal((await close(id)).status, 204);
 	assert.equal((await call("/session", second)).status, 403);
 	assert.equal(await (await call("/library", old)).text(), payload);
+	db.db.exec(readFileSync("beta/entities.sql", "utf8"));
+	Object.assign(env, { ENTITY_SYNC: "enabled" });
+	db.prepare("DELETE FROM libraries WHERE owner=?").bind(owner).run();
+	const verify = async (cookie = old) => {
+		const [callback, flow] = await begin("/auth/reverify", old);
+		const r = await call(callback, cookie + "; " + flow);
+		assert.equal((await call(callback, cookie + "; " + flow)).status, 403);
+		return r.status;
+	};
+	assert.equal(await verify(), 403);
+	authTime = Math.floor(Date.now() / 1000) - 600;
+	assert.equal(await verify(), 403);
+	authTime = Math.floor(Date.now() / 1000);
+	subject = "wrong";
+	assert.equal(await verify(), 403);
+	subject = "g1";
+	assert.equal(await verify(""), 403);
+	assert.equal(await verify(), 303);
+	assert.equal((await (await call("/session", old)).json()).verified, "empty");
+	assert.equal(
+		db.db.prepare("SELECT count(*) n FROM delete_proofs").get()?.n,
+		1,
+	);
 	db.prepare("UPDATE sessions SET touched=?").bind(0).run();
 	assert.equal((await call("/session", old)).status, 403);
 	const expired = await begin();

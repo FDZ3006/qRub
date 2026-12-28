@@ -8,8 +8,8 @@ import { initial, record } from "../src/state.ts";
 import { blank } from "../src/domain.ts";
 import { backup, putImage, type Library } from "../src/browserLibrary.ts";
 import { fixture } from "../experiments/sync/fixture.ts";
-import { replica } from "../experiments/sync/engine.ts";
-import { root, stage, recover } from "../experiments/sync/recovery.ts";
+import { replica } from "../src/sync/engine.ts";
+import { root, stage, recover } from "../src/sync/recovery.ts";
 import { confirm } from "../experiments/sync/controls.ts";
 
 const owner = "a".repeat(64);

@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
 import { fixture } from "../experiments/sync/fixture.ts";
-import { stage, recover } from "../experiments/sync/recovery.ts";
-import { replica } from "../experiments/sync/engine.ts";
+import { stage, recover } from "../src/sync/recovery.ts";
+import { replica } from "../src/sync/engine.ts";
 import { confirm } from "../experiments/sync/controls.ts";
 import { seed } from "./sync-fixture.mts";
 

@@ -1,6 +1,6 @@
 // Local RPC only. No fetch handler or production identity.
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { replica } from "../sync/engine.ts";
+import { replica } from "../../src/sync/engine.ts";
 import { metered } from "./meter.mjs";
 export default class extends WorkerEntrypoint {
 	async progress(body, cursor) {

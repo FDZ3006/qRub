@@ -1,13 +1,17 @@
-import { sha } from "../../src/digest.ts";
-import { initial, check } from "../../src/state.ts";
-import { mutate } from "../../src/service.ts";
-import { columns, compact, expand, json, unpack } from "./codec.ts";
+import { sha } from "../digest.ts";
+import { initial, check } from "../state.ts";
+import { mutate } from "../service.ts";
+import { bytes, columns, compact, expand, json, unpack } from "./codec.ts";
 import { command, type Cursor } from "./protocol.ts";
 import { root } from "./recovery.ts";
-import type { Database, Identity } from "./fixture.ts";
+import type { Database, Identity } from "../../experiments/sync/fixture.ts";
 
-// Identity is injected by the trusted fixture, never selected from the command.
-export function replica(db: Database, identity: Identity) {
+// Identity comes from the authenticated session, never from the command.
+export function replica(
+	db: Database,
+	identity: Identity,
+	onEdit?: (bytes: number) => void,
+) {
 	const { owner, session } = identity;
 	const head = () => root(db, identity);
 	async function apply(input: unknown) {
@@ -138,6 +142,13 @@ export function replica(db: Database, identity: Identity) {
 				{ ...op, generation: state.generation },
 			);
 			const event = state.history[0];
+			event.id = sha(json([owner, epoch, operation]));
+			onEdit?.(
+				bytes(compact(b, event)) +
+					Math.max(0, bytes(json(b)) - bytes(json(event.before))) +
+					512,
+			);
+
 			writes.push(
 				db
 					.prepare(`UPDATE works SET revision=?,seq=(SELECT seq FROM roots WHERE owner=?),

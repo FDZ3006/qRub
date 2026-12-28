@@ -7,6 +7,7 @@ Start by identifying the edition, origin, browser profile, account and demo flag
 | Local ZIP on localhost:4287 | IndexedDB for this origin and browser profile. Separate demo key. | [Preview server](../../beta/preview.mjs), [runtime](../../src/runtime.ts) |
 | Hosted, browser only | IndexedDB keyed by the session subject and library or demo suffix | [Browser store](../../src/browserStore.ts) |
 | Hosted, sync on | The signed-in owner's revisioned D1 snapshot. Local copy stays independent. | [Transport](../../src/cloud.ts), [Worker](../../beta/worker.mjs), [storage handler](../../beta/library.mjs) |
+| Isolated per-series trial | Session-bound series revisions, compact history and device outbox. [ADR 003](../decisions/003-entity-authority.md) | [Client](../../src/sync/client.ts), [Worker](../../beta/entities.mjs), [rollout and recovery](../maintenance/entity-rollout.md) |
 | Companion Standalone | Extension storage in the current browser profile | [Extension worker](../../companion/worker.js), [reader](../../companion/reader.js) |
 | Personal SQLite on localhost:4286 | Local SQLite file and asset table. Pairing targets this edition only. | [HTTP server](../../server/http.ts), [store](../../server/state.ts), [bridge](../../server/bridge.ts) |
 

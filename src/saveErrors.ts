@@ -13,6 +13,11 @@ export function failureCode(error: unknown) {
 
 export function saveProblem(code: string, t: Translate) {
 	switch (code) {
+		case "queued":
+			return t(
+				"A change is waiting on this device. Refresh to check delivery before editing again.",
+				"Satu perubahan menunggu di perangkat ini. Segarkan untuk memeriksa pengiriman sebelum mengedit lagi.",
+			);
 		case "snapshotSize":
 			return t(
 				"This library exceeds the sync size limit. Try a smaller import or cover.",

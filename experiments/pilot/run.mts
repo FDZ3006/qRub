@@ -7,10 +7,10 @@ import { metered } from "./meter.mjs";
 import { seed } from "../../tests/sync-fixture.mts";
 import { rollback } from "../../tests/pilot-rollback.mts";
 import { fixture } from "../sync/fixture.ts";
-import { recover, root, stage } from "../sync/recovery.ts";
+import { recover, root, stage } from "../../src/sync/recovery.ts";
 import { rehearse } from "../sync/pilot.ts";
 import { confirm } from "../sync/controls.ts";
-import { replica } from "../sync/engine.ts";
+import { replica } from "../../src/sync/engine.ts";
 
 const bundle = await build({
 	configFile: false,

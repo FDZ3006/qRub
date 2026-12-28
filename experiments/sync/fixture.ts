@@ -1,7 +1,7 @@
 // The lab owns an in-memory database. No file path or deployed binding accepted.
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import type { Row } from "./codec.ts";
+import type { Row } from "../../src/sync/codec.ts";
 
 type Value = string | number | null;
 export function fixture() {

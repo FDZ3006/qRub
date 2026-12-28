@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { key } from "../../src/domain.ts";
-import { assets } from "../../src/portable.ts";
-import { check, validate, type State } from "../../src/state.ts";
-import { decode, type Library } from "../../src/browserLibrary.ts";
+import { key } from "../domain.ts";
+import { assets } from "../portable.ts";
+import { check, validate, type State } from "../state.ts";
+import { decode, type Library } from "../browserLibrary.ts";
 import { bounded, columns, compact, expand, json, unpack } from "./codec.ts";
-import type { Database, Identity } from "./fixture.ts";
+import type { Database, Identity } from "../../experiments/sync/fixture.ts";
 
 export async function root(
 	db: Database,
@@ -21,7 +21,7 @@ export async function root(
 	return row;
 }
 
-// Offline rehearsal only. Start with a clean copy and no pending intake.
+// New accounts require an empty destination. A frozen legacy copy must match its exact revision.
 // This deliberately rejects unsupported metadata instead of dropping it.
 type RowWrite = { sql: string; values: (string | number)[] };
 export function* plan(
@@ -29,6 +29,7 @@ export function* plan(
 	identity: Identity,
 	source: Library,
 	preferences: Record<string, string>,
+	legacyRevision?: string,
 ): Generator<RowWrite> {
 	const { owner, session } = identity;
 	const input = decode(json(source));
@@ -51,11 +52,12 @@ export function* plan(
 	const base = history.length + books.length;
 	yield {
 		sql: `INSERT INTO roots(owner,epoch,seq,titles,history,preferences,extra,base_revision)
-VALUES((SELECT owner FROM sessions WHERE owner=? AND digest=? AND NOT EXISTS(SELECT 1 FROM libraries WHERE owner=?)),?,?,?,?,?,?,?)`,
+VALUES((SELECT owner FROM sessions WHERE owner=? AND digest=? AND ${legacyRevision ? "EXISTS(SELECT 1 FROM libraries WHERE owner=? AND revision=?)" : "NOT EXISTS(SELECT 1 FROM libraries WHERE owner=?)"}),?,?,?,?,?,?,?)`,
 		values: [
 			owner,
 			session,
 			owner,
+			...(legacyRevision ? [legacyRevision] : []),
 			epoch,
 			base,
 			books.length,

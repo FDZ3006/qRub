@@ -2,6 +2,8 @@ import type { browserStore } from "./browserStore.ts";
 export const beta = import.meta.env.MODE === "beta";
 export const demo = beta && location.pathname === "/demo";
 export let localPreview = false;
+export let entityMode = false;
+export let verifiedTag = "";
 export let canCloseAccount = false;
 export let accountEmail = "";
 export let authMode = "";
@@ -71,19 +73,33 @@ export async function start() {
 			});
 			if (res.status >= 500 || res.status === 429) throw Error("temporary");
 			if (!res.ok) throw Error();
-			const { subject, expires, preview, sync, auth, email, canClose } =
-				await res.json();
+			const {
+				subject,
+				expires,
+				preview,
+				sync,
+				auth,
+				email,
+				canClose,
+				entities,
+				verified,
+			} = await res.json();
 			if (
 				locked ||
 				typeof subject !== "string" ||
 				!/^[a-f0-9]{64}$/.test(subject) ||
 				!Number.isSafeInteger(expires) ||
 				expires <= Date.now() ||
-				(profile && (profile !== subject || enabled !== (sync === true)))
+				(profile &&
+					(profile !== subject ||
+						entityMode !== (entities === true) ||
+						enabled !== (sync === true)))
 			)
 				throw Error();
 			resume();
 			enabled = sync === true;
+			entityMode = entities === true;
+			verifiedTag = typeof verified === "string" ? verified : "";
 			canCloseAccount = canClose === true;
 			accountEmail = typeof email === "string" ? email : "";
 			authMode = auth ?? "";
@@ -126,6 +142,8 @@ export async function start() {
 		authorize,
 		!demo && enabled ? profile : undefined,
 		lock,
+		entityMode,
+		() => !locked && expiry > Date.now(),
 	);
 	const verify = () => {
 		if (!locked && !document.hidden) authorize().catch(() => {});

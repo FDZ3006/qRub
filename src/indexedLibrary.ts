@@ -42,3 +42,38 @@ export async function access(key: string, write?: Library) {
 		db.close();
 	}
 }
+
+// The caller holds the library's Web Lock. A failed save or reload never
+// clears the pending command. Only a matching receipt or explicit discard does.
+export type PendingChange = {
+	operation: string;
+	epoch: string;
+	[key: string]: unknown;
+};
+export async function pendingChange(
+	owner: string,
+	write?: PendingChange | null,
+	forget = false,
+) {
+	const db = await open();
+	try {
+		return await new Promise<PendingChange | undefined>((resolve, reject) => {
+			const tx = db.transaction(
+				"libraries",
+				write === undefined ? "readonly" : "readwrite",
+			);
+			const store = tx.objectStore("libraries"),
+				key = `${owner}:pending`;
+			const read = store.get(key);
+			if (write === null) store.delete(key);
+			else if (write) store.add(write, key);
+			if (forget)
+				for (const suffix of [":library", ":demo"])
+					store.delete(owner + suffix);
+			tx.oncomplete = () => resolve(read.result);
+			tx.onabort = () => reject(tx.error ?? Error("storage"));
+		});
+	} finally {
+		db.close();
+	}
+}

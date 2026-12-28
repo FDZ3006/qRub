@@ -1,5 +1,5 @@
-import { book, type Book } from "../../src/domain.ts";
-import { check, type State } from "../../src/state.ts";
+import { book, type Book } from "../domain.ts";
+import { check, type State } from "../state.ts";
 
 type Event = State["history"][number];
 export type Row = Record<string, string | number | null>;

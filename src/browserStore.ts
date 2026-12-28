@@ -1,10 +1,10 @@
+import { entities } from "./sync/client.ts";
 import { account, type Snapshot } from "./cloud.ts";
 import {
 	backup,
 	decode,
 	image,
 	loadMedia,
-	putImage,
 	restore,
 	size,
 	type Library,
@@ -12,52 +12,26 @@ import {
 import { access } from "./indexedLibrary.ts";
 export { media } from "./browserLibrary.ts";
 import { assets } from "./portable.ts";
-import { check, initial, validate, type State } from "./state.ts";
+import { check, initial, validate } from "./state.ts";
 import { mutate, view } from "./service.ts";
-import { IntakeReview } from "./review.ts";
+
 import { blank } from "./domain.ts";
 
 type Message = Record<string, unknown>;
-class Draft {
-	data: Library;
-	constructor(data: Library) {
-		this.data = data;
-	}
-	read() {
-		return this.data.state;
-	}
-	transaction(fn: (s: State) => void) {
-		fn(this.read());
-	}
-	// The previous record remains intact until the IDB transaction commits.
-	snapshot() {}
-	put(data: string) {
-		return putImage(this.data, data);
-	}
-}
-class Review extends IntakeReview<Draft> {
-	get<T>(name: string) {
-		return this.store.data.meta[name] as T | undefined;
-	}
-	put(name: string, value: unknown) {
-		this.store.data.meta[name] = value;
-	}
-	image(data: string) {
-		return image(data);
-	}
-	saveImage(data: string) {
-		return this.store.put(data);
-	}
-}
+import { Draft, Review } from "./sync/draft.ts";
 export function browserStore(
 	key: string,
 	demo: boolean,
 	authorize: () => Promise<void>,
 	subject?: string,
 	lock?: () => void,
+	entityMode = false,
+	canQueue = () => false,
 ) {
 	let preview: { token: string; expires: number; data: Library } | undefined;
-	const cloud = subject ? account(subject, lock) : undefined;
+	const sync = subject && entityMode ? entities(subject, lock) : undefined;
+	const legacy = subject ? account(subject, lock) : undefined;
+	const cloud = sync ?? legacy;
 	const pref = "qrub-storage:" + key;
 	let mode: string | null = cloud ? localStorage.getItem(pref) : null;
 	// Keep immutable wire text, never a mutable Draft or a shared user cache.
@@ -84,6 +58,7 @@ export function browserStore(
 							: "local"
 				: undefined,
 			syncTag: remote?.tag,
+			queueIssue: sync?.status(),
 			syncPercent: remote?.percent,
 			candidate: true,
 			demo: false,
@@ -105,7 +80,27 @@ export function browserStore(
 		intake = false,
 		expected?: string | number,
 	) {
-		await authorize();
+		const queuedWrite =
+			sync &&
+			mode === "account" &&
+			cached &&
+			msg &&
+			canQueue() &&
+			(intake
+				? msg.op !== "read"
+				: [
+						"edit",
+						"opened",
+						"cover",
+						"add",
+						"bulk",
+						"undo",
+						"delete-series",
+					].includes(String(msg.action)));
+		if (!queuedWrite) await authorize();
+		if (sync && msg?.action === "queue")
+			return (await sync.pending(msg.discard as string | undefined)) ?? {};
+		if (sync && !msg && mode === "account") await sync.flush();
 		let result: object;
 		if (cloud) check(localStorage.getItem(pref) === mode, "conflict");
 		let local = mode === "account" ? undefined : await access(key);
@@ -123,6 +118,7 @@ export function browserStore(
 			if (!mode && available && !local) select("account");
 		}
 		if (cloud && msg?.action === "local") {
+			if (sync) check(!(await sync.pending()), "queued");
 			select("local");
 			return {};
 		}
@@ -133,6 +129,8 @@ export function browserStore(
 			const writing = msg && msg.action !== "export" && msg.op !== "read";
 			if (!writing || !cached) head ??= await cloud.head();
 			if (head === "") {
+				// Missing entity authority must never silently reopen an older device copy.
+				check(!sync, "conflict");
 				cached = undefined;
 				check(!msg, "conflict");
 				select("local");
@@ -150,7 +148,13 @@ export function browserStore(
 			cached = remote;
 			return {};
 		}
-		if (!msg && remote && projection?.syncTag === remote.tag) return projection;
+		if (
+			!msg &&
+			remote &&
+			projection?.syncTag === remote.tag &&
+			projection.queueIssue === sync?.status()
+		)
+			return projection;
 		if (remote && msg) check(displayed === remote.tag, "conflict");
 		if (expected !== undefined)
 			check(expected === (remote?.tag ?? local?.revision), "conflict");
@@ -189,11 +193,14 @@ export function browserStore(
 			const text = JSON.stringify(data);
 			decode(text);
 			await authorize();
-			const { tag } = await cloud.write(text, "new");
+			check(legacy, "conflict");
+			const receipt = sync
+				? await sync.enable(data)
+				: await legacy.write(text, "new");
 			const copy = await cloud.read();
 			check(
-				copy.tag === tag &&
-					copy.text === text &&
+				copy.tag === receipt.tag &&
+					(sync || copy.text === text) &&
 					(await access(key))?.revision === data.revision,
 				"conflict",
 			);
@@ -201,12 +208,60 @@ export function browserStore(
 			cached = copy;
 			return {};
 		}
-		if (remote && cloud && msg?.action === "remove-cloud") {
+		if (remote && legacy && !sync && msg?.action === "remove-cloud") {
 			check(msg.tag === remote.tag && !review.pending(), "conflict");
 			await authorize();
-			await cloud.remove(remote.tag);
+			await legacy.remove(remote.tag);
 			select("local");
 			return {};
+		}
+		if (
+			sync &&
+			remote &&
+			(msg?.action === "browser-summary" || msg?.action === "browser-backup")
+		) {
+			const copy = await access(key);
+			if (msg.action === "browser-backup") {
+				check(copy && copy.revision === msg.revision, "conflict");
+				return backup(copy, "portable");
+			}
+			return {
+				revision: copy?.revision ?? 0,
+				count: copy?.state.books.length ?? 0,
+				pending: copy ? new Review(new Draft(copy)).pending() : 0,
+			};
+		}
+		if (msg?.action === "privacy") {
+			const action = String(msg.choice),
+				phrase = String(msg.phrase);
+			check(
+				msg.generation === s.generation &&
+					msg.revision === data.revision &&
+					!review.pending() &&
+					msg.tag === remote?.tag,
+				"conflict",
+			);
+			if (sync && (remote || action === "delete")) {
+				check(remote || !(await sync.head()), "conflict");
+				if (remote && action === "delete") {
+					const copy = await access(key);
+					check(
+						(copy?.revision ?? 0) === msg.browserRevision &&
+							(!copy || !new Review(new Draft(copy)).pending()),
+						"conflict",
+					);
+				}
+				return sync.erase(action, phrase, remote?.tag ?? "empty");
+			}
+			check(
+				!remote &&
+					((action === "clear" && phrase === "CLEAR") ||
+						(action === "fresh" && phrase === "RESET")),
+				"conflict",
+			);
+			Object.assign(data, { state: initial(), files: {}, meta: {} });
+			await access(key, data);
+			return { complete: true };
 		}
 		if (remote)
 			check(
@@ -269,13 +324,12 @@ export function browserStore(
 			result = {};
 		} else {
 			check(msg.action !== "mode");
-			result = mutate(
-				store,
-				msg,
+			const upload =
 				msg.action === "cover" && typeof msg.data === "string"
 					? await image(msg.data)
-					: undefined,
-			);
+					: undefined;
+			if (upload) msg = { ...msg, data: upload };
+			result = mutate(store, msg, upload);
 		}
 		validate(data.state);
 		const ids = assets(data.state);
@@ -287,12 +341,32 @@ export function browserStore(
 			check(stateSize <= 48e6, "limit");
 			check(size(JSON.stringify(data.files)) + stateSize < 180e6, "limit");
 		}
+		if (cloud) check(localStorage.getItem(pref) === mode, "conflict");
+		if (remote && sync) {
+			if (!canQueue()) throw Error("session");
+			if (intake && msg.op === "preview") {
+				const payload = structuredClone(msg.data) as {
+					books: Record<string, unknown>[];
+				};
+				for (const b of payload.books)
+					if (b?.artwork && typeof b.artwork === "string")
+						b.artwork = await image(b.artwork);
+				msg = { ...msg, data: payload };
+			}
+			const out = await sync.write(msg, intake, remote, authorize);
+			projection = undefined;
+			if (intake) {
+				cached = await sync.read();
+				displayed = cached.tag;
+			}
+			return out;
+		}
 		await authorize();
 		if (cloud) check(localStorage.getItem(pref) === mode, "conflict");
-		if (remote && cloud) {
+		if (remote && legacy) {
 			data.revision++;
 			const text = JSON.stringify(data);
-			const receipt = await cloud.write(text, remote.tag);
+			const receipt = await legacy.write(text, remote.tag);
 			cached = { text, ...receipt };
 			displayed = receipt.tag;
 			projection = undefined;

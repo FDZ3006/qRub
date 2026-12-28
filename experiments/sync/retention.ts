@@ -1,7 +1,7 @@
 import { check } from "../../src/state.ts";
 import type { Database, Identity } from "./fixture.ts";
-import type { Cursor } from "./protocol.ts";
-import { root } from "./recovery.ts";
+import type { Cursor } from "../../src/sync/protocol.ts";
+import { root } from "../../src/sync/recovery.ts";
 
 // A coordinated maintenance rehearsal, never an automatic timer. All devices
 // must bootstrap again and review unsent work from the retired generation.

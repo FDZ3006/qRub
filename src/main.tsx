@@ -1,3 +1,4 @@
+import { DataPrivacy, QueueNotice } from "./DataPrivacy.tsx";
 import { download, SaveFeedback } from "./SaveFeedback.tsx";
 import { failureCode } from "./saveErrors.ts";
 import { chooseDeletion } from "./deleteDialog.ts";
@@ -16,6 +17,8 @@ import {
 	authMode,
 	accountEmail,
 	canCloseAccount,
+	entityMode,
+	verifiedTag,
 	notifyLogout,
 	localPreview,
 } from "./runtime.ts";
@@ -90,6 +93,7 @@ type Data = ReturnType<typeof view> & {
 	storageRevision?: number;
 	syncMode?: "account" | "local" | "available" | "unavailable";
 	syncTag?: string;
+	queueIssue?: string;
 	syncPercent?: number;
 	pending: number;
 	reading?: { id: string; url: string; chapter: string; percent: number };
@@ -417,13 +421,19 @@ function App() {
 		localStorage.setItem("layout2", JSON.stringify(layout));
 	}, [layout]);
 	const [data, set] = useState<Data>(),
-		[page, go] = useState("Home"),
+		[page, go] = useState(
+			verifiedTag && location.search === "?verified=delete"
+				? "Settings"
+				: "Home",
+		),
 		[modal, show] = useState(""),
 		[id, pick] = useState(""),
 		[q, search] = useState(""),
 		[filters, filter] = useState(emptyFilters),
 		[sort, order] = useState(sorts[0]),
-		[category, choose] = useState(0),
+		[category, choose] = useState(
+			verifiedTag && location.search === "?verified=delete" ? 7 : 0,
+		),
 		[layoutMode, setLayoutMode] = useState(
 			localStorage.collectionView ||
 				(localStorage.listView === "true" ? "List" : "Gallery"),
@@ -514,6 +524,9 @@ function App() {
 		t("Import & export", "Impor & ekspor"),
 		t("About", "Tentang"),
 		"Companion",
+		...(beta && !demo && (entityMode || localPreview)
+			? [t("Data & Privacy", "Data & Privasi")]
+			: []),
 	];
 	function row(title: string, hint: string, control: ReactNode) {
 		return (
@@ -580,6 +593,7 @@ function App() {
 				}, 30);
 			};
 			window.addEventListener("focus", foreground);
+			if (entityMode) window.addEventListener("online", foreground);
 			if (beta) document.addEventListener("visibilitychange", foreground);
 			const incoming = () => {
 				refresh()
@@ -597,6 +611,7 @@ function App() {
 			return () => {
 				clearTimeout(timer);
 				window.removeEventListener("focus", foreground);
+				window.removeEventListener("online", foreground);
 				document.removeEventListener("visibilitychange", foreground);
 				window.removeEventListener("qrub-review", incoming);
 			};
@@ -827,7 +842,7 @@ function App() {
 		} catch (e) {
 			const code = failureCode(e);
 			// Only retry a rejected write against the revision it was based on.
-			if (!accepted && (!beta || code !== "conflict"))
+			if (!accepted && code !== "queued" && (!beta || code !== "conflict"))
 				retry.current = () => save(msg, b, done, raw);
 			if (!accepted && editable && code !== "session") {
 				// For manual inspection only. Never replay a downloaded command.
@@ -1484,6 +1499,7 @@ function App() {
 							</>
 						)}
 					</header>
+					{data?.queueIssue && <QueueNotice issue={data.queueIssue} t={t} />}
 					{data?.syncPercent !== undefined && data.syncPercent >= 85 && (
 						<div className="sampleNotice" role="status">
 							{t("Sync storage", "Penyimpanan sinkronisasi")} {data.syncPercent}
@@ -1806,6 +1822,20 @@ function App() {
 											)}
 										</>
 									)}
+									{category === 7 &&
+										beta &&
+										!demo &&
+										(entityMode || localPreview) && (
+											<DataPrivacy
+												key={data.syncTag ?? data.storageRevision}
+												data={data}
+												t={t}
+												busy={pending}
+												backup={() =>
+													save({ action: "export", value: "portable" })
+												}
+											/>
+										)}
 									{category === 4 && (
 										<>
 											{data.syncMode && (
@@ -1844,47 +1874,49 @@ function App() {
 																	"Gunakan salinan browser",
 																)}
 															</button>
-															<details>
-																<summary>
-																	{t(
-																		"Remove synced library",
-																		"Hapus koleksi tersinkron",
-																	)}
-																</summary>
-																<p>
-																	{t(
-																		"Download Portable JSON first. This deletes the online collection for all your devices.",
-																		"Unduh JSON portabel dahulu. Ini menghapus koleksi online untuk seluruh perangkatmu.",
-																	)}
-																</p>
-																<button
-																	type="button"
-																	disabled={pending || !!data.pending}
-																	onClick={() => {
-																		if (
-																			prompt(
-																				t(
-																					"Type DELETE to remove your online library.",
-																					"Ketik DELETE untuk menghapus koleksi online.",
-																				),
-																			) === "DELETE"
-																		)
-																			save(
-																				{
-																					action: "remove-cloud",
-																					tag: data.syncTag,
-																				},
-																				undefined,
-																				() => location.reload(),
-																			);
-																	}}
-																>
-																	{t(
-																		"Delete online copy",
-																		"Hapus salinan online",
-																	)}
-																</button>
-															</details>
+															{!entityMode && (
+																<details>
+																	<summary>
+																		{t(
+																			"Remove synced library",
+																			"Hapus koleksi tersinkron",
+																		)}
+																	</summary>
+																	<p>
+																		{t(
+																			"Download Portable JSON first. This deletes the online collection for all your devices.",
+																			"Unduh JSON portabel dahulu. Ini menghapus koleksi online untuk seluruh perangkatmu.",
+																		)}
+																	</p>
+																	<button
+																		type="button"
+																		disabled={pending || !!data.pending}
+																		onClick={() => {
+																			if (
+																				prompt(
+																					t(
+																						"Type DELETE to remove your online library.",
+																						"Ketik DELETE untuk menghapus koleksi online.",
+																					),
+																				) === "DELETE"
+																			)
+																				save(
+																					{
+																						action: "remove-cloud",
+																						tag: data.syncTag,
+																					},
+																					undefined,
+																					() => location.reload(),
+																				);
+																		}}
+																	>
+																		{t(
+																			"Delete online copy",
+																			"Hapus salinan online",
+																		)}
+																	</button>
+																</details>
+															)}
 														</>
 													) : data.syncMode === "available" ? (
 														<>
@@ -2080,7 +2112,7 @@ function App() {
 													/>
 												</label>
 											)}
-											{beta && data.syncMode !== "account" && (
+											{beta && !entityMode && data.syncMode !== "account" && (
 												<details>
 													<summary>
 														{t(

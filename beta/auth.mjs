@@ -34,6 +34,10 @@ const read = (req, name) =>
 function check(condition) {
 	if (!condition) throw Error("Denied");
 }
+export function clearCookies(headers) {
+	for (const key of [sid, display, flow])
+		headers.append("set-cookie", cookie(key, "", 0));
+}
 export async function within(db, key, max, interval = 60000) {
 	const now = Date.now(),
 		end = (Math.floor(now / interval) + 1) * interval;
@@ -63,8 +67,9 @@ export async function authenticate(
 			client_id &&
 			secret &&
 			["link", "google"].includes(mode) &&
-			/^[a-f0-9]{64}$/.test(env.LEGACY_OWNER),
+			(mode === "google" || /^[a-f0-9]{64}$/.test(env.LEGACY_OWNER)),
 	);
+	const entities = mode === "google" && env.ENTITY_SYNC === "enabled";
 	const url = new URL(req.url),
 		path = url.pathname,
 		now = Date.now();
@@ -148,7 +153,7 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 <h2>Need help?</h2><p>Contact the person who shared qRub with you. Include your browser and what happened. Keep sign-in codes, callback URLs and backups private.</p>`);
 	if (path === "/privacy")
 		return page(
-			"<h1>Privacy</h1>Google verifies your identity. Your email is shown in the account menu using an encrypted browser cookie that expires with sign-out or after 30 days. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Remove it in Storage &amp; sync. New readers can then close their account in the same panel. Export first. Browser data stays on the device and cannot be reopened after account closure. Cloudflare may retain recovery copies temporarily. We use short-lived hashed IP rate limits to protect sign-in. For help, contact the person who shared qRub with you. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
+			"<h1>Privacy</h1>Google verifies your identity. Your email is shown in the account menu using an encrypted browser cookie that expires with sign-out or after 30 days. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Use the data controls in Settings to manage copies and account access. Export first. Other devices can retain independent copies after closure. Cloudflare may retain recovery copies for seven days. When using per-series sync, a hashed account identifier and removal decision are kept for eight days to guard recovery. We use short-lived hashed IP rate limits to protect sign-in. For help, contact the person who shared qRub with you. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
 		);
 	if (path === "/terms")
 		return page(
@@ -177,13 +182,30 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 		);
 	};
 	const browser = read(req, flow);
-	if (post && (path === "/auth/google" || path === "/auth/link")) {
+	const reverify = entities && path === "/auth/reverify";
+	async function currentTag() {
+		const row = await sql(
+			`SELECT COALESCE((SELECT epoch||'.'||seq FROM roots WHERE owner=s.owner),'empty') AS tag
+ FROM sessions s WHERE digest=? AND started>? AND touched>? AND NOT EXISTS(SELECT 1 FROM erasures WHERE owner=s.owner)
+ AND NOT EXISTS(SELECT 1 FROM libraries WHERE owner=s.owner)`,
+			session,
+			now - 30 * day,
+			now - 7 * day,
+		).first();
+		check(row);
+		return row.tag;
+	}
+	if (post && (path === "/auth/google" || path === "/auth/link" || reverify)) {
 		if (path === "/auth/link" && legacy && legacy.issued < now - 900000)
 			return page(
 				'<h1>Sign in again to link Google</h1><p>For this change, start with a fresh Access session. Your library is unchanged.</p><a href="/cdn-cgi/access/logout">Sign out of Access</a>',
 				403,
 			);
-		const link = path === "/auth/link" ? await proof() : "";
+		const link = reverify
+			? "delete|" + session + "|" + (await currentTag())
+			: path === "/auth/link"
+				? await proof()
+				: "";
 		if (
 			!(await within(db, "login-day", 600, day)) ||
 			!(await within(db, "login-global", 30)) ||
@@ -224,6 +246,13 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 			code_challenge_method: "S256",
 			prompt: "select_account",
 		});
+		if (reverify) {
+			params.set("max_age", "0");
+			params.set(
+				"claims",
+				JSON.stringify({ id_token: { auth_time: { essential: true } } }),
+			);
+		}
 		return redirect(
 			"https://accounts.google.com/o/oauth2/v2/auth?" + params,
 			cookie(flow, binding, 600),
@@ -251,7 +280,8 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 		).first();
 		check(txn);
 		progress("access-session");
-		check(!txn.proof || txn.proof === (await proof()));
+		const deleting = entities && txn.proof.startsWith("delete|");
+		check(!txn.proof || deleting || txn.proof === (await proof()));
 		progress("google-exchange");
 		const resp = await fetch("https://oauth2.googleapis.com/token", {
 			method: "POST",
@@ -307,6 +337,26 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 		);
 		verifiedEmail = p.email;
 		google = await digest("https://accounts.google.com|" + p.sub);
+		if (deleting) {
+			const tag = await currentTag();
+			check(
+				txn.proof === "delete|" + session + "|" + tag &&
+					Number.isSafeInteger(p.auth_time) &&
+					p.auth_time * 1000 >=
+						Math.max(now - 300000, txn.expires - 600000 - 30000) &&
+					p.auth_time * 1000 <= now + 30000,
+			);
+			const result = await sql(
+				`INSERT OR REPLACE INTO delete_proofs
+ SELECT s.digest,?,? FROM sessions s JOIN accounts USING(owner) WHERE s.digest=? AND google=?`,
+				tag,
+				Math.min(now, p.auth_time * 1000) + 300000,
+				session,
+				google,
+			).run();
+			check(result.meta.changes === 1);
+			return redirect("/?verified=delete", cookie(flow, "", 0));
+		}
 		if (txn.proof) {
 			progress("confirmation");
 			const ticket = random();
@@ -340,10 +390,9 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 				x.toString(16).padStart(2, "0"),
 			).join("");
 			await sql(
-				"INSERT INTO accounts SELECT ?,?,0 WHERE EXISTS(SELECT 1 FROM accounts WHERE legacy=1 AND owner=?) AND (SELECT count(*) FROM accounts)<20 ON CONFLICT(google) DO NOTHING",
+				"INSERT INTO accounts SELECT ?,?,0 WHERE (SELECT count(*) FROM accounts)<20 ON CONFLICT(google) DO NOTHING",
 				id,
 				google,
-				env.LEGACY_OWNER,
 			).run();
 			owner = (await lookup())?.owner;
 		}
@@ -379,8 +428,13 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 		).run();
 		check(inserted.meta.changes === 1);
 	} else {
-		const closing = post && path === "/account/close" && mode === "google";
-		check(closing || (!post && !path.startsWith("/auth/")));
+		const closing =
+			!entities && post && path === "/account/close" && mode === "google";
+		check(
+			closing ||
+				(entities && path === "/entities" && post) ||
+				(!post && !path.startsWith("/auth/")),
+		);
 		const row =
 			/^[\w-]{43}$/.test(read(req, sid)) &&
 			(await sql(
@@ -406,8 +460,7 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 			if (result.meta.changes !== 1)
 				return new Response(null, { status: 409, headers });
 			const h = new Headers(headers);
-			for (const key of [sid, display, flow])
-				h.append("set-cookie", cookie(key, "", 0));
+			clearCookies(h);
 			return new Response(null, { status: 204, headers: h });
 		}
 		if (row) {
@@ -420,13 +473,26 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 				).run();
 			return {
 				subject: row.owner,
+				session,
+				entities,
+				verified:
+					entities && path === "/session"
+						? (
+								await sql(
+									"SELECT tag FROM delete_proofs WHERE session=? AND expires>?",
+									session,
+									now,
+								).first()
+							)?.tag
+						: undefined,
 				expires: Math.min(
 					row.started + 30 * day,
 					Math.max(row.touched, now - row.touched > 3600000 ? now : 0) +
 						7 * day,
 				),
 				auth: "google",
-				canClose: mode === "google" && row.owner !== env.LEGACY_OWNER,
+				canClose:
+					!entities && mode === "google" && row.owner !== env.LEGACY_OWNER,
 				email: path === "/session" ? await emailFor(session) : undefined,
 			};
 		}

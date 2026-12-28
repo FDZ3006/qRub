@@ -1,8 +1,8 @@
 import { check, initial } from "../../src/state.ts";
-import { json } from "./codec.ts";
+import { json } from "../../src/sync/codec.ts";
 import type { Database, Identity } from "./fixture.ts";
-import type { Cursor } from "./protocol.ts";
-import { root } from "./recovery.ts";
+import type { Cursor } from "../../src/sync/protocol.ts";
+import { root } from "../../src/sync/recovery.ts";
 
 export const choices = {
 	clear: {

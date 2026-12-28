@@ -7,8 +7,8 @@ import {
 	maxPageBytes,
 	maxStatements,
 } from "../experiments/sync/pilot.ts";
-import { recover, root } from "../experiments/sync/recovery.ts";
-import { replica } from "../experiments/sync/engine.ts";
+import { recover, root } from "../src/sync/recovery.ts";
+import { replica } from "../src/sync/engine.ts";
 import { putImage } from "../src/browserLibrary.ts";
 import { seed } from "./sync-fixture.mts";
 import { rollback } from "./pilot-rollback.mts";

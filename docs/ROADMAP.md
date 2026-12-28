@@ -6,11 +6,11 @@ qRub helps readers keep manhwa, manga, and manhua bookmarks across sites and ret
 
 - **Baseline and recovery.** Keep the [snapshot measurement](development/baseline.md) and [edit recovery checks](maintenance/recovery.md) passing as storage changes.
 - **Reads and refresh.** Keep revision checks lightweight while detecting expiry, owner changes and deletion. Track the remaining cost of uploading full snapshots.
-- **Sync design.** The [per-series experiment](development/entity-sync.md) reduces progress uploads but adds storage and writes. Keep the current [whole-library decision](decisions/001-library-authority.md). The [local D1 pilot](development/sync-pilot.md) verified rollback on synthetic data. Resolve account lifecycle, shared budgets and hosted resource limits before considering migration.
+- **Per-series sync.** The [integrated candidate](decisions/003-entity-authority.md) is available for [isolated UAT](maintenance/entity-rollout.md). Keep the hosted snapshot path until rollback, live Google verification and disposable hosted resource checks pass.
 
-## Proposed account and library controls
+## Library and account controls
 
-The [isolated prototype](development/entity-sync.md) models three distinct actions under **Settings → Data & Privacy** before migrating storage. These are proposals. The current browser and cloud controls affect different copies.
+The integrated trial includes three actions in **Settings → Data & Privacy**. They are gated separately from the current hosted release.
 
 | Action | Remove | Keep |
 | --- | --- | --- |
