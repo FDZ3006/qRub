@@ -11,5 +11,5 @@
 		"skipLibCheck": true,
 		"types": ["node", "vite/client"]
 	},
-	"include": ["server/*.ts", "src"]
+	"include": ["server/*.ts", "src", "experiments/sync/*.ts"]
 }
