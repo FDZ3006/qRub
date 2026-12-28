@@ -12,14 +12,35 @@ export function releases(books: Book[]) {
 				)
 					return [];
 				const facts =
-					book.evidence?.filter(
-						(e) =>
-							e.source === source.id &&
-							(!e.seriesUrl || e.seriesUrl === source.url) &&
-							e.edition === source.edition &&
-							e.latest &&
-							/^\d{1,6}(?:\.\d{1,4})?$/.test(e.latest),
-					) || [];
+					book.evidence
+						?.map((fact) => {
+							// Older Asura imports kept the caught-up ratio without a latest field.
+							// Never derive a release from the reader's editable position.
+							if (
+								fact.latest ||
+								fact.source !== source.id ||
+								fact.status !== "Up to Date" ||
+								!/^https:\/\/(?:www\.)?asurascans\.com\/comics\/[^/?#]+\/?$/.test(
+									source.url,
+								) ||
+								!["page", "html", "paste"].includes(fact.via)
+							)
+								return fact;
+							const pair = fact.ratio?.match(
+								/^(\d{1,6}(?:\.\d{1,4})?)\s*\/\s*(\d{1,6}(?:\.\d{1,4})?)$/,
+							);
+							return pair && pair[1] === pair[2] && Number(pair[2]) > 0
+								? { ...fact, latest: pair[2] }
+								: fact;
+						})
+						.filter(
+							(e) =>
+								e.source === source.id &&
+								(!e.seriesUrl || e.seriesUrl === source.url) &&
+								e.edition === source.edition &&
+								e.latest &&
+								/^\d{1,6}(?:\.\d{1,4})?$/.test(e.latest),
+						) || [];
 				const groups = new Map<string, (typeof facts)[number]>();
 				for (const e of facts) {
 					const lang = e.via.match(/^(?:web:)?updates:([a-z-]+)$/)?.[1] || "";

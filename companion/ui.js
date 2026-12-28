@@ -4,6 +4,7 @@ import { chooseDeletion } from "./deleteDialog.js";
 import { betaTab, reviewTarget, sendSelection } from "./beta.js";
 import {
 	safeCandidate,
+	sourceChoices,
 	parse,
 	compare,
 	context,
@@ -40,6 +41,10 @@ async function send(op, props = {}) {
 function fail(e) {
 	notice.textContent =
 		{
+			chooseSeries: t(
+				"Choose a saved series before linking.",
+				"Pilih seri tersimpan sebelum menautkan.",
+			),
 			cooldown: t(
 				"Recently checked. Try again in a minute.",
 				"Baru diperiksa. Coba lagi dalam satu menit.",
@@ -1273,22 +1278,62 @@ function inbox() {
 			safe && selected++ < 200 && !excluded.has(identity(r)) ? "new" : "skip",
 		);
 		op.setAttribute("aria-label", r.title);
-		let target;
+		let target, picker;
 		op.onchange = () => {
 			if (op.value === "new") excluded.delete(identity(r));
 			else excluded.add(identity(r));
-			target?.remove();
-			if (op.value === "link")
-				target = select(
-					d,
-					[
-						["", "-"],
-						...state.books
-							.filter((b) => !b.archived)
-							.map((b) => [b.id, b.title]),
-					],
-					match.book?.id,
+			picker?.remove();
+			target = undefined;
+			if (op.value !== "link") return;
+			picker = node(d, "div", "", "sourcePicker");
+			const search = input(
+				picker,
+				t("Find saved series", "Cari seri tersimpan"),
+				"",
+				"search",
+			);
+			target = select(picker, []);
+			target.setAttribute("aria-label", t("Saved series", "Seri tersimpan"));
+			target.size = 5;
+			const render = () => {
+				const list = sourceChoices(state.books, r.title, search.value);
+				target.replaceChildren();
+				const blank = node(
+					target,
+					"option",
+					list.length
+						? t("Choose a series", "Pilih seri")
+						: t("No matches", "Tidak ada hasil"),
 				);
+				blank.value = "";
+				const suggested = search.value.trim()
+					? []
+					: list
+							.filter((x) => x.score >= 0.5)
+							.sort((a, b) => b.score - a.score)
+							.slice(0, 3);
+				const add = (parent, { book }) => {
+					const site = book.url ? new URL(book.url).hostname : "";
+					const option = node(
+						parent,
+						"option",
+						[book.title, site].filter(Boolean).join(" · "),
+					);
+					option.value = book.id;
+					option.title = option.textContent;
+				};
+				if (suggested.length) {
+					const group = node(target, "optgroup");
+					group.label = t("Suggested", "Saran");
+					for (const x of suggested) add(group, x);
+				}
+				for (const x of list) if (!suggested.includes(x)) add(target, x);
+				target.value = search.value ? "" : match.book?.id || "";
+				if (target.selectedIndex < 0) target.value = "";
+			};
+			search.oninput = render;
+			render();
+			search.focus();
 		};
 		return {
 			op,
@@ -1296,7 +1341,10 @@ function inbox() {
 			get: () => {
 				if (op.value === "skip") return [];
 				const book = state.books.find((b) => b.id === target?.value);
-				if (op.value === "link" && !book) throw Error("invalid");
+				if (op.value === "link" && !book) {
+					target.focus();
+					throw Error("chooseSeries");
+				}
 				return [
 					{
 						i,

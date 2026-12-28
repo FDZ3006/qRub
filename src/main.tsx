@@ -1109,6 +1109,10 @@ function App() {
 			: t(kind);
 	}
 	function card(b: Item, strip = false) {
+		const sites = [
+			...new Set(b.sources.map((source) => new URL(source.url).hostname)),
+		];
+		const siteLabel = sites.join(" · ") || t("Choose source", "Pilih sumber");
 		const s = target(b);
 		const latest = b.sources.find(
 			(v) =>
@@ -1135,8 +1139,11 @@ function App() {
 					</div>
 					<span className="caption">
 						<b>{displayTitle(b)}</b>
-						<small>
-							{s ? new URL(s.url).hostname : t("Choose source", "Pilih sumber")}
+						<small
+							title={siteLabel}
+							className={sites.length > 1 ? "allSites" : undefined}
+						>
+							{siteLabel}
 						</small>
 					</span>
 				</button>

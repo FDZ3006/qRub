@@ -317,3 +317,33 @@ test("a linked second site preserves reading progress in either order", async ()
 		assert.equal(b.preferred, primary.id);
 	}
 });
+
+test("older Asura imports report the caught-up total, never the current position", () => {
+	const b = seed(1, 1).state.books[0],
+		source = b.sources[0];
+	source.url = "https://asurascans.com/comics/sky";
+	b.latest = null;
+	b.position = "77";
+	const fact = {
+		source: source.id,
+		edition: source.edition,
+		via: "page",
+		status: "Up to Date",
+		ratio: "50 / 50",
+		observed: "",
+		read: null,
+		next: null,
+		cover: null,
+		destination: null,
+		latest: null,
+		latestUrl: null,
+	};
+	b.evidence = [fact];
+	assert.equal(releases([b])[0].latest, "50");
+	assert.equal(fact.latest, null);
+	fact.ratio = "6/10";
+	assert.equal(releases([b])[0].latest, null);
+	fact.ratio = "50/50";
+	fact.status = "Reading";
+	assert.equal(releases([b])[0].latest, null);
+});

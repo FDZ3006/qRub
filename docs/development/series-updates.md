@@ -1,6 +1,6 @@
 # Source compatibility and chapter updates
 
-QRUB-008 and QRUB-009 share one review flow. This describes the hosted web app and Companion 0.8.0. A source is a link on a specific edition of a library record. A matching title alone cannot establish identity. The web library works without the extension. It can display recorded reports, filter by unread reports or confirmed reading position and open the source. The hosted app can check MangaDex on demand. Other providers require Companion.
+QRUB-008 and QRUB-009 share one review flow. This describes the hosted web app and Companion 0.8.1. A source is a link on a specific edition of a library record. A matching title alone cannot establish identity. The web library works without the extension. It can display recorded reports, filter by unread reports or confirmed reading position and open the source. The hosted app can check MangaDex on demand. Other providers require Companion.
 
 ## Coverage
 
@@ -16,9 +16,15 @@ The table separates tested routes from full site compatibility. Public spot chec
 
 A URL can still be saved manually when extraction fails. Signed image URLs may expire or stop working after sanitization. Loading a reference needs separate browser consent. Automatic page-number resume, hidden progress, private follow imports and complete coverage of other catalogs are unverified.
 
+## Import evidence
+
+The MangaDex scanner groups title links by UUID and ignores language icons, navigation and unrelated chapter text. A title can be imported without progress. The [API specification](https://api.mangadex.org/docs/static/api.yaml) separates public feeds from authenticated follows and read markers. qRub does not request MangaDex account access.
+
+Library cards show distinct hosts and keep the preferred opening destination. For older Asura imports, Updates can display the total from an equal, positive ratio marked Up to Date on the matching source and edition. This does not rewrite stored records or infer a release from the current reading position.
+
 ## Hosted MangaDex checks
 
-Choose a language in **Updates → Check MangaDex** and review the result before saving. The [authenticated endpoint](../../beta/mangadex.mjs) checks the origin and active profile. It accepts a title UUID and supported translation language. The [shared lookup](../../companion/dex.js) uses fixed public API endpoints. No reading position, account identifier or cookies go to the provider. Public results can be cached by title and language for 15 minutes. On cache misses the existing D1 limiter allows six per account per minute, 24 total per minute and 1,200 total per day. Provider refusals and limits surface in the UI. Standalone scheduling still runs in the browser and can be blocked independently.
+Choose a language in **Updates → Check MangaDex** and review the result before saving. The [authenticated endpoint](../../beta/mangadex.mjs) checks the origin and active profile. It accepts a title UUID and supported translation language. The [shared lookup](../../companion/dex.js) uses fixed public API endpoints. No reading position, account identifier or cookies go to the provider. Public results can be cached by title and language for 15 minutes. On cache misses the existing D1 limiter allows six per account per minute, 24 total per minute and 1,200 total per day. Provider refusals and limits surface in the UI. Use manual redirect handling and reject 3xx responses before parsing. The [Workers fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) rejects the error redirect mode on the deployed compatibility date without a newer flag. Standalone scheduling still runs in the browser and can be blocked independently.
 
 Explicitly linking a second site retains separate chapter evidence for each source in the web review. Compare editions before interpreting a chapter number. Import order cannot establish a reading position. Cover references still require the browser's separate image permissions.
 

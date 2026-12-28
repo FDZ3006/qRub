@@ -169,6 +169,9 @@ test("daily use, link interception, settings, archive, backup", async ({
 	await field("URL").last().fill("https://example.com/other");
 	await dialog.getByRole("checkbox", { name: "Preferred" }).last().check();
 	await click("Save sources");
+	await expect(page.locator(".book .allSites").first()).toHaveText(
+		"example.org · example.com",
+	);
 	await expect(
 		dialog.getByText("Saved", { exact: false }).first(),
 	).toBeVisible();

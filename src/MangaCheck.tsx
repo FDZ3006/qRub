@@ -59,6 +59,15 @@ export function MangaCheck({
 				);
 				return;
 			}
+			if (res.status === 403) {
+				say(
+					t(
+						"Reload qRub to verify your session.",
+						"Muat ulang qRub untuk memverifikasi sesi.",
+					),
+				);
+				return;
+			}
 			const data: Report = await res.json();
 			if (!res.ok) throw Error(data.issue);
 			set(data);
@@ -77,16 +86,55 @@ export function MangaCheck({
 					.join(" · "),
 			);
 		} catch (e) {
+			const issue =
+				e instanceof Error
+					? e.name === "TimeoutError"
+						? "timeout"
+						: e.message
+					: "";
+			const messages = new Map([
+				[
+					"blocked",
+					t(
+						"MangaDex declined this request. Open the source to check manually.",
+						"MangaDex menolak permintaan ini. Buka sumber untuk memeriksa manual.",
+					),
+				],
+				[
+					"redirect",
+					t(
+						"MangaDex redirected the request. Check the source link.",
+						"MangaDex mengalihkan permintaan. Periksa tautan sumber.",
+					),
+				],
+				[
+					"missing",
+					t(
+						"Title not found. Check the MangaDex link.",
+						"Judul tidak ditemukan. Periksa tautan MangaDex.",
+					),
+				],
+				[
+					"timeout",
+					t(
+						"MangaDex took too long. Try later.",
+						"MangaDex terlalu lama merespons. Coba nanti.",
+					),
+				],
+				[
+					"unavailable",
+					t(
+						"MangaDex data is unavailable. Try later.",
+						"Data MangaDex tidak tersedia. Coba nanti.",
+					),
+				],
+			]);
 			say(
-				e instanceof Error && e.message === "blocked"
-					? t(
-							"MangaDex declined this request. Open the source to check manually.",
-							"MangaDex menolak permintaan ini. Buka sumber untuk memeriksa manual.",
-						)
-					: t(
-							"Could not reach MangaDex. Try later.",
-							"Tidak dapat menghubungi MangaDex. Coba nanti.",
-						),
+				messages.get(issue) ||
+					t(
+						"Check your connection and reload qRub.",
+						"Periksa koneksi dan muat ulang qRub.",
+					),
 			);
 		} finally {
 			wait(false);

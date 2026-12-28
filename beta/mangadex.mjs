@@ -12,7 +12,7 @@ export async function mangaCheck(request, subject, env, headers) {
 	const key = new Request(
 		env.BETA_ORIGIN + "/_metadata/" + id + "/" + language,
 	);
-	const hit = await cache?.match(key);
+	const hit = await cache?.match(key).catch(() => undefined);
 	if (hit) return Response.json(await hit.json(), { headers });
 	if (
 		!(await within(env.DB, "dex:" + subject, 6)) ||
@@ -39,13 +39,13 @@ export async function mangaCheck(request, subject, env, headers) {
 				.catch(() => {});
 		return Response.json(result, { headers });
 	} catch (e) {
+		if (e.message === "rate") return error("rate", 429);
+		if (e.name === "TimeoutError") return error("timeout", 504);
 		return error(
-			e.message === "rate"
-				? "rate"
-				: e.message === "blocked"
-					? "blocked"
-					: "unavailable",
-			e.message === "rate" ? 429 : 502,
+			["blocked", "redirect", "missing"].includes(e.message)
+				? e.message
+				: "unavailable",
+			502,
 		);
 	}
 }

@@ -1027,7 +1027,7 @@ body:has(dialog[open]) {
 }
 .grid .caption {
 	display: grid;
-	grid-template-rows: 42px 20px;
+	grid-template-rows: 42px minmax(20px, auto);
 	align-items: start;
 }
 .grid .caption small {
@@ -1206,7 +1206,7 @@ nav button:nth-child(n + 4) span {
 		width: 100%;
 	}
 	.grid .caption {
-		grid-template-rows: 38px 19px;
+		grid-template-rows: 38px minmax(19px, auto);
 		min-height: 57px;
 	}
 	.pager,
@@ -1679,4 +1679,11 @@ html[data-paused] #root {
 }
 .feedback .error button {
 	background: transparent;
+}
+
+.caption small.allSites {
+	display: block;
+	overflow-wrap: anywhere;
+	font-size: 12px;
+	line-height: 1.4;
 }

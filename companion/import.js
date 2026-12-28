@@ -188,10 +188,39 @@ export function parse(text, html = "", kind = "paste") {
 function titleKey(s) {
 	return (
 		norm(s)
-			.replace(/[’‘]/g, "'")
+			.replace(/['’‘]/g, "")
 			.replace(/[^\p{L}\p{N}]+/gu, " ")
+			.replace(/^the\s+/, "")
 			.trim() || norm(s)
 	);
+}
+// Rank candidates only. The reader confirms a specific record before linking.
+export function sourceChoices(books, title, query = "") {
+	const words = (s) => titleKey(s).split(" ").filter(Boolean);
+	const terms = words(query);
+	const wanted = new Set(words(title).filter((word) => word.length > 2));
+	const collator = new Intl.Collator(undefined, {
+		numeric: true,
+		sensitivity: "base",
+	});
+	return books
+		.filter((b) => !b.archived)
+		.map((book) => {
+			const names = [book.title, ...(book.aliases || [])].map(titleKey);
+			const score = Math.max(
+				...names.map((name) => {
+					if (name === titleKey(title)) return 1;
+					const tokens = new Set(words(name).filter((word) => word.length > 2));
+					const shared = [...wanted].filter((word) => tokens.has(word)).length;
+					return shared >= 2 ? shared / Math.max(wanted.size, tokens.size) : 0;
+				}),
+			);
+			return { book, key: names[0], names, score };
+		})
+		.filter(({ names }) =>
+			names.some((name) => terms.every((term) => name.includes(term))),
+		)
+		.sort((a, b) => collator.compare(a.key, b.key));
 }
 export function compare(r, books) {
 	const exact = books.find(
@@ -273,9 +302,16 @@ export function draft(input) {
 		r.ratio = ratio;
 	return r;
 }
+function flagLabel(row) {
+	return (
+		/^https:\/\/(?:www\.)?mangadex\.org\/title\//i.test(row.url) &&
+		/\bflag icon$/i.test(row.title)
+	);
+}
 export function safeCandidate(row, all) {
 	return (
 		!!row.url &&
+		!flagLabel(row) &&
 		!row.review &&
 		!/\/(chapter|episode|read)[/-]|#resume/i.test(row.url) &&
 		!/(…|\.\.\.)$|^\d+\s*\/\s*\d+|\d+%Ch\.|^Ch\.\s*\d/i.test(row.title) &&
@@ -286,6 +322,17 @@ export function mergeDraft(old, row) {
 	if (old.edition && row.edition && old.edition !== row.edition) {
 		old.review = true;
 		return;
+	}
+	// Repair only the generated label and decorative cover in an older pending scan.
+	if (
+		flagLabel(old) &&
+		!flagLabel(row) &&
+		old.url === row.url &&
+		old.via === "page" &&
+		row.via === "page"
+	) {
+		old.title = row.title;
+		delete old.cover;
 	}
 	for (const [k, v] of Object.entries(row)) {
 		if (!old[k]) old[k] = v;

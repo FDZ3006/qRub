@@ -91,6 +91,57 @@ try {
 			safeCandidate(r, rows),
 		]);
 	});
+	const repaired = await ui.evaluate(async () => {
+		const { mergeDraft, safeCandidate, sourceChoices } = await import(
+			"./import.js"
+		);
+		const old = {
+			via: "page",
+			url: "https://mangadex.org/title/10000000-0000-0000-0000-000000000001",
+			title: "Korean flag icon",
+			cover: "https://example.org/kr.svg",
+		};
+		const before = safeCandidate(old, [old]);
+		mergeDraft(old, { url: old.url, via: "page", title: "Blue" });
+		const list = sourceChoices(
+			[
+				{ title: "The Zebra" },
+				{ title: "Solo Max-Level Newbie" },
+				{ title: "Apple" },
+			],
+			"I'm the Max-Level Newbie",
+		);
+		return [
+			before,
+			old.title,
+			!!old.cover,
+			list.map((b) => b.book.title),
+			list[1].score >= 0.5,
+		];
+	});
+	assert.deepEqual(repaired, [
+		false,
+		"Blue",
+		false,
+		["Apple", "Solo Max-Level Newbie", "The Zebra"],
+		true,
+	]);
+	const dexCards = await ui.evaluate(async () => {
+		const { readCards } = await import("./cards.js");
+		const html = document.createElement("template");
+		const id = "10000000-0000-0000-0000-000000000001";
+		const url = "https://mangadex.org/title/" + id;
+		html.innerHTML = `<article><a href="${url}"><img alt="Japanese flag icon" src="https://example.org/jp.svg"><span>Sea Glass</span></a>
+			<a href="${url}/sea-glass"><img data-src="https://uploads.mangadex.org/covers/${id}/sample.jpg"></a><span>Chapter 92</span></article>
+			<article><a href="https://mangadex.org/title/20000000-0000-0000-0000-000000000001"><img alt="Korean flag icon" src="https://example.org/kr.svg"></a></article>
+			<article><a href="https://asurascans.com/comics/sky"><h3>Sky</h3></a><a href="https://asurascans.com/comics/sky/chapter/50">Ch. 50 Up to Date</a></article>`;
+		return readCards("", html.content).rows;
+	});
+	assert.equal(dexCards.length, 2);
+	assert.equal(dexCards[0].title, "Sea Glass");
+	assert.match(dexCards[0].cover, /sample.jpg$/);
+	assert.equal(dexCards[0].latest, undefined);
+	assert.equal(dexCards[1].latest, "50");
 	assert.equal(actualLayouts.length, 11);
 	assert(actualLayouts.every((x) => x[3] && !x[2]));
 	assert.deepEqual(actualLayouts[0].slice(0, 2), ["Blue 0", "51"]);
@@ -338,6 +389,45 @@ try {
 	assert.equal(await ui.locator("article select").first().inputValue(), "skip");
 	await send("undo");
 	assert.equal((await view()).books.length, 0);
+	await send("clear");
+	await send("quick", {
+		row: {
+			via: "tab",
+			title: "The Silver Moon",
+			url: "https://example.org/manga/moon",
+		},
+	});
+	await send("quick", {
+		row: { via: "tab", title: "Apple", url: "https://example.org/manga/apple" },
+	});
+	await send("stage", {
+		rows: [
+			{
+				via: "page",
+				title: "Silver-Moon",
+				url: "https://mangafire.to/title/moon",
+			},
+		],
+	});
+	await ui.reload();
+	const action = ui.getByLabel("Silver-Moon", { exact: true });
+	assert.equal(await action.inputValue(), "skip");
+	await action.selectOption("link");
+	const picker = ui.locator(".sourcePicker select");
+	assert.match(await picker.locator("optgroup").innerText(), /Silver Moon/);
+	const search = ui.locator(".sourcePicker input");
+	await search.fill("the silver");
+	assert.equal(await picker.locator("option").count(), 2);
+	await search.fill("silver");
+	await picker.selectOption({ index: 1 });
+	await button("Konfirmasi impor").click();
+	await ui.getByText(/Diimpor 1/).waitFor();
+	const linked = (await view()).books;
+	assert.equal(linked.length, 2);
+	assert.equal(
+		linked.find((b) => b.title === "The Silver Moon").links.length,
+		2,
+	);
 	console.log(
 		"Saved HTML, paste, local cover, correction, restart, confirmation, repeat, undo PASS",
 	);

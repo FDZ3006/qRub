@@ -65,7 +65,7 @@ export function readCards(expected, fragment) {
 		if (fire && !/^\/(?:manga|title|read)\//.test(url.pathname)) continue;
 		const series = seriesPath.test(url.pathname) || dex;
 		if (
-			chapterPath.test(url.pathname) ||
+			(!dex && chapterPath.test(url.pathname)) ||
 			url.hash === "#resume" ||
 			(!series &&
 				/^(?:ch(?:ap(?:ter)?)?|bab|ep(?:isode)?)\.?\s*\d/i.test(label))
@@ -116,13 +116,82 @@ export function readCards(expected, fragment) {
 			if (parent.matches("body,html,main")) break;
 			card = parent;
 		}
-		const img =
-			links.find((a) => a.querySelector("img"))?.querySelector("img") ||
-			card.querySelector("img");
 		const host = new URL(key).hostname;
-		const provider =
-			known &&
-			(dexHost.test(host) || fireHost.test(host) || ikiruHost.test(host));
+		const dex = dexHost.test(host);
+		const decoration =
+			/\b(?:flag icon|language icon|avatar|placeholder)\b|^(?:flag|icon|logo)$/i;
+		const images = dex
+			? [...card.querySelectorAll("img")].filter((el) => {
+					const path =
+						el.getAttribute("data-src") || el.getAttribute("src") || "";
+					return (
+						!decoration.test(el.alt) &&
+						!/(?:\/flags?\/|\/icons?\/|\.svg(?:\?|$))/i.test(path) &&
+						(!path.includes("/covers/") ||
+							path.includes("/covers/" + key.split("/").pop() + "/"))
+					);
+				})
+			: [];
+		const img = dex
+			? images.find((el) =>
+					[el.src, el.dataset.src, el.currentSrc].some((v) =>
+						v?.includes("/covers/"),
+					),
+				) || images[0]
+			: links.find((a) => a.querySelector("img"))?.querySelector("img") ||
+				card.querySelector("img");
+		// A MangaDex title link can wrap both a language icon and the name.
+		// Rank explicit series labels across links sharing the UUID, not the first image.
+		if (dex) {
+			const labels = links.flatMap((a) => [
+				text(
+					a.querySelector(
+						".manga-card-title,.manga-title,.title,[data-title],h1,h2,h3,h4,h5",
+					),
+				),
+				a.getAttribute("title"),
+				a.getAttribute("aria-label"),
+			]);
+			const label = [
+				...labels,
+				text(card.querySelector(".manga-card-title,.manga-title,[data-title]")),
+				...links
+					.map((a) => text(a))
+					.filter(
+						(v) => v && !/\b(?:rating|followers|chapters?)\b.*\d/i.test(v),
+					),
+				img?.alt?.replace(/^cover(?: of)?\s+/i, ""),
+			]
+				.map((v) => v?.trim())
+				.find(
+					(v) =>
+						v &&
+						!/\b(?:flag icon|language icon|cover image)\b|^(?:cover|flag|icon)$/i.test(
+							v,
+						),
+				);
+			if (!label || label.length > 512) continue;
+			const row = {
+				title: label,
+				url: address(named.getAttribute("href")),
+				via: live ? "page" : "html",
+				observed: new Date().toISOString(),
+			};
+			const cover = [
+				img?.dataset.src,
+				img?.dataset.original,
+				img?.dataset.srcset?.split(/[ ,]/)[0],
+				live && img?.currentSrc,
+				img?.getAttribute("src"),
+			]
+				.map((src) => address(src, true))
+				.find(Boolean);
+			if (cover) row.cover = cover;
+			rows.push(row);
+			if (rows.length > 500) return { error: "limit" };
+			continue;
+		}
+		const provider = known && (fireHost.test(host) || ikiruHost.test(host));
 		const cardTitle =
 			provider &&
 			(text(
@@ -323,6 +392,14 @@ export function readCards(expected, fragment) {
 		if (!num) continue;
 		if (/Up to Date/i.test(label)) {
 			row.status = "Up to Date";
+			if (
+				/^(?:www\.)?asurascans\.com$/i.test(series.hostname) &&
+				route === num &&
+				!href.endsWith("#resume")
+			) {
+				row.latest = num;
+				row.latestUrl = href;
+			}
 			continue;
 		}
 		const resume = /Continue|Resume/i.test(label) || href.endsWith("#resume");

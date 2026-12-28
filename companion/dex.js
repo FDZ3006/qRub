@@ -39,10 +39,13 @@ export async function read(url, json = false, headers) {
 		headers,
 		credentials: "omit",
 		referrerPolicy: "no-referrer",
-		redirect: "error",
+		// The hosted Worker predates fetch_redirect_error. Never follow a redirect.
+		redirect: json ? "manual" : "error",
 		signal: AbortSignal.timeout(8500),
 		cache: "no-store",
 	});
+	if (res.status >= 300 && res.status < 400) throw Error("redirect");
+	if (res.status === 404) throw Error("missing");
 	if (res.status === 403) throw Error("blocked");
 	if (res.status === 429) throw Error("rate");
 	if (

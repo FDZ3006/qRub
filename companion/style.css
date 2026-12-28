@@ -449,3 +449,14 @@ button.deleteFinal {
 		font-size: 13px;
 	}
 }
+
+.sourcePicker {
+	margin-top: 10px;
+}
+.sourcePicker select {
+	width: 100%;
+	padding: 4px;
+}
+.sourcePicker option {
+	padding: 5px;
+}

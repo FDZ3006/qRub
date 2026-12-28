@@ -187,8 +187,9 @@ function sourceEdition(r: Row, url: string) {
 // Punctuation variants suggest a match but still require an explicit link.
 const titleKey = (s: string) =>
 	normalize(s)
-		.replace(/[’‘]/g, "'")
+		.replace(/['’‘]/g, "")
 		.replace(/[^\p{L}\p{N}]+/gu, " ")
+		.replace(/^the\s+/, "")
 		.trim() || normalize(s);
 function plan(s: State, d: Draft): Summary[] {
 	const owners = new Map<string, Set<Book>>(),
