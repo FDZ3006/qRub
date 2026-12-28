@@ -169,6 +169,41 @@ try {
 		);
 		await web.screenshot({ path: dir + "/updates-" + width + ".png" });
 	}
+	await web.setViewportSize({ width: 1200, height: 850 });
+	const manga = crypto.randomUUID();
+	await web.route("**/mangadex", (route) => {
+		assert.equal(route.request().headers()["x-manga-id"], manga);
+		return route.fulfill({
+			json: {
+				title: "Sea Glass",
+				latest: "91",
+				latestUrl: "https://mangadex.org/chapter/" + crypto.randomUUID(),
+				cover: "https://uploads.mangadex.org/covers/" + manga + "/image.jpg",
+			},
+		});
+	});
+	await click(web, "Quick save");
+	await web.getByLabel("Title", { exact: true }).fill("Sea Glass");
+	await web
+		.getByLabel("URL", { exact: true })
+		.fill("https://mangadex.org/title/" + manga);
+	await click(web, "Save");
+	await click(web, "Updates");
+	await ui.reload();
+	await click(ui, "Show web sources");
+	await ui
+		.locator("select")
+		.first()
+		.selectOption({ label: "Sea Glass · mangadex.org" });
+	await click(ui, "Check source");
+	await ui.getByText(/Check started/).waitFor();
+	await web.getByText(/Cover found/).waitFor();
+	await click(web, "Check MangaDex");
+	await click(web, "Review update");
+	await click(web, "Save selection (1)");
+	await click(web, "View library");
+	await click(web, "Updates");
+	await web.getByText("Ch. 91", { exact: true }).waitFor();
 	assert.deepEqual(errors, []);
 	console.log(
 		"Follow, scheduled checks, notification deduplication, stop, live web source review, seen state and layout passed",

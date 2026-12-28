@@ -43,6 +43,7 @@ export async function sendSelection(tab, target, books) {
 		"ratio",
 		"manual",
 		"links",
+		"linked",
 	];
 	const payload = {
 		format: "qrub-1",

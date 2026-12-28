@@ -1,3 +1,4 @@
+import { mangaCheck } from "./mangadex.mjs";
 import { brandFiles } from "../src/branding.ts";
 import { authenticate, within } from "./auth.mjs";
 import { entities } from "./entities.mjs";
@@ -80,6 +81,26 @@ export default {
 		if (url.origin !== env.BETA_ORIGIN || url.protocol !== "https:")
 			return denied;
 		try {
+			if (request.method === "GET" && env.AUTH_MODE === "google") {
+				if (url.pathname === "/robots.txt")
+					return new Response(
+						"User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /entities\nDisallow: /session\nDisallow: /library\nSitemap: " +
+							url.origin +
+							"/sitemap.xml\n",
+						{ headers: { ...headers, "content-type": "text/plain" } },
+					);
+				if (url.pathname === "/sitemap.xml")
+					return new Response(
+						'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+							["/", "/guide"]
+								.map(
+									(path) => "<url><loc>" + url.origin + path + "</loc></url>",
+								)
+								.join("") +
+							"</urlset>",
+						{ headers: { ...headers, "content-type": "application/xml" } },
+					);
+			}
 			if (request.method === "GET" && Object.hasOwn(brandFiles, url.pathname)) {
 				const asset = await env.ASSETS.fetch(
 					new Request(url.origin + url.pathname),
@@ -116,6 +137,16 @@ export default {
 					)
 				: await identity(request, env);
 			if (user instanceof Response) return user;
+			if (url.pathname === "/mangadex") {
+				if (
+					!user.entities ||
+					request.method !== "POST" ||
+					url.search ||
+					request.headers.get("x-qrub-profile") !== user.subject
+				)
+					return denied;
+				return await mangaCheck(request, user.subject, env, headers);
+			}
 			if (url.pathname === "/entities")
 				return entities(request, env.DB, user, headers);
 			if (user.entities && ["/session", "/library"].includes(url.pathname)) {

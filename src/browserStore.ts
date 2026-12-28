@@ -111,6 +111,8 @@ export function browserStore(
 						"delete-series",
 					].includes(String(msg.action)));
 		if (!queuedWrite) await authorize();
+		if (sync && mode === "account" && msg?.action === "resolve-position")
+			return sync.resolve(msg.operation, msg.revision);
 		if (sync && msg?.action === "queue")
 			return (await sync.pending(msg.discard as string | undefined)) ?? {};
 		if (sync && !msg && mode === "account" && (await sync.flush()))

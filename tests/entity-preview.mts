@@ -181,9 +181,9 @@ export async function preview(port = 0) {
 				const text = await result.text();
 				res.end(
 					text
-						.replace("Sign in to qRub", "qRub · Local preview")
+						.replace("Close the tabs.", "Local preview.")
 						.replace(
-							"Choose your Google account to open your reading library.",
+							"Your first sign-in creates a free qRub account. Sync is optional.",
 							"Synthetic library only. No Google connection. Use fictional data.",
 						)
 						.replace("Continue with Google", "Open test account"),

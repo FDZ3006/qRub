@@ -1,8 +1,8 @@
 # Source compatibility and chapter updates
 
-QRUB-008 and QRUB-009 share one review flow. This describes the web candidate and Companion 0.7.0. A source is a link on a specific edition of a library record. A matching title alone cannot establish identity. The web library works without the extension. It can display recorded reports, filter by unread reports or confirmed reading position and open the source. Checking external sites requires Companion.
+QRUB-008 and QRUB-009 share one review flow. This describes the hosted web app and Companion 0.8.0. A source is a link on a specific edition of a library record. A matching title alone cannot establish identity. The web library works without the extension. It can display recorded reports, filter by unread reports or confirmed reading position and open the source. The hosted app can check MangaDex on demand. Other providers require Companion.
 
-## Coverage in the candidate
+## Coverage
 
 The table separates tested routes from full site compatibility. Public spot checks used anonymous responses on 2026-12-28. No signed-in collection was used. Sites can change their markup or block automated requests. Use only authorized sources.
 
@@ -11,12 +11,18 @@ The table separates tested routes from full site compatibility. Public spot chec
 | Generic HTTPS series | Visible cards and supported series paths, image references or Open Graph cover | Explicit labels, unique chapter routes and optional scroll anchors | Numeric links on matching paths. Synthetic HTML including decimal chapters and misleading ratings |
 | Ikiru | Card and series path, cover reference when available | Missing last read stays unknown. Match the same slug across manga, komik and series paths | Public series page and synthetic cards. A chapter link is only an observation |
 | Asura | Loaded collection cards and linked artwork | Matching reader route and optional scroll anchor | Synthetic collection and chapter routes only. A challenge blocked the public check |
-| MangaFire | Visible cards and image references | Match a unique reader slug. Scroll anchors depend on how the site renders pages | Language-specific read links in fixtures. The public HTML shell lacked the dynamic list. Try Check open page when links are visible |
-| MangaDex | Title UUID, localized metadata and cover relationship | Keep chapter UUID links. No chapter-number inference from a UUID or private reading history | Public API and cover response checked. Pick a translation. Only numeric entries on the matching manga and language in the first ten results qualify |
+| MangaFire | Followed grid and list fixtures, chapter ratios and image references | Match a unique reader slug. Scroll anchors depend on how the site renders pages | Language-specific read links in fixtures. The public HTML shell lacked the dynamic list. Try Check open page when links are visible |
+| MangaDex | Only title UUID links on collection pages, localized metadata and cover relationship | Keep chapter UUID links. No chapter-number inference from a UUID or private reading history | Public API and cover response checked. Pick a translation. Only numeric entries on the matching manga and language in the first ten results qualify |
 
 A URL can still be saved manually when extraction fails. Signed image URLs may expire or stop working after sanitization. Loading a reference needs separate browser consent. Automatic page-number resume, hidden progress, private follow imports and complete coverage of other catalogs are unverified.
 
-## Data flow
+## Hosted MangaDex checks
+
+Choose a language in **Updates → Check MangaDex** and review the result before saving. The [authenticated endpoint](../../beta/mangadex.mjs) checks the origin and active profile. It accepts a title UUID and supported translation language. The [shared lookup](../../companion/dex.js) uses fixed public API endpoints. No reading position, account identifier or cookies go to the provider. Public results can be cached by title and language for 15 minutes. On cache misses the existing D1 limiter allows six per account per minute, 24 total per minute and 1,200 total per day. Provider refusals and limits surface in the UI. Standalone scheduling still runs in the browser and can be blocked independently.
+
+Explicitly linking a second site retains separate chapter evidence for each source in the web review. Compare editions before interpreting a chapter number. Import order cannot establish a reading position. Cover references still require the browser's separate image permissions.
+
+## Companion data flow
 
 1. Open **Updates** on the web. In the toolbar popup choose **Updates → Show web sources**. Pick a visible record and confirm the site before **Check source**. The popup uses activeTab on the pinned origin. It does not enumerate other tabs.
 2. The [provider module](../../companion/providers.js) restricts lookups to a supported HTTPS series path or the [MangaDex API](https://api.mangadex.org/docs/). MangaDex needs two anonymous requests, for metadata with cover art and for the language-filtered feed. No client secret is needed. Other sources get a single anonymous HTML request. No redirects, browser credentials or referrer are sent. The limits are 8.5 seconds and 2.5 MB per response. The bundled htmlparser2 tokenizer reads links and metadata in a worker without executing markup. The package includes its license and the entities license.

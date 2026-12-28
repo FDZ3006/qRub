@@ -125,6 +125,14 @@ export function CompanionImport({
 						.join(" · ")}
 				</small>
 				{p.url && <small>{p.url}</small>}
+				{!p.owner && !!p.choices?.length && (
+					<small>
+						{t(
+							"Possible match. Choose Link to keep both sources and the saved reading position.",
+							"Kemungkinan seri sama. Pilih Tautkan ke agar kedua sumber dan posisi baca tersimpan.",
+						)}
+					</small>
+				)}
 				{p.destination && (
 					<small>
 						{t("Resume", "Lanjut")} · {p.destination}

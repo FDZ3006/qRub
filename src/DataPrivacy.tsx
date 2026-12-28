@@ -319,12 +319,106 @@ export function DataPrivacy({
 	);
 }
 
-export function QueueNotice({ t, issue }: { t: Translate; issue: string }) {
+export function QueueNotice({
+	t,
+	issue,
+	books,
+}: {
+	t: Translate;
+	issue: string;
+	books: {
+		id: string;
+		revision: number;
+		title: string;
+		position: string | null;
+		scope: string;
+		archived: boolean;
+	}[];
+}) {
+	const [local, setLocal] = useState<{
+		operation: string;
+		id: string;
+		position: string;
+		scope: string;
+	}>();
+	useEffect(() => {
+		let live = true;
+		if (issue === "conflict")
+			run({ action: "queue" })
+				.then((value) => {
+					const op = value as {
+						operation: string;
+						blocked: boolean;
+						id: string;
+						action: string;
+						complete: boolean;
+						patch?: { scope: string; certainty: string; position: string };
+					};
+					if (
+						live &&
+						op.blocked &&
+						op.action === "edit" &&
+						!op.complete &&
+						op.patch?.certainty === "confirmed" &&
+						op.patch.position &&
+						Object.keys(op.patch).every((k) =>
+							["scope", "certainty", "position"].includes(k),
+						)
+					)
+						setLocal({
+							operation: op.operation,
+							id: op.id,
+							position: op.patch.position,
+							scope: op.patch.scope,
+						});
+				})
+				.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [issue]);
+	const current =
+		local &&
+		books.find(
+			(b) => b.id === local.id && !b.archived && b.scope === local.scope,
+		);
+	async function keep() {
+		if (
+			!current ||
+			!local ||
+			!confirm(
+				t(
+					"Replace the synced position with this device’s position?",
+					"Ganti posisi tersinkron dengan posisi perangkat ini?",
+				),
+			)
+		)
+			return;
+		try {
+			await run({
+				action: "resolve-position",
+				operation: local.operation,
+				revision: current.revision,
+			});
+			location.reload();
+		} catch {
+			say(
+				t(
+					"Could not confirm the change. Reload to review.",
+					"Perubahan belum terkonfirmasi. Muat ulang untuk meninjau.",
+				),
+			);
+		}
+	}
 	const [message, say] = useState("");
 	async function review(discard: boolean) {
 		try {
 			const op = (await run({ action: "queue" })) as { operation?: string };
 			if (!op.operation) {
+				location.reload();
+				return;
+			}
+			if (local && op.operation !== local.operation) {
 				location.reload();
 				return;
 			}
@@ -355,16 +449,31 @@ export function QueueNotice({ t, issue }: { t: Translate; issue: string }) {
 			<strong>
 				{t("One change needs attention", "Satu perubahan perlu ditinjau")}
 			</strong>{" "}
-			{retired
-				? t(
-						"The library was reset. This change will stay offline.",
-						"Koleksi telah dikosongkan. Perubahan ini akan tetap offline.",
-					)
-				: (saveProblem(issue, t) ??
+			{retired ? (
+				t(
+					"The library was reset. This change will stay offline.",
+					"Koleksi telah dikosongkan. Perubahan ini akan tetap offline.",
+				)
+			) : issue === "conflict" ? (
+				current && local ? (
+					<span>
+						{current.title} · {t("Synced", "Tersinkron")}{" "}
+						{current.position || "?"} · {t("This device", "Perangkat ini")}{" "}
+						{local.position}
+					</span>
+				) : (
 					t(
-						"Review the latest library before editing.",
-						"Tinjau koleksi terbaru sebelum mengedit.",
-					))}
+						"The library changed elsewhere. Download the pending edit before discarding it.",
+						"Koleksi berubah di perangkat lain. Unduh perubahan sebelum membuangnya.",
+					)
+				)
+			) : (
+				(saveProblem(issue, t) ??
+				t(
+					"Review the latest library before editing.",
+					"Tinjau koleksi terbaru sebelum mengedit.",
+				))
+			)}
 			<div className="row">
 				<button type="button" onClick={() => review(false)}>
 					{t("Download change", "Unduh perubahan")}
@@ -374,8 +483,15 @@ export function QueueNotice({ t, issue }: { t: Translate; issue: string }) {
 						{t("Retry", "Coba lagi")}
 					</button>
 				)}
+				{current && local && issue === "conflict" && (
+					<button type="button" onClick={keep}>
+						{t("Keep my position", "Pakai posisi saya")}
+					</button>
+				)}
 				<button type="button" onClick={() => review(true)}>
-					{t("Discard change", "Buang perubahan")}
+					{current && issue === "conflict"
+						? t("Keep synced position", "Pakai posisi tersinkron")
+						: t("Discard change", "Buang perubahan")}
 				</button>
 			</div>
 			{message}

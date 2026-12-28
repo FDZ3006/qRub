@@ -67,6 +67,34 @@ try {
 			'<article><a href="https://mangafire.to/manga/sample.ab12"><h3>Sample</h3></a><span class="rating">9/10</span><a href="https://mangafire.to/read/sample.ab12/en/chapter-23">Chapter 23</a></article>';
 		return readCards("", html.content).rows;
 	});
+	const actualLayouts = await ui.evaluate(async () => {
+		const { readCards } = await import("./cards.js");
+		const { safeCandidate } = await import("./import.js");
+		const html = document.createElement("template");
+		html.innerHTML =
+			Array.from(
+				{ length: 9 },
+				(_, i) =>
+					'<a class="card" href="https://mangafire.to/title/' +
+					i +
+					'-test"><div class="card__meta"><span class="card__chapter">Ch.50 / 51</span><span>Reading</span></div><div class="card__title">Blue ' +
+					i +
+					"</div></a>",
+			).join("") +
+			'<a href="https://mangadex.org/titles/follows"><h3>Library</h3></a><a href="https://mangadex.org/updates"><h3>Updates</h3></a><a href="https://mangadex.org/title/10000000-0000-0000-0000-000000000001/green"><img alt="Green"></a>' +
+			'<div><a href="https://v1.ikiru.ws/manga/gold"><img alt="Gold"></a><a href="https://v1.ikiru.ws/series/gold/chapter/35"><strong>Chapter 35</strong><span>5 jam lalu</span></a></div>';
+		const rows = readCards("", html.content).rows;
+		return rows.map((r) => [
+			r.title,
+			r.latest,
+			r.lastRead,
+			safeCandidate(r, rows),
+		]);
+	});
+	assert.equal(actualLayouts.length, 11);
+	assert(actualLayouts.every((x) => x[3] && !x[2]));
+	assert.deepEqual(actualLayouts[0].slice(0, 2), ["Blue 0", "51"]);
+	assert.equal(actualLayouts.at(-1)[1], "35");
 	assert.equal(synthetic.length, 13);
 	for (const [i, r] of synthetic.entries()) {
 		assert.equal(r.ratio, undefined);

@@ -1,3 +1,4 @@
+import { MangaCheck } from "./MangaCheck.tsx";
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Check } from "lucide-react";
 import type { Book } from "./domain.ts";
@@ -9,13 +10,27 @@ export function Updates({
 	scope,
 	t,
 	open,
+	review,
+	generation,
 }: {
+	review: () => void;
+	generation: string;
 	books: Book[];
 	scope: string;
 	t: (en: string, id: string) => string;
 	open: (b: Book) => void;
 }) {
-	const rows = useMemo(() => releases(books), [books]);
+	const rows = useMemo(() => {
+		// Keep all sources for a title together, ordered by the most recent report.
+		const reports = releases(books);
+		const grouped = new Map<string, typeof reports>();
+		for (const report of reports) {
+			const group = grouped.get(report.book.id) ?? [];
+			group.push(report);
+			grouped.set(report.book.id, group);
+		}
+		return [...grouped.values()].flat();
+	}, [books]);
 	const [filter, pick] = useState("all"),
 		[query, search] = useState("");
 	const [seen, setSeen] = useState<string[]>(() => {
@@ -42,7 +57,12 @@ export function Updates({
 		(r) =>
 			(filter === "all" ||
 				(filter === "ahead" ? r.ahead : r.latest && !read.has(r.key))) &&
-			[r.book.title, r.source.edition, new URL(r.source.url).hostname]
+			[
+				r.book.title,
+				...r.book.aliases,
+				r.source.edition,
+				new URL(r.source.url).hostname,
+			]
 				.join(" ")
 				.toLowerCase()
 				.includes(query.trim().toLowerCase()),
@@ -124,6 +144,9 @@ export function Updates({
 								...new Set([
 									new URL(r.source.url).hostname,
 									r.source.edition,
+									r.book.position && r.book.scope === r.source.edition
+										? t("Reading ", "Dibaca ") + r.book.position
+										: "",
 									r.language?.toUpperCase(),
 								]),
 							]
@@ -163,6 +186,14 @@ export function Updates({
 							)}
 						</button>
 					)}
+					<MangaCheck
+						book={r.book}
+						source={r.source}
+						language={r.language}
+						t={t}
+						review={review}
+						generation={generation}
+					/>
 				</div>
 			))}
 		</div>

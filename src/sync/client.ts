@@ -91,6 +91,20 @@ export function entities(owner: string, lock?: () => void) {
 		return snapshot;
 	}
 	async function deliver(op: PendingChange) {
+		try {
+			return await submit(op);
+		} catch (e) {
+			if (e instanceof Error && e.message === "conflict")
+				await pendingChange(
+					owner,
+					{ ...op, blocked: true },
+					false,
+					op.operation,
+				);
+			throw e;
+		}
+	}
+	async function submit(op: PendingChange) {
 		const receipt = await request<{
 			epoch: string;
 			operation: string;
@@ -115,6 +129,10 @@ export function entities(owner: string, lock?: () => void) {
 		try {
 			const h = await head();
 			check(h?.epoch === op.epoch, "retired");
+			if (op.blocked) {
+				status = "conflict";
+				return;
+			}
 			await deliver(op);
 			return true;
 		} catch (e) {
@@ -197,6 +215,40 @@ export function entities(owner: string, lock?: () => void) {
 			if (intake)
 				return new Review(new Draft(decode((await read()).text))).review();
 			return result;
+		},
+		async resolve(operation: unknown, revision: unknown) {
+			const op = await pendingChange(owner);
+			const h = await head(true);
+			check(
+				op &&
+					op.blocked &&
+					op.operation === operation &&
+					h &&
+					op.epoch === h.epoch &&
+					op.action === "edit" &&
+					!op.complete,
+				"conflict",
+			);
+			const patch = op.patch as Message;
+			const current = decode((await read(h)).text).state.books.find(
+				(b) => b.id === op.id,
+			);
+			check(
+				current &&
+					current.revision === revision &&
+					!current.archived &&
+					patch.scope === current.scope &&
+					patch.certainty === "confirmed" &&
+					typeof patch.position === "string" &&
+					Object.keys(patch).every((k) =>
+						["scope", "certainty", "position"].includes(k),
+					),
+				"conflict",
+			);
+			const { blocked, ...raw } = op;
+			const next = { ...raw, revision, operation: crypto.randomUUID() };
+			await pendingChange(owner, next, false, op.operation);
+			return deliver(next);
 		},
 		async pending(discard?: string) {
 			const op = await pendingChange(owner);

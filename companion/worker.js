@@ -164,8 +164,12 @@ function project(b, items) {
 				),
 				"conflict",
 			);
-			if (op === "link")
+			if (op === "link") {
 				check(row.url && !book.links.includes(row.url), "conflict");
+				book.linked ??= [];
+				const { url, latest, latestUrl, observed, edition } = row;
+				book.linked.push({ url, latest, latestUrl, observed, edition });
+			}
 			book.links = [...new Set([...book.links, ...links])];
 			if (!book.artwork && row.artwork) book.artwork = row.artwork;
 		}
@@ -855,6 +859,15 @@ async function run(m, sender) {
 				);
 				b.books.push({
 					...row,
+					linked: (raw.linked || []).map((item) => {
+						const x = entry({ ...item, via: "page" });
+						check(
+							links.includes(x.url) &&
+								(!x.latestUrl || links.includes(x.latestUrl)),
+						);
+						const { url, latest, latestUrl, observed, edition } = x;
+						return { url, latest, latestUrl, observed, edition };
+					}),
 					links,
 					anchors,
 					id: uuid(),

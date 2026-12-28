@@ -22,6 +22,21 @@ const extra = z.object({
 	opened: z.string().max(80).default(""),
 	completed: z.string().max(80).default(""),
 	links: z.array(z.string()).max(200),
+	linked: z
+		.array(
+			z.object({
+				url: z.string(),
+				latest: z
+					.string()
+					.regex(/^\d{1,6}(?:\.\d{1,4})?$/)
+					.optional(),
+				latestUrl: z.string().optional(),
+				edition: z.string().trim().min(1).max(80).optional(),
+				observed: z.string().max(80).optional(),
+			}),
+		)
+		.max(100)
+		.optional(),
 	anchors: z.array(pointer).max(300),
 });
 export const transfer = z.strictObject({
@@ -75,6 +90,24 @@ async function decode(raw: unknown, image: (s: string) => Promise<string>) {
 	];
 	check(links.length <= 200 && (!row.next || row.resume));
 	if (row.cover) external(row.cover);
+	const seen = new Set([row.url, row.resume, row.latestUrl]);
+	for (const x of meta.linked || []) {
+		check(
+			!seen.has(x.url) &&
+				links.includes(external(x.url)) &&
+				external(x.url) === x.url,
+		);
+		seen.add(x.url);
+		if (x.latestUrl) {
+			check(
+				!seen.has(x.latestUrl) &&
+					links.includes(x.latestUrl) &&
+					external(x.latestUrl) === x.latestUrl &&
+					new URL(x.url).origin === new URL(x.latestUrl).origin,
+			);
+			seen.add(x.latestUrl);
+		}
+	}
 	const edition = row.edition || (row.url ? new URL(row.url).hostname : "");
 	for (const a of meta.anchors)
 		check(
@@ -134,16 +167,29 @@ function indicator(r: Row) {
 		r.position ||
 		r.lastRead ||
 		!["page", "html", "paste"].includes(r.via) ||
-		!/^https:\/\/(www\.)?asurascans\.com\/comics\/[^/?#]+\/?$/.test(r.url) ||
+		!/^https:\/\/(?:www\.)?(?:asurascans\.com\/comics|mangafire\.to\/(?:title|manga))\/[^/?#]+\/?$/.test(
+			r.url,
+		) ||
 		r.edition !== new URL(r.url).hostname ||
 		!Number.isFinite(+total) ||
 		+total === 0 ||
 		+read > +total ||
+		(+read === 0 && new URL(r.url).hostname.endsWith("mangafire.to")) ||
 		!(r.latest === total || (r.status === "Up to Date" && read === total))
 	)
 		return;
 	return read;
 }
+function sourceEdition(r: Row, url: string) {
+	const linked = r.linked?.find((x) => x.url === url || x.latestUrl === url);
+	return linked ? linked.edition || new URL(linked.url).hostname : r.edition;
+}
+// Punctuation variants suggest a match but still require an explicit link.
+const titleKey = (s: string) =>
+	normalize(s)
+		.replace(/[’‘]/g, "'")
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
+		.trim() || normalize(s);
 function plan(s: State, d: Draft): Summary[] {
 	const owners = new Map<string, Set<Book>>(),
 		titles = new Map<string, Book[]>(),
@@ -155,7 +201,7 @@ function plan(s: State, d: Draft): Summary[] {
 			owners.get(k)?.add(b);
 		}
 		for (const t of [b.title, ...b.aliases]) {
-			const k = normalize(t);
+			const k = titleKey(t);
 			titles.set(k, [...(titles.get(k) || []), b]);
 		}
 		for (const fingerprint of b.unlinkedImports || []) known.add(fingerprint);
@@ -186,7 +232,7 @@ function plan(s: State, d: Draft): Summary[] {
 			r.links.flatMap((l) => [...(owners.get(address(l)) || [])]),
 		);
 		const b = [...ids][0],
-			title = normalize(r.title);
+			title = titleKey(r.title);
 		const existing = b?.sources.find(
 			(x) => r.url && address(x.url) === address(r.url),
 		);
@@ -202,10 +248,10 @@ function plan(s: State, d: Draft): Summary[] {
 			!!(b && used.has(b.id)) ||
 			r.links.some((l) => taken.has(address(l))) ||
 			!!b?.sources.some(
-				(x) => r.links.includes(x.url) && x.edition !== r.edition,
+				(x) => r.links.includes(x.url) && x.edition !== sourceEdition(r, x.url),
 			) ||
 			(b?.sources.length || 0) + added > 200 ||
-			(b?.evidence?.length || 0) >= 200;
+			(b?.evidence?.length || 0) + (r.linked?.length || 0) >= 200;
 		const uncertain =
 			!r.url ||
 			chapter.test(new URL(r.url).pathname) ||
@@ -216,7 +262,11 @@ function plan(s: State, d: Draft): Summary[] {
 					existing.kind === "resume" ||
 					existing.kind === "latest")
 			) ||
-			r.links.some((l) => ![r.url, r.resume, r.latestUrl].includes(l)) ||
+			r.links.some(
+				(l) =>
+					![r.url, r.resume, r.latestUrl].includes(l) &&
+					!r.linked?.some((x) => x.url === l || x.latestUrl === l),
+			) ||
 			[r.resume, r.latestUrl].some((v, i) => {
 				if (!v) return false;
 				const label = new URL(v).pathname.match(
@@ -278,11 +328,13 @@ function insert(
 		);
 		const existing = b.sources.find((x) => x.url === url);
 		if (existing) {
-			check(existing.edition === r.edition, "conflict");
+			check(existing.edition === sourceEdition(r, url), "conflict");
 			continue;
 		}
-		const kind =
-			url === r.url
+		const linkedLatest = r.linked?.find((x) => x.latestUrl === url);
+		const kind = linkedLatest
+			? "latest"
+			: url === r.url
 				? "primary"
 				: url === r.resume
 					? "resume"
@@ -292,14 +344,14 @@ function insert(
 		b.sources.push({
 			id: crypto.randomUUID(),
 			url,
-			edition: r.edition,
+			edition: sourceEdition(r, url),
 			name: new URL(url).hostname,
 			kind,
 			number:
 				kind === "resume"
 					? r.next || null
 					: kind === "latest"
-						? r.latest || null
+						? linkedLatest?.latest || r.latest || null
 						: null,
 		});
 	}
@@ -364,6 +416,35 @@ function insert(
 			opened: r.opened || null,
 			completed: r.completed || null,
 		});
+	for (const x of r.linked || []) {
+		const linked = b.sources.find((item) => item.url === x.url);
+		check(linked);
+		if (
+			!linked ||
+			!x.latest ||
+			b.evidence.some(
+				(e) =>
+					e.source === linked.id &&
+					e.latest === x.latest &&
+					e.latestUrl === (x.latestUrl || null),
+			)
+		)
+			continue;
+		b.evidence.push({
+			source: linked.id,
+			seriesUrl: x.url,
+			edition: linked.edition,
+			via: "page",
+			observed: x.observed || "",
+			latest: x.latest,
+			latestUrl: x.latestUrl || null,
+			read: null,
+			next: null,
+			status: "",
+			cover: null,
+			destination: null,
+		});
+	}
 	if (!source) {
 		b.unlinkedImports ??= [];
 		b.unlinkedImports.push(r.signature);

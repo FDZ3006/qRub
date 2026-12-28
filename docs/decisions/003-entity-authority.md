@@ -13,6 +13,8 @@ Keep the browser store, portable format and domain model shared. Add an authenti
 
 An already loaded synced library remains editable during a browser-reported network outage until the original session expires. Cold starts still require verification. On reconnect, verify the session and epoch before delivery. An HTTP rejection or changed identity still locks access.
 
+A conflicting delivery persists a blocked command in IndexedDB. Reloading or refocusing must not resubmit it. For a simple position conflict the editor and library offer **Keep synced position** or **Keep my position**. A local retry is conditional on the current revision in the same generation. Download a copy before discarding other unresolved commands. Never replay a command into a replacement library.
+
 **Save appearance to account** writes the [allowed preferences](../../src/sync/preferences.ts) under the current owner, epoch and previous value. It reserves three budget units and leaves series revisions unchanged. The next head read carries the new preferences even when the series tag stays the same. Device-specific cover grants, folds, continuous scrolling and offline commands stay local.
 
 Keep receipts and tombstones for the active epoch. Rotate before retiring them. Keep history until intentional removal. The current [capacity guard](../maintenance/entity-rollout.md) stops growth conservatively. Never prune history automatically to meet a quota.

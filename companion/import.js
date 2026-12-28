@@ -185,6 +185,14 @@ export function parse(text, html = "", kind = "paste") {
 		filtered: /catch up|show caught up|page \d/i.test(text),
 	};
 }
+function titleKey(s) {
+	return (
+		norm(s)
+			.replace(/[’‘]/g, "'")
+			.replace(/[^\p{L}\p{N}]+/gu, " ")
+			.trim() || norm(s)
+	);
+}
 export function compare(r, books) {
 	const exact = books.find(
 		(b) => r.url && [b.url, ...(b.links || [])].includes(r.url),
@@ -199,7 +207,9 @@ export function compare(r, books) {
 			book: exact,
 		};
 	const related = books.filter((b) =>
-		[b.title, ...(b.aliases || [])].some((t) => norm(t) === norm(r.title)),
+		[b.title, ...(b.aliases || [])].some(
+			(t) => titleKey(t) === titleKey(r.title),
+		),
 	);
 	if (related.length)
 		return {

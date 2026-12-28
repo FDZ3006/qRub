@@ -130,7 +130,35 @@ try {
 	const download = a.waitForEvent("download");
 	await button(a, "Download portable backup").click();
 	assert.match((await download).suggestedFilename(), /portable/);
+	await a.reload();
+	await button(a, "Quick save").waitFor();
+	let rejected = 0;
+	b.on("response", (r) => {
+		if (r.url().endsWith("/entities") && r.status() === 409) rejected++;
+	});
 	await queuePosition(b, "74");
+	await button(a, "Glass Moon 3").click();
+	await a.getByLabel("Current position").fill("75");
+	await button(a, "Save 75").click();
+	await a.getByText(/Saved/).first().waitFor();
+	await a.keyboard.press("Escape");
+	await b.context().setOffline(false);
+	await button(b, "Keep my position").waitFor();
+	await b.reload();
+	await button(b, "Keep synced position").waitFor();
+	assert.equal(rejected, 1);
+	b.on("dialog", (d) => d.accept());
+	await Promise.all([
+		b.waitForEvent("load"),
+		button(b, "Keep my position").click(),
+	]);
+	await button(b, "Quick save").waitFor();
+	await a.reload();
+	await button(a, "Glass Moon 3").click();
+	assert.equal(await a.getByLabel("Current position").inputValue(), "74");
+	await a.keyboard.press("Escape");
+	await privacy(a);
+	await queuePosition(b, "76");
 	await button(a, "Clear library").click();
 	await confirm(a, "Clear library", "CLEAR");
 	await button(a, "Quick save").waitFor();

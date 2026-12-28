@@ -357,6 +357,10 @@ function showRelease(parent, w) {
 					"Source busy. Checks paused.",
 					"Sumber sibuk. Pemeriksaan dijeda.",
 				),
+				blocked: t(
+					"This source declined the request. For MangaDex, use Check MangaDex in qRub Web.",
+					"Permintaan ditolak sumber. Untuk MangaDex, pilih Periksa MangaDex di qRub Web.",
+				),
 				denied: t("Access revoked", "Akses dicabut"),
 				unknown: t(
 					"No matching chapter found.",
@@ -393,6 +397,7 @@ function webChecks() {
 						title: el.dataset.releaseTitle,
 						id: el.dataset.releaseId,
 						edition: el.dataset.releaseEdition,
+						webDex: !!el.querySelector("[data-dex-check]"),
 					})),
 		});
 		const items = result.result.filter(
@@ -416,10 +421,17 @@ function webChecks() {
 		);
 		const info = node(box, "small");
 		const lang = select(box, languages, state.lang);
+		const tip = node(box, "small");
 		const resultBox = node(box, "section");
 		const explain = () => {
 			const source = sourceFor(items[+pick.value].url, lang.value);
 			lang.hidden = !source.dex && !source.origin.includes("mangafire.to");
+			tip.textContent = items[+pick.value].webDex
+				? t(
+						"qRub Web checks the public title ID and language. Review the result in the web tab.",
+						"qRub Web memeriksa ID judul publik dan bahasa. Tinjau hasil di tab web.",
+					)
+				: "";
 			info.textContent = source.origin + " · " + items[+pick.value].url;
 			resultBox.replaceChildren();
 		};
@@ -431,13 +443,60 @@ function webChecks() {
 			async () => {
 				const b = items[+pick.value],
 					source = sourceFor(b.url, lang.value);
-				await permit(source);
 				resultBox.replaceChildren();
+				if (source.dex && b.webDex) {
+					const [shot] = await chrome.scripting.executeScript({
+						target: { tabId: tab.id, documentIds: [target.documentId] },
+						args: [b.id, b.url, b.edition, lang.value, target.ticket],
+						func: (id, url, edition, language, ticket) => {
+							if (
+								document.hidden ||
+								document.documentElement.dataset.qrub !== ticket
+							)
+								return false;
+							const row = Array.from(
+								document.querySelectorAll("[data-release-url]"),
+							).find(
+								(r) =>
+									r.dataset.releaseId === id &&
+									r.dataset.releaseUrl === url &&
+									r.dataset.releaseEdition === edition,
+							);
+							const picker = row?.querySelector(".dexCheck select"),
+								check = row?.querySelector("[data-dex-check]");
+							if (!picker || !check || check.disabled) return false;
+							picker.value = language;
+							if (!picker.value) return false;
+							picker.dispatchEvent(new Event("change", { bubbles: true }));
+							row.scrollIntoView({ block: "center" });
+							check.click();
+							return true;
+						},
+					});
+					if (!shot.result) throw Error("conflict");
+					node(
+						resultBox,
+						"strong",
+						t(
+							"Check started. Close this popup to see the result beside the title.",
+							"Pemeriksaan dimulai. Tutup popup untuk melihat hasil di sebelah judul.",
+						),
+					);
+					return;
+				}
+				node(resultBox, "small", t("Checking source…", "Memeriksa sumber…"));
+				try {
+					await permit(source);
+				} catch (e) {
+					resultBox.replaceChildren();
+					throw e;
+				}
 				const row = await send("checkWeb", {
 					url: b.url,
 					language: source.language,
 				});
 				if (b !== items[+pick.value] || source.language !== lang.value) return;
+				resultBox.replaceChildren();
 				showRelease(resultBox, row);
 				if (!row.latest && !row.cover) return;
 				if (row.title) node(resultBox, "strong", row.title);
@@ -585,6 +644,7 @@ function releases() {
 			async function check(follow) {
 				const source = sourceFor(b.url, lang.value);
 				await permit(source);
+				notice.textContent = t("Checking source…", "Memeriksa sumber…");
 				await update("check", { id: b.id, language: lang.value, follow });
 			}
 			button(controls, t("Check now", "Periksa sekarang"), () =>
@@ -1198,6 +1258,15 @@ function inbox() {
 			match.kind !== "conflict"
 		)
 			options.push(["link", t("Add source to…", "Tambah sumber ke…")]);
+		if (match.kind === "alternative")
+			node(
+				d,
+				"small",
+				t(
+					"Same title? Choose Add source to keep both links and your current progress.",
+					"Judul sama? Pilih Tambah sumber untuk menyimpan kedua tautan tanpa mengubah progres.",
+				),
+			);
 		const op = select(
 			d,
 			options,
@@ -1241,6 +1310,15 @@ function inbox() {
 		};
 	});
 	const total = node(stats, "small");
+	if (!selected && choices.length)
+		node(
+			stats,
+			"small",
+			t(
+				"Nothing selected. Review each skipped title below. Use Keep separate for a new series or Add source to for another site.",
+				"Belum ada pilihan. Periksa judul yang dilewati. Pilih Pisah untuk seri baru atau Tambah sumber ke untuk situs lain.",
+			),
+		);
 	const recount = () => {
 		const n = choices.filter((c) => c.op.value !== "skip").length;
 		total.textContent =

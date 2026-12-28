@@ -923,6 +923,8 @@ function App() {
 				});
 			}
 			warn(accepted && beta ? "refresh" : code);
+			if (code === "queueFull" && navigator.onLine)
+				void refresh().catch(() => {});
 		} finally {
 			busy(false);
 			guard.current = false;
@@ -1577,7 +1579,9 @@ function App() {
 							)}
 						</div>
 					)}
-					{data?.queueIssue && <QueueNotice issue={data.queueIssue} t={t} />}
+					{!modal && data?.queueIssue && (
+						<QueueNotice issue={data.queueIssue} t={t} books={data.books} />
+					)}
 					{data?.syncPercent !== undefined && data.syncPercent >= 85 && (
 						<div className="sampleNotice" role="status">
 							{t("Sync storage", "Penyimpanan sinkronisasi")} {data.syncPercent}
@@ -1598,6 +1602,8 @@ function App() {
 						<p>{!error && t("Loading…", "Memuat…")}</p>
 					) : page === "Updates" ? (
 						<Updates
+							review={() => open("intake")}
+							generation={data.generation}
 							key={scope}
 							scope={"qrub-releases:" + profile + ":" + data.generation}
 							books={data.books}
@@ -3849,6 +3855,9 @@ function App() {
 										.slice(0, 30)
 										.map(line)}
 							</>
+						)}
+						{data?.queueIssue && (
+							<QueueNotice issue={data.queueIssue} t={t} books={data.books} />
 						)}
 						{feedback}
 					</Dialog>

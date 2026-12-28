@@ -92,7 +92,7 @@ export function updates(serial, save) {
 					if (!(await allowed(source))) throw Error("denied");
 					data = await lookup(source);
 				} catch (e) {
-					issue = ["rate", "denied"].includes(e.message)
+					issue = ["rate", "blocked", "denied"].includes(e.message)
 						? e.message
 						: "unavailable";
 				}
@@ -106,7 +106,7 @@ export function updates(serial, save) {
 						w.failed = Math.min(5, (w.failed || 0) + 1);
 						w.due = now + hour * 2 ** w.failed;
 						w.issue = issue;
-						if (issue === "denied") {
+						if (issue === "denied" || issue === "blocked") {
 							w.follow = false;
 							await schedule(s);
 						}

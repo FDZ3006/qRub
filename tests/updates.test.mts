@@ -246,3 +246,74 @@ test("reviewed MangaDex reports preserve progress, separate translations and ign
 	]);
 	assert(reports.every((r) => !r.ahead));
 });
+test("a linked second site preserves reading progress in either order", async () => {
+	for (const [first, second] of [
+		["50", "63"],
+		["63", "50"],
+	]) {
+		const data = seed(1, 1),
+			b = data.state.books[0],
+			position = b.position,
+			primary = b.sources[0],
+			other = "https://mangafire.to/title/blue";
+		const review = new Review(new Draft(data)),
+			generation = data.state.generation;
+		const row = {
+			id: crypto.randomUUID(),
+			url: primary.url,
+			title: b.title,
+			edition: primary.edition,
+			via: "page",
+			latest: first,
+			links: [primary.url, other],
+			anchors: [],
+			linked: [{ url: other, latest: second }],
+		};
+		const preview = async (book) =>
+			await review.handle({
+				op: "preview",
+				generation,
+				data: {
+					format: "qrub-1",
+					profile: "local",
+					books: [book],
+					queue: [],
+					inbox: [],
+				},
+			});
+		const apply = async (book) => {
+			const p = await preview(book);
+			assert(!p.rows[0].blocked);
+			await review.handle({
+				op: "apply",
+				generation,
+				token: p.token,
+				decisions: { 0: b.id },
+			});
+		};
+		await apply(row);
+		assert.deepEqual(
+			releases([b])
+				.map((x) => x.latest)
+				.sort(),
+			["50", "63"],
+		);
+		await apply({
+			id: b.id,
+			title: b.title,
+			edition: "mangafire.to",
+			url: other,
+			via: "web:updates",
+			links: [other],
+			anchors: [],
+			latest: "68",
+		});
+		assert.equal(
+			releases([b]).find((x) => x.source.url === other).latest,
+			"68",
+		);
+		assert.equal(b.position, position);
+		assert.equal(data.state.books.length, 1);
+		assert.equal(b.preferred, primary.id);
+	}
+});

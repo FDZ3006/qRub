@@ -1,3 +1,4 @@
+import { landing } from "./landing.mjs";
 import {
 	EncryptJWT,
 	jwtDecrypt,
@@ -106,13 +107,15 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 	const form = (action, title) =>
 		`<form method="post" action="${action}"><button>${title}</button></form>`;
 	const login = () =>
-		page(
-			"<h1>Sign in to qRub</h1><p>Choose your Google account to open your reading library.</p>" +
-				form("/auth/google", "Continue with Google") +
-				(mode === "google" && env.REGISTRATION === "open"
-					? '<p style="margin:16px 0 0;font-size:14px">New here? Signing in creates a free account if space is available. <a href="/guide">How qRub works</a></p>'
-					: ""),
-		);
+		mode === "google" && path === "/"
+			? landing(url.origin, env.REGISTRATION, headers)
+			: page(
+					"<h1>Sign in to qRub</h1><p>Choose your Google account to open your reading library.</p>" +
+						form("/auth/google", "Continue with Google") +
+						(mode === "google" && env.REGISTRATION === "open"
+							? '<p style="margin:16px 0 0;font-size:14px">New here? Signing in creates a free account if space is available. <a href="/guide">How qRub works</a></p>'
+							: ""),
+				);
 	const post = req.method === "POST";
 	if (post) check(req.headers.get("origin") === url.origin);
 	else check(req.method === "GET" || path === "/library");
@@ -150,10 +153,11 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 <h2>Bring bookmarks</h2><p>Companion is optional. On desktop Chrome, open Settings → Companion after signing in. Download the ZIP, extract it, then open chrome://extensions, enable Developer mode and choose Load unpacked. Select the folder with manifest.json.</p>
 <p>Pin Companion. On a permitted bookmarks page choose Import this page, review and confirm in Standalone. Return to the <a href="/">library</a>, open Companion and check the transfer code in Settings → Companion before sending. Review and save the selection in qRub.</p>
 <p>Enable trusted image sources in Settings → Covers. Companion keeps its own copy. Later changes do not transfer automatically.</p>
+<h2>Compare sources</h2><p>Open Updates and choose Check MangaDex to request public details by title ID and language. Review the result before saving. For other sources, open Companion on this tab and choose Updates, then Show web sources.</p><p>When Companion suggests another site for a title you own, choose Add source to and check the target. Each link keeps its own chapter report. Your saved position stays unchanged.</p>
 <h2>Need help?</h2><p>Contact the person who shared qRub with you. Include your browser and what happened. Keep sign-in codes, callback URLs and backups private.</p>`);
 	if (path === "/privacy")
 		return page(
-			"<h1>Privacy</h1>Google verifies your identity. Your email is shown in the account menu using an encrypted browser cookie that expires with sign-out or after 30 days. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Use the data controls in Settings to manage copies and account access. Export first. Other devices can retain independent copies after closure. Cloudflare may retain recovery copies for seven days. When using per-series sync, a hashed account identifier and removal decision are kept for eight days to guard recovery. We use short-lived hashed IP rate limits to protect sign-in. For help, contact the person who shared qRub with you. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
+			"<h1>Privacy</h1>When you check MangaDex on the web, qRub sends the public title ID and language to its API. Public metadata can be cached for 15 minutes. Companion checks contact sites from your browser. Google verifies your identity. Your email is shown in the account menu using an encrypted browser cookie that expires with sign-out or after 30 days. We store an identifier and session records on Cloudflare. Your library stays in this browser unless you enable sync. Synced content is readable by the service operator. Use the data controls in Settings to manage copies and account access. Export first. Other devices can retain independent copies after closure. Cloudflare may retain recovery copies for seven days. When using per-series sync, a hashed account identifier and removal decision are kept for eight days to guard recovery. We use short-lived hashed IP rate limits to protect sign-in. For help, contact the person who shared qRub with you. If enabled, your browser requests images directly from the selected provider (including custom image hosts), revealing your IP and image paths. Optional searches send selected titles to Open Library.",
 		);
 	if (path === "/terms")
 		return page(
@@ -452,7 +456,7 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 			!entities && post && path === "/account/close" && mode === "google";
 		check(
 			closing ||
-				(entities && path === "/entities" && post) ||
+				(entities && ["/entities", "/mangadex"].includes(path) && post) ||
 				(!post && !path.startsWith("/auth/")),
 		);
 		const row =

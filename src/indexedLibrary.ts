@@ -54,6 +54,7 @@ export async function pendingChange(
 	owner: string,
 	write?: PendingChange | null,
 	forget = false,
+	expected?: string,
 ) {
 	const db = await open();
 	try {
@@ -66,6 +67,11 @@ export async function pendingChange(
 				key = `${owner}:pending`;
 			const read = store.get(key);
 			if (write === null) store.delete(key);
+			else if (write && expected)
+				read.onsuccess = () => {
+					if (read.result?.operation !== expected) tx.abort();
+					else store.put(write, key);
+				};
 			else if (write) store.add(write, key);
 			if (forget)
 				for (const suffix of [":library", ":demo"])

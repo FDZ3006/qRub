@@ -39,6 +39,9 @@ export function readCards(expected, fragment) {
 		/\/(?:chapter|episode|chapters|episodes|read|chap|bab|ch)(?:[/-]|$)/i;
 	const seriesPath =
 		/\/(?:comics?|series|books?|manga|komik|manhua|manhwa|novels?|titles?|webtoons?)\/[^/]+\/?$/i;
+	const dexHost = /^(?:www\.)?mangadex\.org$/i;
+	const fireHost = /^(?:www\.)?mangafire\.to$/i;
+	const ikiruHost = /(^|\.)ikiru\.(ws|id|app)$/i;
 	const groups = new Map(),
 		chapters = [];
 	for (const a of anchors) {
@@ -46,11 +49,26 @@ export function readCards(expected, fragment) {
 		const href = address(a.getAttribute("href"));
 		if (!href) continue;
 		const url = new URL(href),
-			label = text(a);
+			label =
+				ikiruHost.test(url.hostname) && a.querySelector("strong")
+					? text(a.querySelector("strong")) + " " + text(a)
+					: text(a);
+		const fire = fireHost.test(url.hostname);
+		const dex =
+			dexHost.test(url.hostname) &&
+			/^\/title\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\/[^/]+)?\/?$/i.test(
+				url.pathname,
+			);
+		if (dexHost.test(url.hostname) && !dex) continue;
+		if (live && dexHost.test(location.hostname) && !dex) continue;
+		if (live && fireHost.test(location.hostname) && !fire) continue;
+		if (fire && !/^\/(?:manga|title|read)\//.test(url.pathname)) continue;
+		const series = seriesPath.test(url.pathname) || dex;
 		if (
 			chapterPath.test(url.pathname) ||
 			url.hash === "#resume" ||
-			/^(?:ch(?:ap(?:ter)?)?|bab|ep(?:isode)?)\.?\s*\d/i.test(label)
+			(!series &&
+				/^(?:ch(?:ap(?:ter)?)?|bab|ep(?:isode)?)\.?\s*\d/i.test(label))
 		) {
 			chapters.push({ a, href, label });
 			continue;
@@ -60,10 +78,7 @@ export function readCards(expected, fragment) {
 			(url.pathname === "/" && !url.search)
 		)
 			continue;
-		const dex =
-			/^(?:www\.)?mangadex\.org$/.test(url.hostname) &&
-			/^\/title\/[0-9a-f-]{36}(?:\/[^/]+)?\/?$/i.test(url.pathname);
-		const known = dex || seriesPath.test(url.pathname);
+		const known = series;
 		if (
 			!known &&
 			!a.closest("article,li,tr,[role=listitem],.card") &&
@@ -104,7 +119,31 @@ export function readCards(expected, fragment) {
 		const img =
 			links.find((a) => a.querySelector("img"))?.querySelector("img") ||
 			card.querySelector("img");
+		const host = new URL(key).hostname;
+		const provider =
+			known &&
+			(dexHost.test(host) || fireHost.test(host) || ikiruHost.test(host));
+		const cardTitle =
+			provider &&
+			(text(
+				named.querySelector(
+					".card__title,.manga-row__title,.title,[data-title],h1,h2,h3,h4,h5",
+				),
+			) ||
+				named.getAttribute("title")?.trim() ||
+				named.getAttribute("aria-label")?.trim() ||
+				text(links.find((el) => !el.querySelector("img") && text(el))) ||
+				img
+					?.getAttribute("alt")
+					?.replace(/^cover\s+/i, "")
+					.trim() ||
+				text(
+					card.querySelector(
+						".card__title,.manga-row__title,.title,h1,h2,h3,h4,h5",
+					),
+				));
 		const title =
+			cardTitle ||
 			text(named.querySelector("h1,h2,h3,h4,h5")) ||
 			named.getAttribute("title")?.trim() ||
 			named.getAttribute("aria-label")?.trim() ||
@@ -135,11 +174,12 @@ export function readCards(expected, fragment) {
 			observed: new Date().toISOString(),
 		};
 		if (
-			!known ||
-			(links.length === 1 &&
-				!named.closest("article,li,tr,[role=listitem],.card") &&
-				!named.querySelector("h1,h2,h3,h4,h5")) ||
-			(!named.querySelector("h1,h2,h3,h4,h5") && named.querySelector("img"))
+			!(provider && cardTitle) &&
+			(!known ||
+				(links.length === 1 &&
+					!named.closest("article,li,tr,[role=listitem],.card") &&
+					!named.querySelector("h1,h2,h3,h4,h5")) ||
+				(!named.querySelector("h1,h2,h3,h4,h5") && named.querySelector("img")))
 		)
 			row.review = true;
 		// Keep adjacent rating, chapter and date nodes separated.
@@ -188,6 +228,16 @@ export function readCards(expected, fragment) {
 				/Up to Date/i.test(content))
 		)
 			row.ratio = ratio[0].slice(0, 60);
+		// MangaFire renders the personal position before the published count.
+		if (fireHost.test(host) && known) {
+			const progress = content.match(
+				/\bCh\.\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/i,
+			);
+			if (progress && +progress[1] <= +progress[2] && +progress[2] > 0) {
+				row.latest = progress[2];
+				row.ratio = progress[1] + "/" + progress[2];
+			}
+		}
 		const src =
 			img?.getAttribute("data-src") ||
 			img?.getAttribute("data-original") ||
@@ -195,7 +245,11 @@ export function readCards(expected, fragment) {
 			img?.getAttribute("data-srcset")?.trim().split(/[ ,]/)[0] ||
 			(live && /^https?:/.test(img?.currentSrc) && img.currentSrc) ||
 			img?.getAttribute("srcset")?.trim().split(/[ ,]/)[0] ||
-			img?.getAttribute("src");
+			img?.getAttribute("src") ||
+			(provider &&
+				card
+					.querySelector('[style*="background-image"]')
+					?.style.backgroundImage.match(/^url\(["']?([^"')]+)["']?\)$/)?.[1]);
 		if (src) {
 			const cover = address(src, true);
 			if (cover) row.cover = cover;
@@ -228,7 +282,7 @@ export function readCards(expected, fragment) {
 		const path = new URL(href).pathname;
 		const series = new URL(key);
 		const ikiru =
-			/(^|\.)ikiru\.(ws|id)$/.test(series.hostname) &&
+			ikiruHost.test(series.hostname) &&
 			path.startsWith(
 				"/series/" + series.pathname.split("/").at(-1) + "/chapter/",
 			);
@@ -261,7 +315,7 @@ export function readCards(expected, fragment) {
 			route &&
 			(!row.latest || Number(route) > Number(row.latest)) &&
 			!href.endsWith("#resume") &&
-			!/continue|resume|last read|lanjut/i.test(label)
+			!/continue|resume|last read|lanjut|mulai baca/i.test(label)
 		) {
 			row.latest = route;
 			row.latestUrl = href;
