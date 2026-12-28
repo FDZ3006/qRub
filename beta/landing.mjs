@@ -31,7 +31,7 @@ button:hover{background:#ffab8b}small{display:block;margin-top:12px;max-width:49
 h2{font-size:19px;margin:0}section p{font-size:15px;margin:7px 0 0}footer{font-size:14px}a:focus-visible,button:focus-visible{outline:3px solid white;outline-offset:5px}
 @media(max-width:760px){header img{width:82px}nav{gap:15px}main,section{grid-template-columns:1fr;gap:28px}h1{font-size:clamp(41px,10vw,58px)}button{width:100%}.art{max-width:420px;margin:auto}header,footer{padding:16px 0}footer{flex-wrap:wrap;gap:12px}p{font-size:16px}}
 </style></head><body><div>
-<header><img src="/qrub.svg" width="103" height="44" alt="qRub"><nav><a href="/guide">Reader guide</a><a href="https://github.com/FDZ3006/qRub">GitHub ↗</a></nav></header>
+<header><img src="/qrub.svg" width="103" height="44" alt="qRub"><nav><a href="/guide">Reader guide</a>${registration === "open" ? '<a href="https://github.com/FDZ3006/qRub">GitHub ↗</a>' : ""}</nav></header>
 <main><div><h1>Close the tabs.<br><em>Keep your place.</em></h1>
 <p>Save comics from different sites in one library. Pick up at your last chapter and see which source has the next one.</p>
 <form method="post" action="/auth/google" aria-label="Sign in to qRub"><button type="submit">Continue with Google <span aria-hidden="true">→</span></button></form>
@@ -58,7 +58,7 @@ ${city}
 <path d="M434 10l53 8-9 88-25-24-29 16Z" fill="#ff906d" stroke="#19171c" stroke-width="5"/>
 </svg></main>
 <section aria-label="Library features"><div><h2>One series, multiple sites</h2><p>Keep alternate links together. Choose the edition you want to read.</p></div><div><h2>Follow new chapters</h2><p>Compare reports by source. Get optional alerts for supported sites with Companion.</p></div><div><h2>Keep your own copy</h2><p>Download a portable backup or sync your library across browsers.</p></div></section>
-<footer><a href="https://github.com/FDZ3006/qRub#start-reading">Read locally without an account ↗</a><nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
+<footer>${registration === "open" ? '<a href="https://github.com/FDZ3006/qRub#start-reading">Read locally without an account ↗</a>' : ""}<nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
 </div></body></html>`,
 		{ headers: { ...headers, "content-type": "text/html; charset=utf-8" } },
 	);

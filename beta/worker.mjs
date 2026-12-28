@@ -6,7 +6,7 @@ import { drain, sqlFor } from "./lifecycle.mjs";
 import { library } from "./library.mjs";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 let issuerCache, keys;
-const headers = {
+const baseHeaders = {
 	"cache-control": "private, no-store",
 	// Preserve same-origin POST Origin checks without exposing callback paths.
 	"referrer-policy": "same-origin",
@@ -76,12 +76,23 @@ export default {
 	},
 	async fetch(request, env) {
 		const url = new URL(request.url);
+		const closed = env.REGISTRATION !== "open";
+		const headers = closed
+			? { ...baseHeaders, "x-robots-tag": "noindex, nofollow" }
+			: baseHeaders;
 		let stage = "access";
 		const denied = new Response(null, { status: 403, headers });
 		if (url.origin !== env.BETA_ORIGIN || url.protocol !== "https:")
 			return denied;
 		try {
 			if (request.method === "GET" && env.AUTH_MODE === "google") {
+				// Allow crawlers to see the noindex header on previously published pages.
+				if (closed && url.pathname === "/sitemap.xml")
+					return new Response(null, { status: 404, headers });
+				if (closed && url.pathname === "/robots.txt")
+					return new Response("User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /entities\nDisallow: /session\nDisallow: /library\n", {
+						headers: { ...headers, "content-type": "text/plain" },
+					});
 				if (url.pathname === "/robots.txt")
 					return new Response(
 						"User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /entities\nDisallow: /session\nDisallow: /library\nSitemap: " +

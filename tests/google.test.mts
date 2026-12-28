@@ -226,7 +226,16 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	assert.equal((await call(...bad)).status, 403);
 	subject = "g2";
 	assert.equal((await login()).status, 403);
+	for (const path of ["/", "/guide", "/privacy", "/terms"]) {
+		const page = await call(path);
+		assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
+		if (path === "/") assert.doesNotMatch(await page.text(), /github.com/);
+	}
+	assert.equal((await call("/sitemap.xml")).status, 404);
+	assert.doesNotMatch(await (await call("/robots.txt")).text(), /Sitemap:/);
 	env.REGISTRATION = "open";
+	assert.equal((await call("/")).headers.has("x-robots-tag"), false);
+	assert.equal((await call("/sitemap.xml")).status, 200);
 	const direct = await login();
 	const second = first(direct);
 	assert.equal(
