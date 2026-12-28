@@ -15,30 +15,33 @@ For launch errors, check the selected Linux executable with `node -p process.exe
 
 The smoke test serves two in-memory HTML pages on an ephemeral IPv4 loopback port. It checks input, navigation, layout, browser errors, network requests and shutdown. Inspect desktop.png and mobile.png under test-results/ after each run. Playwright refreshes that directory on the next run. Mobile here means viewport size only.
 
-## Application
+## Application checks
 
-Use Linux Node 24.24 and npm 11 with the prepared Bash environment. From the workspace parent of this repository run the following.
+Use a clean, unserved checkout under a disposable parent directory. Start without release variables, profile paths, deployment credentials or a running application. Work from the repository root after the setup above.
 
 ```bash
-source private/runtime/env.sh
-cd alpha41
 npm run typecheck
 npm run lint
 npm test
 npm run build
 npm run browser
 npm run companion
-bash run-local.sh --candidate
+npm run beta
+node beta/package-local.mjs
 ```
 
-For a new checkout, provision the runtime first and run the dependency and browser setup above before the checks. The local Bash helper is workspace-specific. A compatible Linux environment with the browser cache variable and required libraries also works. The candidate serves built HTML and referenced bundles from build/. Preserve dist/ for existing processes. Rebuild with the server stopped after client changes. Never use a filesystem server on the workspace root. Avoid installing global tools.
+The default build clears build/ including any earlier Companion build. The beta build writes dist/. The package command expects a local build without QRUB_BETA_ORIGIN. No server startup or personal profile is needed. See the [dependency review](development/dependencies.md) for pin checks.
 
-The linked alpha41 worktree uses port 4286 and its own build directory. Stop only that candidate before rebuilding. See [Companion](COMPANION.md) for the optional full browser runtime. Do not launch a personal profile for tests.
+Playwright refreshes test-results/ between runs. [The app suite](../tests/app.spec.ts) uses an ephemeral loopback server with a synthetic SQLite library and saves captures under `../private/work/QRUB-005A/<PASS or latest>/` relative to the checkout. Keep that output separate from other work. The [fixture](../tests/fixture.mts) can also be started with `node tests/fixture.mts` after building. It prints the port and temporary directory. Open the printed port on 127.0.0.1 and stop with Ctrl+C.
 
-Unit tests use disposable Linux temporary roots. Browser tests start a dedicated synthetic fixture on an ephemeral port, without the live provider worker. They write synthetic captures outside the repository under the workspace QA directory private/work/QRUB-004.1/latest. Run against the current build. The original smoke fixture is independent. Neither test command initializes, restores or resets a personal profile.
+## Extension and browser storage
 
-## Independent checkout
+Set QRUB_TEST_CHROME to an absolute path to a compatible full Chromium executable. The headless shell above cannot load extensions. Use the builds from the previous section and a clean environment, with no QRUB_TEST_PACKAGE override.
 
-For a separate machine use a fresh parent directory and clone into a child named project. Install Linux Node 24 and npm 11 on PATH and use the browser cache export above in every new shell. The workspace helper is optional. Install the required shared libraries through your normal Linux setup, or point LD_LIBRARY_PATH at a compatible local library directory. Run the smoke sequence above, then the application checks from inside the checkout. Skip the helper, directory change and personal startup in that sequence.
+```bash
+npm run extension-test
+npm run beta-test
+node tests/personal.mts
+```
 
-To explore synthetic records after building, run `node tests/fixture.mts`. It prints a JSON object with an ephemeral port and temporary profile root. Visit http://127.0.0.1 with that port. Stop with Ctrl+C. Its demo database is disposable and the online worker is disabled. Browser tests refresh generated outputs, so use a dedicated checkout when preserving earlier QA artifacts.
+The beta test exercises the browser edition with a temporary extension, synthetic accounts and loopback. The last test remaps SQLite pairing to a disposable server on port 4296. Leave that port free. See [Companion](COMPANION.md) for platform-specific limits. For a manual browser-only trial follow [the local guide](LOCAL.md) in a new browser profile. Never expose the workspace as a static file server.
