@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { once } from "node:events";
@@ -324,16 +325,37 @@ try {
 		});
 	await upload({ ...pkg, assets: {} });
 	await web.locator(".feedback .error").waitFor();
+	const empty = await download(web);
 	await upload(pkg);
-	await button("Replace everything").click();
+	await web.getByRole("dialog").getByText("Cancel", { exact: true }).click();
 	await web.locator("dialog").waitFor({ state: "hidden" });
-	const restored = await download(web);
-	assert.deepEqual(JSON.parse(restored["library.json"]).books, state.books);
-	assert.deepEqual(restored.assets, pkg.assets);
-	await web.getByText("Clear this browser library").click();
-	web.once("dialog", (d) => d.accept("CLEAR"));
-	await button("Clear library").click();
-	await button("Import Companion").waitFor();
+	assert.deepEqual(await download(web), empty);
+
+	// Exercise both accepted state versions inside the same v1 archive envelope.
+	const legacy = structuredClone(pkg);
+	legacy["library.json"] = JSON.stringify({ ...state, version: 1, mode: "on" });
+	legacy["manifest.json"].checksum = createHash("sha256")
+		.update(legacy["library.json"])
+		.digest("hex");
+	for (const archive of [legacy, pkg]) {
+		await upload(archive);
+		await button("Replace everything").click();
+		await web.locator("dialog").waitFor({ state: "hidden" });
+		const restored = await download(web);
+		const recovered = JSON.parse(restored["library.json"]);
+		assert.equal(recovered.version, 2);
+		assert.equal(recovered.mode, "off");
+		assert.notEqual(recovered.generation, state.generation);
+		assert.equal(recovered.receipts, undefined);
+		for (const key of ["books", "history", "unassigned"])
+			assert.deepEqual(recovered[key], state[key]);
+		assert.deepEqual(restored.assets, pkg.assets);
+		await web.getByText("Clear this browser library").click();
+		web.once("dialog", (d) => d.accept("CLEAR"));
+		await button("Clear library").click();
+		await button("Import Companion").waitFor();
+		if (archive === legacy) await settings(web);
+	}
 	account = "a";
 	await web.evaluate(() => window.dispatchEvent(new Event("focus")));
 	await web.getByText(/Session locked/).waitFor();
