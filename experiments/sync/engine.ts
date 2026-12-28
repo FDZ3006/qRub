@@ -174,9 +174,9 @@ export function replica(db: Database, identity: Identity) {
 
 	async function pull(
 		cursor: (Cursor & { after?: number }) | null,
-		limit = 50,
+		limit = 20,
 	) {
-		check(Number.isSafeInteger(limit) && limit > 0 && limit <= 100);
+		check(Number.isSafeInteger(limit) && limit > 0 && limit <= 20);
 		const current = await head();
 		const epoch = String(current.epoch),
 			high = Number(current.seq);

@@ -1,12 +1,14 @@
+import { z } from "zod";
+import { key } from "../../src/domain.ts";
 import { assets } from "../../src/portable.ts";
 import { check, validate, type State } from "../../src/state.ts";
 import { decode, type Library } from "../../src/browserLibrary.ts";
 import { bounded, columns, compact, expand, json, unpack } from "./codec.ts";
 import type { Database, Identity } from "./fixture.ts";
 
-export async function root(db: Database, identity: Identity) {
+export async function root(db: Database, identity: Identity, full = false) {
 	const row = await db
-		.prepare(`SELECT roots.* FROM roots JOIN sessions USING(owner)
+		.prepare(`SELECT ${full ? "roots.*" : "epoch,seq,floor,titles,history"} FROM roots JOIN sessions USING(owner)
 		WHERE roots.owner=? AND sessions.digest=?`)
 		.bind(identity.owner, identity.session)
 		.first();
@@ -25,7 +27,18 @@ export async function stage(
 	const { owner, session } = identity;
 	const input = decode(json(source));
 	const { books, history, ...extra } = validate(input.state);
-	check(!Object.keys(input.meta).length, "finish pending review");
+	const completed = z
+		.strictObject({
+			draft: z.null().optional(),
+			receipt: z
+				.string()
+				.regex(/^[a-f0-9]{64}$/)
+				.nullable()
+				.optional(),
+			undo: z.array(key).max(5000).optional(),
+		})
+		.safeParse(input.meta);
+	check(completed.success, "finish pending review");
 	const ids = assets(input.state);
 	check(Object.keys(input.files).length === ids.size, "unreferenced upload");
 	const epoch = crypto.randomUUID();
@@ -43,7 +56,7 @@ export async function stage(
 				books.length,
 				history.length,
 				bounded(preferences),
-				bounded(extra),
+				bounded({ state: extra, meta: completed.data }),
 				input.revision,
 			),
 	];
@@ -88,7 +101,7 @@ export async function recover(
 	identity: Identity,
 ): Promise<Library> {
 	const { owner } = identity;
-	const before = await root(db, identity);
+	const before = await root(db, identity, true);
 	const query = async (sql: string) =>
 		(await db.prepare(sql).bind(owner).all()).results;
 	const books = (
@@ -124,12 +137,13 @@ export async function recover(
 		books.length === before.titles && history.length === before.history,
 		"incomplete export",
 	);
+	const extra = JSON.parse(String(before.extra));
 	const state = validate({
-		...JSON.parse(String(before.extra)),
+		...extra.state,
 		books,
 		history,
 	});
 	return decode(
-		json({ state, files, meta: {}, revision: before.base_revision }),
+		json({ state, files, meta: extra.meta, revision: before.base_revision }),
 	);
 }

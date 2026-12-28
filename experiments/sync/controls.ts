@@ -55,7 +55,8 @@ export async function confirm(
 		// Abort even if the library changed after the confirmation dialog opened.
 		db
 			.prepare(`INSERT INTO receipts VALUES(?,?,?,(SELECT seq FROM roots JOIN sessions USING(owner)
-			WHERE owner=? AND digest=? AND epoch=? AND seq=?))`)
+			JOIN accounts USING(owner)
+			WHERE owner=? AND digest=? AND epoch=? AND seq=? AND (?<>'delete' OR legacy=0)))`)
 			.bind(
 				owner,
 				crypto.randomUUID(),
@@ -64,6 +65,7 @@ export async function confirm(
 				session,
 				preview.epoch,
 				preview.seq,
+				action,
 			),
 	];
 	if (action === "delete") {
@@ -99,7 +101,12 @@ export async function confirm(
 			db
 				.prepare(`UPDATE roots SET epoch=?,seq=0,floor=0,history=0,titles=0,base_revision=base_revision+1,extra=?,
 				preferences=CASE WHEN ?='fresh' THEN '{}' ELSE preferences END WHERE owner=?`)
-				.bind(crypto.randomUUID(), json(extra), action, owner),
+				.bind(
+					crypto.randomUUID(),
+					json({ state: extra, meta: {} }),
+					action,
+					owner,
+				),
 		);
 	}
 	await db.batch(writes);

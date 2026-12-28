@@ -203,6 +203,11 @@ for (const version of [1, 2] as const)
 	test(`v${version} round trip includes non-contiguous history, referenced uploads and rollback to the old handler`, async () => {
 		const source = sample();
 		source.state.version = version;
+		source.meta = {
+			draft: null,
+			receipt: "b".repeat(64),
+			undo: [source.state.history[0].id],
+		};
 		source.state.unassigned = [{ A: "synthetic" }];
 		const file = await sharp({
 			create: { width: 36, height: 36, channels: 3, background: "orange" },
@@ -273,7 +278,7 @@ for (const action of ["clear", "fresh"] as const)
 			action,
 			action === "clear" ? "CLEAR" : "RESET",
 		);
-		const row = await root(db, actor);
+		const row = await root(db, actor, true);
 		assert.deepEqual(
 			JSON.parse(String(row.preferences)),
 			action === "clear" ? { theme: "dark" } : {},
@@ -330,5 +335,57 @@ test("account deletion needs fresh proof, revokes every session and leaves the o
 			0,
 		);
 	assert.equal((await recover(db, other)).state.books.length, 2);
+	db.db.close();
+});
+
+test("old close checks and an already active snapshot cannot bypass the cutover boundary", async () => {
+	const { db, actor } = await setup();
+	assert.throws(
+		() =>
+			db.db
+				.prepare(
+					"DELETE FROM accounts WHERE owner=? AND legacy=0 AND NOT EXISTS(SELECT 1 FROM libraries WHERE owner=?)",
+				)
+				.run(owner, owner),
+		/upgrade required/,
+	);
+	assert.equal((await recover(db, actor)).state.books.length, 2);
+	const another = db.login("b".repeat(64));
+	db.db
+		.prepare("INSERT INTO libraries VALUES(?,?,?)")
+		.run(another.owner, crypto.randomUUID(), "existing");
+	await assert.rejects(stage(db, another, sample()));
+	assert.equal(
+		db.db
+			.prepare("SELECT payload FROM libraries WHERE owner=?")
+			.get(another.owner)?.payload,
+		"existing",
+	);
+	const pending = sample();
+	pending.meta = { pending: "synthetic" };
+	await assert.rejects(stage(db, another, pending), /finish pending/);
+	db.db.close();
+});
+
+test("shared uploads survive one deletion and disappear with the last reference", async () => {
+	const source = sample();
+	const hash = putImage(source, Buffer.alloc(260000, 55).toString("base64"));
+	for (const b of source.state.books)
+		b.cover = { ...b.cover, state: "manual", asset: hash };
+	const { db, actor, one, cursor } = await setup(source);
+	for (const id of ["moon", "reef"]) {
+		await one.apply({
+			action: "delete",
+			id,
+			revision: 1,
+			protocol: 1,
+			epoch: cursor.epoch,
+			operation: crypto.randomUUID(),
+		});
+		assert.equal(
+			(await recover(db, actor)).files[hash],
+			id === "moon" ? source.files[hash] : undefined,
+		);
+	}
 	db.db.close();
 });

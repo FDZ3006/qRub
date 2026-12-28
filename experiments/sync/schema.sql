@@ -42,3 +42,10 @@ CREATE TABLE receipts (
 CREATE TRIGGER block_snapshot BEFORE INSERT ON libraries
 WHEN EXISTS (SELECT 1 FROM roots WHERE owner=NEW.owner)
 BEGIN SELECT RAISE(ABORT,'upgrade required'); END;
+
+-- The old account close handler checks only the legacy snapshot table. A
+-- staged account must go through a freshly confirmed, revision-bound delete.
+CREATE TRIGGER block_old_close BEFORE DELETE ON accounts
+WHEN EXISTS (SELECT 1 FROM roots WHERE owner=OLD.owner)
+AND NOT EXISTS (SELECT 1 FROM receipts WHERE owner=OLD.owner AND digest='delete')
+BEGIN SELECT RAISE(ABORT,'upgrade required'); END;
