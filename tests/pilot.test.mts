@@ -1,3 +1,4 @@
+import { retire, sweep } from "../experiments/sync/retention.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "../experiments/sync/fixture.ts";
@@ -102,5 +103,45 @@ test("rollback size guard refuses unsupported input before writing any rows", as
 	source.meta = { padding: "x".repeat(24000000) };
 	await assert.rejects(rehearse(db, actor, source, rollback), /snapshotSize/);
 	assert.equal(db.db.prepare("SELECT count(*) AS n FROM roots").get()?.n, 0);
+	db.db.close();
+});
+
+test("generation rotation precedes bounded cleanup, preserving newer receipts, deletions and history", async () => {
+	const db = fixture(),
+		actor = db.login("a".repeat(64));
+	const source = seed(54, 1);
+	const start = await rehearse(db, actor, source, rollback);
+	const client = replica(db, actor);
+	const remove = (index: number, epoch: string) => ({
+		action: "delete",
+		operation: crypto.randomUUID(),
+		protocol: 1,
+		id: source.state.books[index].id,
+		revision: 2,
+		epoch,
+	});
+	const stale = remove(0, start.epoch);
+	await client.apply(stale);
+	for (let i = 1; i < 52; i++) await client.apply(remove(i, start.epoch));
+	await assert.rejects(retire(db, actor, start), /stale preview/);
+	const preview = { epoch: start.epoch, seq: start.seq + 52 };
+	const cut = await retire(db, actor, preview);
+	await assert.rejects(client.apply(stale), /resync/);
+	await assert.rejects(client.pull(preview), /resync/);
+	const fresh = remove(52, cut.epoch);
+	const receipt = await client.apply(fresh);
+	assert.equal(await sweep(db, actor, cut), 100);
+	assert.equal(await sweep(db, actor, cut), 4);
+	assert.equal(await sweep(db, actor, cut), 0);
+	assert.deepEqual(await client.apply(fresh), receipt);
+	const changes = (await client.pull(null)).changes;
+	assert.equal(changes.length, 2);
+	assert.ok(changes.some((r) => !r.book && r.id === fresh.id));
+	assert.equal((await recover(db, actor)).state.history.length, 2);
+	await assert.rejects(client.apply(stale), /resync/);
+	await assert.rejects(
+		sweep(db, actor, { ...cut, seq: cut.seq + 1 }),
+		/resync/,
+	);
 	db.db.close();
 });

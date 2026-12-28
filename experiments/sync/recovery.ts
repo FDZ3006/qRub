@@ -160,19 +160,22 @@ export async function recover(
 		.sort((a, b) => a.ordinal - b.ordinal)
 		.map((r) => r.book);
 	const cursor = new Map(books.map((b) => [b.id, b]));
-	const history: State["history"] = [];
+	// The primary key already groups events by series. Walk each chain backwards
+	// and restore the global order locally to avoid an extra index on every edit.
+	const log: { seq: number; event: State["history"][number] }[] = [];
 	for await (const row of pages(
-		"SELECT id,seq,event FROM events WHERE owner=? AND seq<? ORDER BY seq DESC LIMIT 16",
-		[Number.MAX_SAFE_INTEGER],
-		["seq"],
+		"SELECT id,seq,event FROM events WHERE owner=? AND (id,seq)<(?,?) ORDER BY id DESC,seq DESC LIMIT 16",
+		["~", Number.MAX_SAFE_INTEGER], // Series keys are ASCII letters, digits, _, : or -.
+		["id", "seq"],
 	)) {
 		const current = cursor.get(String(row.id));
 		check(current);
 		const event = expand(current, String(row.event));
 		check(event.book === row.id);
-		history.push(event);
+		log.push({ seq: Number(row.seq), event });
 		cursor.set(event.book, event.before ?? event.after);
 	}
+	const history = log.sort((a, b) => b.seq - a.seq).map((r) => r.event);
 	const files: Record<string, string> = {};
 	for await (const part of pages(
 		"SELECT * FROM media WHERE owner=? AND (hash,part)>(?,?) ORDER BY hash,part LIMIT 16",

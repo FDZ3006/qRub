@@ -109,13 +109,11 @@ try {
 	await assert.rejects(
 		run.page.evaluate(
 			(scope) =>
-				syncLab
-					.outbox(scope)
-					.flush(async () => ({
-						operation: "other",
-						epoch: scope.epoch,
-						seq: 999,
-					})),
+				syncLab.outbox(scope).flush(async () => ({
+					operation: "other",
+					epoch: scope.epoch,
+					seq: 999,
+				})),
 			scope,
 		),
 		/wrong receipt/,
@@ -132,13 +130,11 @@ try {
 	const next = (await client.pull(null)).cursor;
 	await run.page.evaluate(
 		({ scope, op }) =>
-			syncLab
-				.outbox(scope)
-				.enqueue({
-					...op,
-					operation: crypto.randomUUID(),
-					revision: op.revision + 2,
-				}),
+			syncLab.outbox(scope).enqueue({
+				...op,
+				operation: crypto.randomUUID(),
+				revision: op.revision + 2,
+			}),
 		{ scope, op },
 	);
 	await confirm(db, actor, next, "fresh", "RESET");
@@ -155,8 +151,45 @@ try {
 		undefined,
 	);
 	assert.equal((await recover(db, actor)).state.books.length, 0);
+	await run.page.evaluate(
+		async ({ newScope, op }) => {
+			await syncLab.outbox(newScope).enqueue({ ...op, epoch: newScope.epoch });
+		},
+		{ newScope, op },
+	);
+	await assert.rejects(
+		run.page.evaluate(
+			({ scope, newScope }) =>
+				syncLab.outbox(scope).discardRetired({ ...newScope, owner: "wrong" }),
+			{ scope, newScope },
+		),
+		/not retired/,
+	);
+	assert.ok(
+		await run.page.evaluate((scope) => syncLab.outbox(scope).first(), scope),
+	);
+	await run.page.evaluate(
+		({ scope, newScope }) => syncLab.outbox(scope).discardRetired(newScope),
+		{ scope, newScope },
+	);
+	await run.context.close();
+	run = await start();
+	assert.equal(
+		await run.page.evaluate((scope) => syncLab.outbox(scope).first(), scope),
+		undefined,
+	);
+	assert.ok(
+		await run.page.evaluate((scope) => syncLab.outbox(scope).first(), newScope),
+	);
+	await assert.rejects(
+		run.page.evaluate(({ scope, op }) => syncLab.outbox(scope).enqueue(op), {
+			scope,
+			op,
+		}),
+		/retired queue/,
+	);
 	console.log(
-		"PASS durable FIFO, account isolation, lost and invalid receipts, concurrent retries, stale reset",
+		"PASS durable FIFO, account isolation, lost and invalid receipts, concurrent retries, stale reset and scoped offline cleanup",
 	);
 } finally {
 	await run.context.close();

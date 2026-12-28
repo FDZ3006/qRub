@@ -56,4 +56,3 @@ CREATE TABLE staging (
   fingerprint TEXT NOT NULL,
   page INTEGER NOT NULL
 ) WITHOUT ROWID;
-CREATE INDEX event_sequence ON events(owner,seq);
