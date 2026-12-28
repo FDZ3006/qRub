@@ -49,3 +49,11 @@ CREATE TRIGGER block_old_close BEFORE DELETE ON accounts
 WHEN EXISTS (SELECT 1 FROM roots WHERE owner=OLD.owner)
 AND NOT EXISTS (SELECT 1 FROM receipts WHERE owner=OLD.owner AND digest='delete')
 BEGIN SELECT RAISE(ABORT,'upgrade required'); END;
+
+-- A staged copy is invisible until every page and a recovery check have passed.
+CREATE TABLE staging (
+  owner TEXT PRIMARY KEY REFERENCES roots(owner) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
+  page INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX event_sequence ON events(owner,seq);

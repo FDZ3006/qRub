@@ -6,11 +6,16 @@ import { decode, type Library } from "../../src/browserLibrary.ts";
 import { bounded, columns, compact, expand, json, unpack } from "./codec.ts";
 import type { Database, Identity } from "./fixture.ts";
 
-export async function root(db: Database, identity: Identity, full = false) {
+export async function root(
+	db: Database,
+	identity: Identity,
+	full = false,
+	staging = "",
+) {
 	const row = await db
 		.prepare(`SELECT ${full ? "roots.*" : "epoch,seq,floor,titles,history"} FROM roots JOIN sessions USING(owner)
-		WHERE roots.owner=? AND sessions.digest=?`)
-		.bind(identity.owner, identity.session)
+		WHERE roots.owner=? AND sessions.digest=? AND COALESCE((SELECT fingerprint FROM staging WHERE owner=roots.owner),'')=?`)
+		.bind(identity.owner, identity.session, staging)
 		.first();
 	check(row, "session");
 	return row;
@@ -18,12 +23,13 @@ export async function root(db: Database, identity: Identity, full = false) {
 
 // Offline rehearsal only. Start with a clean copy and no pending intake.
 // This deliberately rejects unsupported metadata instead of dropping it.
-export async function stage(
-	db: Database,
+type RowWrite = { sql: string; values: (string | number)[] };
+export function* plan(
+	epoch: string,
 	identity: Identity,
 	source: Library,
-	preferences: Record<string, string> = {},
-) {
+	preferences: Record<string, string>,
+): Generator<RowWrite> {
 	const { owner, session } = identity;
 	const input = decode(json(source));
 	const { books, history, ...extra } = validate(input.state);
@@ -41,78 +47,124 @@ export async function stage(
 	check(completed.success, "finish pending review");
 	const ids = assets(input.state);
 	check(Object.keys(input.files).length === ids.size, "unreferenced upload");
-	const epoch = crypto.randomUUID();
+
 	const base = history.length + books.length;
-	const writes = [
-		db
-			.prepare(`INSERT INTO roots(owner,epoch,seq,titles,history,preferences,extra,base_revision)
-			VALUES((SELECT owner FROM sessions WHERE owner=? AND digest=? AND NOT EXISTS(SELECT 1 FROM libraries WHERE owner=?)),?,?,?,?,?,?,?)`)
-			.bind(
-				owner,
-				session,
-				owner,
-				epoch,
-				base,
-				books.length,
-				history.length,
-				bounded(preferences),
-				bounded({ state: extra, meta: completed.data }),
-				input.revision,
-			),
-	];
+	yield {
+		sql: `INSERT INTO roots(owner,epoch,seq,titles,history,preferences,extra,base_revision)
+VALUES((SELECT owner FROM sessions WHERE owner=? AND digest=? AND NOT EXISTS(SELECT 1 FROM libraries WHERE owner=?)),?,?,?,?,?,?,?)`,
+		values: [
+			owner,
+			session,
+			owner,
+			epoch,
+			base,
+			books.length,
+			history.length,
+			bounded(preferences),
+			bounded({ state: extra, meta: completed.data }),
+			input.revision,
+		],
+	};
 	const cursor = new Map(books.map((b) => [b.id, b]));
 	const refs = new Map<string, Set<string>>();
-	const insert = db.prepare("INSERT INTO works VALUES(?,?,?,?,?,?,?,?,?,?,?)");
+
 	for (const [i, b] of books.entries()) {
-		writes.push(insert.bind(owner, b.id, b.revision, i + 1, i, ...columns(b)));
+		yield {
+			sql: "INSERT INTO works VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+			values: [owner, b.id, b.revision, i + 1, i, ...columns(b)],
+		};
 		refs.set(b.id, new Set(b.cover.asset ? [b.cover.asset] : []));
 	}
-	const log = db.prepare("INSERT INTO events VALUES(?,?,?,?)");
+
 	for (const [i, event] of history.entries()) {
 		const current = cursor.get(event.book);
 		check(current);
-		writes.push(log.bind(owner, event.book, base - i, compact(current, event)));
+		yield {
+			sql: "INSERT INTO events VALUES(?,?,?,?)",
+			values: [owner, event.book, base - i, compact(current, event)],
+		};
 		cursor.set(event.book, event.before ?? event.after);
 		for (const b of [event.before, event.after])
 			if (b?.cover.asset) refs.get(event.book)?.add(b.cover.asset);
 	}
 	for (const [id, hashes] of refs)
 		for (const hash of hashes)
-			writes.push(
-				db.prepare("INSERT INTO refs VALUES(?,?,?)").bind(owner, id, hash),
-			);
+			yield {
+				sql: "INSERT INTO refs VALUES(?,?,?)",
+				values: [owner, id, hash],
+			};
 	for (const hash of ids) {
 		const data = input.files[hash];
 		for (let i = 0; i < data.length; i += 256000)
-			writes.push(
-				db
-					.prepare("INSERT INTO media VALUES(?,?,?,?)")
-					.bind(owner, hash, i / 256000, data.slice(i, i + 256000)),
-			);
+			yield {
+				sql: "INSERT INTO media VALUES(?,?,?,?)",
+				values: [owner, hash, i / 256000, data.slice(i, i + 256000)],
+			};
 	}
-	await db.batch(writes);
-	return { epoch, seq: base };
 }
 
-// Rebuild the exact historical state for portable export or rollback validation.
-// Reject a moving target. Large collections must be paged before deployment.
+// Single transaction baseline for the in-memory lab.
+export async function stage(
+	db: Database,
+	identity: Identity,
+	source: Library,
+	preferences: Record<string, string> = {},
+) {
+	const epoch = crypto.randomUUID();
+	await db.batch(
+		Array.from(plan(epoch, identity, source, preferences), ({ sql, values }) =>
+			db.prepare(sql).bind(...values),
+		),
+	);
+	return {
+		epoch,
+		seq: source.state.history.length + source.state.books.length,
+	};
+}
+
+// Keyset pages avoid revisiting earlier history on every query. Assembly and
+// validation still run on the offline client with the whole export in memory.
 export async function recover(
 	db: Database,
 	identity: Identity,
+	staging = "",
 ): Promise<Library> {
 	const { owner } = identity;
-	const before = await root(db, identity, true);
-	const query = async (sql: string) =>
-		(await db.prepare(sql).bind(owner).all()).results;
-	const books = (
-		await query(
-			"SELECT * FROM works WHERE owner=? AND work IS NOT NULL ORDER BY ordinal",
-		)
-	).map(unpack);
+	const before = await root(db, identity, true, staging);
+	async function* pages(
+		sql: string,
+		keys: (string | number)[],
+		names: string[],
+	) {
+		for (;;) {
+			const rows = (
+				await db
+					.prepare(sql)
+					.bind(owner, ...keys)
+					.all()
+			).results;
+			yield* rows;
+			const last = rows.at(-1);
+			if (!last) return;
+			keys = names.map((name) => last[name] as string | number);
+		}
+	}
+	const ordered = [];
+	for await (const row of pages(
+		"SELECT * FROM works WHERE owner=? AND id>? AND work IS NOT NULL ORDER BY id LIMIT 16",
+		[""],
+		["id"],
+	))
+		ordered.push({ ordinal: Number(row.ordinal), book: unpack(row) });
+	const books = ordered
+		.sort((a, b) => a.ordinal - b.ordinal)
+		.map((r) => r.book);
 	const cursor = new Map(books.map((b) => [b.id, b]));
 	const history: State["history"] = [];
-	for (const row of await query(
-		"SELECT id,event FROM events WHERE owner=? ORDER BY seq DESC",
+	for await (const row of pages(
+		"SELECT id,seq,event FROM events WHERE owner=? AND seq<? ORDER BY seq DESC LIMIT 16",
+		[Number.MAX_SAFE_INTEGER],
+		["seq"],
 	)) {
 		const current = cursor.get(String(row.id));
 		check(current);
@@ -122,13 +174,15 @@ export async function recover(
 		cursor.set(event.book, event.before ?? event.after);
 	}
 	const files: Record<string, string> = {};
-	for (const part of await query(
-		"SELECT * FROM media WHERE owner=? ORDER BY hash,part",
+	for await (const part of pages(
+		"SELECT * FROM media WHERE owner=? AND (hash,part)>(?,?) ORDER BY hash,part LIMIT 16",
+		["", -1],
+		["hash", "part"],
 	)) {
 		const hash = String(part.hash);
 		files[hash] = (files[hash] ?? "") + part.data;
 	}
-	const after = await root(db, identity);
+	const after = await root(db, identity, false, staging);
 	check(
 		before.seq === after.seq && before.epoch === after.epoch,
 		"changed during export",
