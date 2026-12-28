@@ -45,8 +45,22 @@ export async function rehearse(
 	source: Library,
 	rollback: (copy: Library) => Promise<void>,
 	checkpoint?: (report: Report) => void,
-	preferences: Record<string, string> = {},
+	{
+		preferences = {},
+		writeAllowance = 16000,
+	}: {
+		preferences?: Record<string, string>;
+		writeAllowance?: number;
+	} = {},
 ) {
+	// Local planning guard only. Charge up to two row writes per statement
+	// (table and optional secondary index), including the checkpoint. Leave
+	// one write available for removing the marker after verification.
+	check(
+		Number.isSafeInteger(writeAllowance) && writeAllowance >= 1,
+		"write budget",
+	);
+	let remaining = writeAllowance - 1;
 	const { owner, session } = identity;
 	const text = json(source);
 	// Refuse an irreversible switch before creating even a shadow copy.
@@ -89,6 +103,8 @@ export async function rehearse(
 		const writes = page === 1 ? [...rows, mark] : [mark, ...rows];
 		const size = bytes(json(writes));
 		check(size <= maxPageBytes, "oversized batch");
+		check(remaining >= 2 * writes.length, "write budget");
+		remaining -= 2 * writes.length;
 		await db.batch(
 			writes.map(({ sql, values }) => db.prepare(sql).bind(...values)),
 		);

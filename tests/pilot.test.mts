@@ -145,3 +145,19 @@ test("generation rotation precedes bounded cleanup, preserving newer receipts, d
 	);
 	db.db.close();
 });
+
+test("a small write allowance pauses before a page and resumes in a new window", async () => {
+	const db = fixture(),
+		actor = db.login("e".repeat(64)),
+		source = seed(67, 2);
+	const paused = (writeAllowance: number) =>
+		rehearse(db, actor, source, rollback, undefined, { writeAllowance });
+	await assert.rejects(paused(4), /write budget/);
+	assert.equal(db.db.prepare("SELECT count(*) AS n FROM roots").get()?.n, 0);
+	await assert.rejects(paused(197), /write budget/);
+	assert.equal(db.db.prepare("SELECT page FROM staging").get()?.page, 2);
+	await assert.rejects(replica(db, actor).pull(null), /session/);
+	await paused(500);
+	assert.deepEqual(await recover(db, actor), source);
+	db.db.close();
+});
