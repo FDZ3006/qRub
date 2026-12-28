@@ -1,3 +1,4 @@
+import { failureCode, saveProblem } from "./saveErrors.ts";
 import { useEffect, useState } from "react";
 import {
 	duplicates,
@@ -225,7 +226,7 @@ export function BatchArt({
 }: Props & { upload: (b: Book, f: File) => Promise<void> }) {
 	const [rows, set] = useState<{ key: string; file: File; id: string }[]>([]),
 		[busy, wait] = useState(false),
-		[error, warn] = useState(false),
+		[error, warn] = useState<string | boolean>(false),
 		[count, done] = useState(0);
 	const available = books.filter((b) => !b.cover.locked && !b.archived);
 	function choose(files: File[]) {
@@ -292,8 +293,8 @@ export function BatchArt({
 				await upload(b, row.file);
 				done((n) => n + 1);
 				set((all) => all.filter((v) => v !== row));
-			} catch {
-				warn(true);
+			} catch (e) {
+				warn(saveProblem(failureCode(e), t) ?? true);
 				break;
 			}
 		}
@@ -361,10 +362,12 @@ export function BatchArt({
 			))}
 			{error && (
 				<p>
-					{t(
-						"Check size, format and current locks.",
-						"Periksa ukuran, format dan kunci terbaru.",
-					)}
+					{typeof error === "string"
+						? error
+						: t(
+								"Check size, format and current locks.",
+								"Periksa ukuran, format dan kunci terbaru.",
+							)}
 				</p>
 			)}
 			{!!rows.length && (

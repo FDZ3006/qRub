@@ -1,3 +1,4 @@
+import { failureCode, saveProblem } from "./saveErrors.ts";
 import { beta, run as localReview } from "./runtime.ts";
 import { useEffect, useState } from "react";
 import type { Intake } from "../server/intake.ts";
@@ -97,15 +98,11 @@ export function CompanionImport({
 							"Library changed. Reopen this review.",
 							"Koleksi berubah. Buka kembali tinjauan ini.",
 						)
-					: e instanceof Error && e.message === "limit"
-						? t(
-								"Size or capacity exceeded.",
-								"Batas ukuran atau kapasitas terlampaui.",
-							)
-						: t(
+					: (saveProblem(failureCode(e), t) ??
+							t(
 								"Check the connection and choose a standalone qrub-1 backup.",
 								"Periksa koneksi dan pilih backup Mandiri qrub-1.",
-							),
+							)),
 			);
 		} finally {
 			wait(false);

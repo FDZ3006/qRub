@@ -16,9 +16,33 @@ export async function start() {
 	let expiry = 0;
 	let enabled = false;
 	let timer = 0;
+	let reconnect: HTMLDialogElement | undefined;
+	// Keep the editor mounted but inaccessible during a transient verification
+	// failure. The original expiry timer still locks the session.
+	function pause() {
+		if (reconnect || locked) return;
+		document.documentElement.dataset.paused = "true";
+		reconnect = document.createElement("dialog");
+		reconnect.oncancel = (e) => e.preventDefault();
+		const button = document.createElement("button");
+		button.textContent =
+			document.documentElement.lang === "id"
+				? "Sesi belum terverifikasi. Coba sambungkan lagi"
+				: "Session check unavailable. Reconnect";
+		button.onclick = () => authorize().catch(() => {});
+		reconnect.append(button);
+		document.body.append(reconnect);
+		reconnect.showModal();
+	}
+	function resume() {
+		delete document.documentElement.dataset.paused;
+		reconnect?.remove();
+		reconnect = undefined;
+	}
 	const lock = () => {
 		if (locked) return;
 		locked = true;
+		resume();
 		clearTimeout(timer);
 		delete document.documentElement.dataset.qrub;
 		delete document.documentElement.dataset.profile;
@@ -36,6 +60,7 @@ export async function start() {
 				redirect: "error",
 				signal: AbortSignal.timeout(8000),
 			});
+			if (res.status >= 500 || res.status === 429) throw Error("temporary");
 			if (!res.ok) throw Error();
 			const { subject, expires, preview, sync, auth, email, canClose } =
 				await res.json();
@@ -48,6 +73,7 @@ export async function start() {
 				(profile && profile !== subject)
 			)
 				throw Error();
+			resume();
 			enabled = sync === true;
 			canCloseAccount = canClose === true;
 			accountEmail = typeof email === "string" ? email : "";
@@ -60,9 +86,20 @@ export async function start() {
 				lock,
 				Math.min(2147483647, expiry - Date.now()),
 			);
-		} catch {
+		} catch (error) {
+			if (
+				!locked &&
+				expiry > Date.now() &&
+				error instanceof Error &&
+				(error instanceof TypeError ||
+					error.name === "TimeoutError" ||
+					error.message === "temporary")
+			) {
+				pause();
+				throw Error("offline");
+			}
 			lock();
-			throw Error("offline");
+			throw Error("session");
 		}
 	}
 	const runtime = await import("./browserStore.ts").catch(() => {
@@ -79,6 +116,7 @@ export async function start() {
 		demo,
 		authorize,
 		!demo && enabled ? profile : undefined,
+		lock,
 	);
 	const verify = () => {
 		if (!locked && !document.hidden) authorize().catch(() => {});

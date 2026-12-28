@@ -1,6 +1,8 @@
 import { check } from "./state.ts";
 
-export function account(subject: string) {
+import { limits, prepareSnapshot, usage } from "./snapshot.ts";
+
+export function account(subject: string, lock?: () => void) {
 	async function request(method: string, revision = "", body?: string) {
 		const r = await fetch("/library", {
 			method,
@@ -10,14 +12,19 @@ export function account(subject: string) {
 			signal: AbortSignal.timeout(20000),
 			headers: { "x-qrub-profile": subject, "x-revision": revision },
 		});
-		check(
-			r.ok,
-			r.status === 409 || r.status === 403
-				? "conflict"
-				: r.status === 413 || r.status === 429
-					? "limit"
-					: "offline",
-		);
+		if (r.status === 401 || r.status === 403) {
+			lock?.();
+			throw Error("session");
+		}
+		if (!r.ok) {
+			const reasons: Record<number, string> = {
+				409: "conflict",
+				413: "snapshotSize",
+				429: "rate",
+				503: "service",
+			};
+			throw Error(reasons[r.status] ?? "offline");
+		}
 		const tag = r.headers.get("x-revision") || "";
 		check(r.status === 204 || /^[a-f0-9-]{36}$/.test(tag), "offline");
 		return { tag, r };
@@ -30,8 +37,9 @@ export function account(subject: string) {
 			const { tag, r } = await request("GET");
 			check(tag, "conflict");
 			const encoded = await r.text();
-			check(encoded.length <= 1600000, "limit");
+			usage(0, 0, encoded.length);
 			const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+			usage(0, bytes.length);
 			const reader = new Blob([bytes])
 				.stream()
 				.pipeThrough(new DecompressionStream("gzip"))
@@ -42,26 +50,23 @@ export function account(subject: string) {
 				const { value, done } = await reader.read();
 				if (done) break;
 				size += value.byteLength;
-				if (size > 24000000) {
+				if (size > limits.json) {
 					await reader.cancel();
-					throw Error("limit");
+					throw Error("snapshotSize");
 				}
 				chunks.push(value);
 			}
-			return { tag, text: await new Blob(chunks).text() };
+			return {
+				tag,
+				text: await new Blob(chunks).text(),
+				percent: usage(size, bytes.length, encoded.length),
+			};
 		},
 		async write(text: string, previous: string) {
-			const blob = new Blob([text]);
-			check(blob.size <= 24000000, "limit");
-			const compressed = await new Response(
-				blob.stream().pipeThrough(new CompressionStream("gzip")),
-			).arrayBuffer();
-			check(compressed.byteLength <= 1200000, "limit");
-			const bytes = new Uint8Array(compressed);
-			let raw = "";
-			for (let i = 0; i < bytes.length; i += 8192)
-				raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
-			return (await request("PUT", previous, btoa(raw))).tag;
+			const { body, percent } = await prepareSnapshot(text);
+			const { tag } = await request("PUT", previous, body);
+			check(tag, "offline");
+			return { tag, percent };
 		},
 		async remove(tag: string) {
 			await request("DELETE", tag);

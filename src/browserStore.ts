@@ -143,15 +143,20 @@ function open() {
 	});
 }
 async function access(key: string, write?: Library) {
-	const db = await open();
+	const db = await open().catch((e) => {
+		if (e.message === "conflict") throw e;
+		throw Error(e.name === "QuotaExceededError" ? "quota" : "storage");
+	});
 	try {
 		return await new Promise<Library | undefined>((resolve, reject) => {
 			const tx = db.transaction("libraries", write ? "readwrite" : "readonly");
 			const store = tx.objectStore("libraries");
 			const read = store.get(key);
+			let stale = false;
 			read.onsuccess = () => {
 				if (!write) return;
 				if ((read.result?.revision ?? 0) !== write.revision) {
+					stale = true;
 					tx.abort();
 					return;
 				}
@@ -162,8 +167,8 @@ async function access(key: string, write?: Library) {
 			tx.onabort = () =>
 				reject(
 					tx.error?.name === "QuotaExceededError"
-						? Error("limit")
-						: Error("conflict"),
+						? Error("quota")
+						: Error(stale ? "conflict" : "storage"),
 				);
 		});
 	} finally {
@@ -193,9 +198,10 @@ export function browserStore(
 	demo: boolean,
 	authorize: () => Promise<void>,
 	subject?: string,
+	lock?: () => void,
 ) {
 	let preview: { token: string; expires: number; data: Library } | undefined;
-	const cloud = subject ? account(subject) : undefined;
+	const cloud = subject ? account(subject, lock) : undefined;
 	const pref = "qrub-storage:" + key;
 	let mode: string | null = cloud ? localStorage.getItem(pref) : null;
 	let displayed = "";
@@ -223,7 +229,12 @@ export function browserStore(
 			check(d.files[id] && sha(bytes(d.files[id])) === id, "missingAsset");
 		return d;
 	};
-	async function perform(msg?: Message, raw?: File, intake = false) {
+	async function perform(
+		msg?: Message,
+		raw?: File,
+		intake = false,
+		expected?: string | number,
+	) {
 		await authorize();
 		let result: object;
 		if (cloud) check(localStorage.getItem(pref) === mode, "conflict");
@@ -256,6 +267,8 @@ export function browserStore(
 			return {};
 		}
 		if (remote && msg) check(displayed === remote.tag, "conflict");
+		if (expected !== undefined)
+			check(expected === (remote?.tag ?? local?.revision), "conflict");
 		const data: Library = remote
 			? decode(remote.text)
 			: (local ?? {
@@ -289,7 +302,7 @@ export function browserStore(
 			const text = JSON.stringify(data);
 			decode(text);
 			await authorize();
-			const tag = await cloud.write(text, "new");
+			const { tag } = await cloud.write(text, "new");
 			const copy = await cloud.read();
 			check(
 				copy.tag === tag &&
@@ -328,6 +341,7 @@ export function browserStore(
 								: "local"
 					: undefined,
 				syncTag: remote?.tag,
+				syncPercent: remote?.percent,
 				candidate: true,
 				demo: false,
 				pending: review.pending(),
@@ -391,24 +405,26 @@ export function browserStore(
 			);
 		}
 		validate(data.state);
-		check(size(JSON.stringify(data.state)) <= 48e6, "limit");
+		const stateSize = size(JSON.stringify(data.state));
+		check(stateSize <= 48e6, "limit");
 		const ids = assets(data.state);
 		for (const id of Object.keys(data.files))
 			if (!ids.has(id)) delete data.files[id];
-		check(
-			size(JSON.stringify(data.files)) + size(JSON.stringify(data.state)) <
-				180e6,
-			"limit",
-		);
+		check(size(JSON.stringify(data.files)) + stateSize < 180e6, "limit");
 		await authorize();
 		if (remote && cloud) {
 			data.revision++;
-			displayed = await cloud.write(JSON.stringify(data), remote.tag);
+			displayed = (await cloud.write(JSON.stringify(data), remote.tag)).tag;
 		} else await access(key, data);
 		return result;
 	}
-	return (msg?: Message, raw?: File, intake = false) =>
+	return (
+		msg?: Message,
+		raw?: File,
+		intake = false,
+		expected?: string | number,
+	) =>
 		cloud
-			? navigator.locks.request(pref, () => perform(msg, raw, intake))
-			: perform(msg, raw, intake);
+			? navigator.locks.request(pref, () => perform(msg, raw, intake, expected))
+			: perform(msg, raw, intake, expected);
 }

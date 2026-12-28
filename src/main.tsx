@@ -1,3 +1,5 @@
+import { download, SaveFeedback } from "./SaveFeedback.tsx";
+import { failureCode } from "./saveErrors.ts";
 import { chooseDeletion } from "./deleteDialog.ts";
 import { createContext, useContext } from "react";
 import { installPolicy, activeHosts } from "./imagePolicy.ts";
@@ -87,6 +89,7 @@ type Data = ReturnType<typeof view> & {
 	storageRevision?: number;
 	syncMode?: "account" | "local" | "available" | "unavailable";
 	syncTag?: string;
+	syncPercent?: number;
 	pending: number;
 	reading?: { id: string; url: string; chapter: string; percent: number };
 	dex: ReturnType<Discovery["view"]>;
@@ -167,8 +170,8 @@ const dict: Record<string, string> = {
 	paused: "Dijeda",
 };
 const headers = { "X-qrub": "1" };
-async function request(msg?: Msg, raw?: File) {
-	if (beta) return run(msg, raw);
+async function request(msg?: Msg, raw?: File, expected?: string | number) {
+	if (beta) return run(msg, raw, false, expected);
 	const r = await fetch(raw ? "/api/preview" : "/api", {
 		headers,
 		method: msg ? "POST" : "GET",
@@ -466,6 +469,26 @@ function App() {
 		version = useRef(0),
 		retry = useRef<(() => void) | null>(null),
 		focus = useRef<HTMLElement | null>(null);
+	const [unsaved, retain] = useState<{ scope: string; text: string }>();
+	const scope = [
+		profile,
+		demo,
+		data?.syncMode === "account",
+		data?.generation,
+	].join(":");
+	const recovery = unsaved?.scope === scope ? unsaved.text : undefined;
+	const previousScope = useRef(scope);
+	useEffect(() => {
+		if (previousScope.current === scope) return;
+		previousScope.current = scope;
+		retry.current = null;
+		retain(undefined);
+		write(undefined);
+		name("");
+		link("");
+		show("");
+		plan(undefined);
+	}, [scope]);
 	const idn = lang === "id";
 	const t = (en: string, indo?: string) =>
 		idn ? (indo ?? dict[en] ?? en) : en.charAt(0).toUpperCase() + en.slice(1);
@@ -541,7 +564,7 @@ function App() {
 	}, []);
 	useEffect(() => {
 		const load = () => {
-			if (!guard.current) refresh().catch(() => warn("offline"));
+			if (!guard.current) refresh().catch((e) => warn(failureCode(e)));
 		};
 		load();
 		if (beta || location.port === "4285" || location.port === "4286") {
@@ -573,7 +596,7 @@ function App() {
 		) {
 			const n = setInterval(() => {
 				if (!guard.current && !document.hidden)
-					refresh().catch(() => warn("offline"));
+					refresh().catch((e) => warn(failureCode(e)));
 			}, 12000);
 			return () => clearInterval(n);
 		}
@@ -718,6 +741,7 @@ function App() {
 		offer("");
 	}
 	function close() {
+		retain(undefined);
 		show("");
 		warn("");
 		retry.current = null;
@@ -745,26 +769,26 @@ function App() {
 		const payload = {
 			generation: data?.generation,
 			id: b?.id,
-			revision: b?.revision,
+			revision:
+				b && modal === "detail" && draft?.id === b.id
+					? draft.revision
+					: b?.revision,
 			...msg,
 		};
-		retry.current = () => save(msg, b, done, raw);
+		const editable =
+			beta && ["add", "edit", "bulk", "cover"].includes(String(msg.action));
+		let accepted = false;
+		retry.current = null;
 		try {
-			const out = await request(payload, raw);
-			retry.current = null;
+			const out = await request(
+				payload,
+				raw,
+				editable ? (data?.syncTag ?? data?.storageRevision) : undefined,
+			);
+			accepted = true;
+			retain(undefined);
 			if (msg.action === "export") {
-				const url = URL.createObjectURL(
-					new Blob([out.text], {
-						type: msg.value === "csv" ? "text/csv" : "application/json",
-					}),
-				);
-				const a = document.createElement("a");
-				a.download = out.name;
-				a.href = url;
-				document.body.append(a);
-				a.click();
-				a.remove();
-				setTimeout(() => URL.revokeObjectURL(url), 60000);
+				download(out.text, out.name, msg.value === "csv");
 				say(t("Download requested · ", "Unduhan diminta · ") + out.name);
 				return;
 			}
@@ -787,9 +811,26 @@ function App() {
 			say(out.name ?? t("Saved", "Tersimpan"));
 			offer(out.undo ?? "");
 		} catch (e) {
-			warn(
-				e instanceof TypeError ? "offline" : (e as Error).message || "invalid",
-			);
+			const code = failureCode(e);
+			// Only retry a rejected write against the revision it was based on.
+			if (!accepted && (!beta || code !== "conflict"))
+				retry.current = () => save(msg, b, done, raw);
+			if (!accepted && editable && code !== "session") {
+				// For manual inspection only. Never replay a downloaded command.
+				retain({
+					scope,
+					text: JSON.stringify(
+						{
+							format: "qrub-manual-edit",
+							title: b?.title,
+							edit: payload,
+						},
+						null,
+						2,
+					),
+				});
+			}
+			warn(accepted && beta ? "refresh" : code);
 		} finally {
 			busy(false);
 			guard.current = false;
@@ -1087,53 +1128,31 @@ function App() {
 	}
 
 	const feedback = (
-		<div className="feedback" role="status">
-			{pending ? (
-				t("Saving…", "Menyimpan…")
-			) : error ? (
-				<div className="error">
-					{error === "limit"
-						? t(
-								"Storage or size limit. Export a portable backup.",
-								"Batas penyimpanan atau ukuran. Ekspor backup portabel.",
-							)
-						: error === "conflict"
-							? t(
-									"Changes detected. Reopen to review.",
-									"Ada perubahan. Buka ulang untuk meninjau.",
-								)
-							: error === "missingAsset"
-								? t(
-										"Use portable backup for missing uploads",
-										"Gunakan backup portabel untuk gambar yang hilang",
-									)
-								: error === "offline"
-									? beta
-										? t(
-												"Storage unavailable. Check your connection and reload.",
-												"Penyimpanan tidak tersedia. Periksa koneksi dan muat ulang.",
-											)
-										: t(
-												"Local server unavailable",
-												"Server lokal tidak tersedia",
-											)
-									: t(
-											"Failed. Check input and library.",
-											"Gagal. Periksa isian dan koleksi.",
-										)}{" "}
-					<button
-						type="button"
-						onClick={() => {
-							if (error === "conflict" || !retry.current) {
-								close();
-								refresh().catch(() => warn("offline"));
-							} else retry.current();
-						}}
-					>
-						{t("Retry", "Coba lagi")}
-					</button>
-				</div>
-			) : toast ? (
+		<SaveFeedback
+			pending={pending}
+			error={error}
+			t={t}
+			browser={beta}
+			draft={recovery}
+			retry={retry.current ?? undefined}
+			review={() => {
+				if (beta) {
+					refresh()
+						.then(() => {
+							if (!recovery) close();
+							else {
+								retry.current = null;
+								warn("conflict");
+							}
+						})
+						.catch((e) => warn(failureCode(e)));
+				} else {
+					close();
+					refresh().catch(() => warn("offline"));
+				}
+			}}
+		>
+			{toast ? (
 				<div>
 					<Check />
 					{toast}
@@ -1148,7 +1167,7 @@ function App() {
 					)}
 				</div>
 			) : null}
-		</div>
+		</SaveFeedback>
 	);
 	function line(h: Event) {
 		const b = books.find((v) => v.id === h.book);
@@ -1451,6 +1470,16 @@ function App() {
 							</>
 						)}
 					</header>
+					{data?.syncPercent !== undefined && data.syncPercent >= 85 && (
+						<div className="sampleNotice" role="status">
+							{t("Sync storage", "Penyimpanan sinkronisasi")} {data.syncPercent}
+							%.{" "}
+							{t(
+								"Back up your library before adding more covers or imports.",
+								"Cadangkan koleksi sebelum menambah sampul atau mengimpor lagi.",
+							)}
+						</div>
+					)}
 					{beta && demo && (
 						<div className="sampleNotice">
 							{t("Sample library", "Koleksi contoh")}{" "}

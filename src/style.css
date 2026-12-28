@@ -1668,3 +1668,15 @@ aside a:hover {
 .deleteList small { display: block; color: var(--muted); }
 .deleteActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 button.deleteFinal { background: #ab2929; color: white; }
+
+html[data-paused] #root {
+	display: none !important;
+}
+.feedback .error {
+	overflow-wrap: anywhere;
+	max-height: 45vh;
+	overflow: auto;
+}
+.feedback .error button {
+	background: transparent;
+}

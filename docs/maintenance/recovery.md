@@ -25,3 +25,11 @@ For reader-facing steps, see [saving a backup](../../README.md#save-your-first-s
 - [SQLite tests](../../tests/recovery.test.mts) exercise damaged files, history-only uploads, pending replacement and a newer edit after preview. SQLite takes a verified snapshot before replacement. [State migration tests](../../tests/intake.test.mts) check both versions.
 - [Cloud tests](../../tests/cloud.test.mts) verify that stale edits, stale deletes, malformed writes and oversized requests leave the accepted revision and payload intact.
 - [CI](../../.github/workflows/check.yml) runs unit tests and builds. Run browser and extension tests separately. These fixtures do not verify live accounts, actual recovery files or native Windows permission prompts.
+
+## Unconfirmed browser edits
+
+The browser starts warning at 85% of the largest fraction used by the synced snapshot (UTF-8 JSON, gzip or encoded body). This measures a single library against the upload limits. It does not measure the operator's database quota. A rejected upload leaves the last accepted snapshot intact. An interrupted response may mean a write succeeded. Check the library before repeating it.
+
+For a failed Quick save, series edit, bulk entry or cover change, keep the tab open. **Download edit (manual recovery)** saves the submitted fields for inspection in a private, unencrypted JSON file. Copy values back manually after checking the latest version. It cannot be imported as a library backup. Normal exports only include committed data. Keep original import and image files. Retry an import from its review screen. Drafts are temporary and can disappear on closing the editor, replacing the library, reloading or losing the session.
+
+Run `npm run beta && node tests/save.mts` on loopback for a synthetic interrupted edit, recovery download, account switch and capacity rejection. [Size tests](../../tests/snapshot.test.mts) cover each byte boundary.
