@@ -49,3 +49,97 @@ export async function mangaCheck(request, subject, env, headers) {
 		);
 	}
 }
+
+// Only authenticated same-origin image requests. Never forward cookies, reader
+// headers, query strings or redirects. Cache only validated public JPEGs.
+export async function mangaCover(request, subject, env, headers) {
+	const url = new URL(request.url);
+	const denied = (status) => new Response(null, { status, headers });
+	const match =
+		/^\/dex-cover\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpg|jpeg|png|webp)\.256\.jpg)$/i.exec(
+			url.pathname,
+		);
+	if (
+		!match ||
+		url.search ||
+		request.method !== "GET" ||
+		request.headers.get("sec-fetch-site") !== "same-origin" ||
+		request.headers.get("sec-fetch-dest") !== "image"
+	)
+		return denied(403);
+	const cache = globalThis.caches?.default;
+	const key = new Request(
+		env.BETA_ORIGIN + "/_thumb/" + match[1] + "/" + match[2],
+	);
+	const image = (body) =>
+		new Response(body, {
+			headers: {
+				...headers,
+				"content-type": "image/jpeg",
+				"cache-control": "private, max-age=3600",
+			},
+		});
+	const hit = await cache?.match(key).catch(() => undefined);
+	if (hit) return image(hit.body);
+	if (
+		!(await within(env.DB, "thumb:" + subject, 60)) ||
+		!(await within(env.DB, "thumb-global", 150)) ||
+		!(await within(env.DB, "thumb-day", 1800, 86400000))
+	)
+		return denied(429);
+	try {
+		const res = await fetch(
+			"https://uploads.mangadex.org/covers/" + match[1] + "/" + match[2],
+			{
+				redirect: "manual",
+				headers: {
+					Accept: "image/jpeg",
+					"User-Agent": "qRub/1.0 (+https://github.com/FDZ3006/qRub)",
+				},
+				signal: AbortSignal.timeout(8000),
+			},
+		);
+		const limit = 512 * 1024;
+		if (
+			res.status !== 200 ||
+			!/^image\/jpeg(?:;|$)/i.test(res.headers.get("content-type") || "") ||
+			Number(res.headers.get("content-length")) > limit ||
+			!res.body
+		)
+			return denied(502);
+		const reader = res.body.getReader(),
+			bytes = new Uint8Array(limit);
+		let offset = 0;
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			if (offset + value.length > limit) {
+				await reader.cancel();
+				return denied(502);
+			}
+			bytes.set(value, offset);
+			offset += value.length;
+		}
+		if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255)
+			return denied(502);
+		const data = bytes.subarray(0, offset);
+		if (
+			cache &&
+			!/no-store|private/i.test(res.headers.get("cache-control") || "")
+		)
+			await cache
+				.put(
+					key,
+					new Response(data, {
+						headers: {
+							"content-type": "image/jpeg",
+							"cache-control": "public, max-age=3600",
+						},
+					}),
+				)
+				.catch(() => {});
+		return image(data);
+	} catch {
+		return denied(502);
+	}
+}

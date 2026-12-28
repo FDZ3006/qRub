@@ -39,7 +39,7 @@ The shared site runs on the free tiers of Cloudflare Workers and [D1](https://de
 
 ## Try it locally
 
-1. Install [Node.js 24 LTS](https://nodejs.org/) and download [qRub-Local-0.6.1.zip](https://github.com/FDZ3006/qRub/releases/download/v0.6.1/qRub-Local-0.6.1.zip). GitHub's **Code → Download ZIP** contains source files that require a build.
+1. Install [Node.js 24 LTS](https://nodejs.org/) and download [qRub-Local-1.0.0-rc.1.zip](https://github.com/FDZ3006/qRub/releases/download/v1.0.0-rc.1/qRub-Local-1.0.0-rc.1.zip). GitHub's **Code → Download ZIP** contains source files that require a build.
 2. Extract the release ZIP. Open a terminal in the folder containing `beta`, `dist`, and `src`. Run `node beta/preview.mjs` and leave the terminal open. No npm install is required.
 3. Explore [three sample titles](http://localhost:4287/demo), then open [your own library](http://localhost:4287/) to [save your first series](#save-your-first-series). Keep the server on loopback.
 4. Press Ctrl+C to stop. Next time, run the same command and use the same browser profile and address. Copying the extracted folder alone will not back up your library.
@@ -87,7 +87,7 @@ Sync is optional. The host can read data on Cloudflare including titles, URLs, p
 
 Choose the extension that matches your destination. Keep existing paired installations in their own profile.
 
-- **Local** · [Download Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v0.6.1/qRub-Companion-0.6.1-local.zip) and open [your local library](http://localhost:4287/) while the preview is running.
+- **Local** · [Download Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.0.0-rc.1/qRub-Companion-0.9.0-local.zip) and open [your local library](http://localhost:4287/) while the preview is running.
 - **Hosted** · Sign in to [qRub online](https://qrub-beta.fajardz3006.workers.dev/) and choose **Settings → Companion → Download Companion** in the same desktop browser profile.
 
 1. Extract the ZIP into a permanent folder. Open `chrome://extensions` in Chrome or `opera://extensions` in Opera GX, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin qRub Companion.

@@ -64,6 +64,44 @@
 		width: 100%;
 	}
 }
-.dexCheck {grid-column:1 / -1;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.dexCheck small{flex:1 1 240px}
-.dexCheck select{max-width:100%}
+.dexCheck {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.dexCheck small {
+	flex: 1 1 240px;
+}
+.dexCheck select {
+	max-width: 100%;
+}
+.reportCount {
+	font-variant-numeric: tabular-nums;
+	margin-inline-start: 6px;
+	font-size: 0.85em;
+	color: var(--muted);
+}
+.reportEmpty {
+	border-top: 1px solid var(--line);
+	padding: 32px 0;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 16px;
+}
+@media (max-width: 610px) {
+	.releases .row input {
+		width: 100%;
+		min-width: 0;
+	}
+	.releases .row button {
+		flex: 1 1 auto;
+		white-space: normal;
+		height: auto;
+	}
+	.releaseLine > button {
+		justify-self: end;
+	}
+}

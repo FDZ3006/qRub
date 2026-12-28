@@ -7,7 +7,7 @@ import { failureCode } from "./saveErrors.ts";
 import { chooseDeletion } from "./deleteDialog.ts";
 import { createContext, useContext } from "react";
 import { installPolicy, activeHosts } from "./imagePolicy.ts";
-import { knownCover, coverHost, domains } from "./coverLinks.ts";
+import { knownCover, coverHost, domains, hostedThumbnail } from "./coverLinks.ts";
 import { OnlineCovers } from "./OnlineCovers.tsx";
 import {
 	beta,
@@ -300,7 +300,7 @@ function Cover({
 			{dex && <Thumbnail key={b.cover.ref} id={b.id} status={status} />}
 			{url && broken !== url && (
 				<img
-					src={url}
+					src={entityMode ? hostedThumbnail(url) : url}
 					referrerPolicy="no-referrer"
 					alt=""
 					loading={status ? "eager" : "lazy"}

@@ -53,6 +53,8 @@ export function Updates({
 			/* Keep working in memory. */
 		}
 	}
+	const unseen = rows.filter((r) => r.latest && !read.has(r.key)).length;
+	const ahead = rows.filter((r) => r.ahead).length;
 	const shown = rows.filter(
 		(r) =>
 			(filter === "all" ||
@@ -103,9 +105,13 @@ export function Updates({
 						onClick={() => pick(k)}
 					>
 						{name}
+						<span className="reportCount" aria-hidden="true">
+							{k === "all" ? rows.length : k === "unseen" ? unseen : ahead}
+						</span>
 					</button>
 				))}
 				<input
+					type="search"
 					aria-label={t("Find source", "Cari sumber")}
 					placeholder={t("Title or site", "Judul atau situs")}
 					value={query}
@@ -113,14 +119,33 @@ export function Updates({
 				/>
 			</div>
 			{!shown.length && (
-				<p>
+				<div role="status" className="reportEmpty">
 					{rows.length
-						? t("No matching sources.", "Tidak ada sumber yang sesuai.")
+						? query.trim()
+							? t("No matching sources.", "Tidak ada sumber yang sesuai.")
+							: filter === "unseen"
+								? t("All reports seen.", "Semua laporan sudah dilihat.")
+								: t(
+										"No newer chapters for your confirmed positions.",
+										"Belum ada bab baru untuk posisi yang sudah dikonfirmasi.",
+									)
 						: t(
 								"Add a series with an HTTPS link to get started.",
 								"Tambahkan seri dengan tautan HTTPS untuk memulai.",
 							)}
-				</p>
+					{rows.length > 0 && (
+						<button
+							type="button"
+							className="soft"
+							onClick={() => {
+								pick("all");
+								search("");
+							}}
+						>
+							{t("Show all sources", "Tampilkan semua sumber")}
+						</button>
+					)}
+				</div>
 			)}
 			{shown.map((r) => (
 				<div
@@ -164,6 +189,9 @@ export function Updates({
 						<small>
 							{[
 								r.ahead ? t("Ahead", "Lebih baru") : "",
+								r.latest && r.url === r.source.url
+									? t("Opens series", "Buka seri")
+									: "",
 								r.observed?.slice(0, 10),
 							]
 								.filter(Boolean)

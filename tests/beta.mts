@@ -384,6 +384,9 @@ try {
 		await button("Quick save").click();
 		await web.getByLabel("Title", { exact: true }).fill("Online sample");
 		await button("Save").click();
+		// The 56th title sorts beyond the first page. Find it before checking readback.
+		await web.getByRole("dialog").waitFor({ state: "hidden" });
+		await web.getByPlaceholder("Search titles").fill("Online sample");
 		await web.getByText("Online sample", { exact: true }).first().waitFor();
 		await web.reload();
 		await settings(web);

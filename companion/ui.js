@@ -189,7 +189,7 @@ function describe(p, r) {
 				: r.file
 					? t("Needs local image", "Perlu file gambar")
 					: r.cover
-						? t("Restricted reference", "Referensi terbatas")
+						? t("Cover link", "Tautan sampul")
 						: t("No cover", "Tanpa sampul"),
 		]
 			.filter(Boolean)
@@ -970,7 +970,7 @@ async function ingest(text, html = "", kind = "paste") {
 		" · resume " +
 		n("resume") +
 		" · latest " +
-		n("latestUrl") +
+		n("latest") +
 		" · cover " +
 		(n("cover") + n("file")) +
 		" · " +
@@ -1136,8 +1136,10 @@ function inbox() {
 		"small",
 		count("resume") +
 			t(" resume · ", " lanjut · ") +
-			count("latestUrl") +
+			count("latest") +
 			t(" latest · ", " terbaru · ") +
+			count("latestUrl") +
+			t(" chapter links · ", " tautan bab · ") +
 			count("artwork") +
 			t(" local covers", " sampul lokal") +
 			" · " +
@@ -1317,7 +1319,13 @@ function inbox() {
 					const option = node(
 						parent,
 						"option",
-						[book.title, site].filter(Boolean).join(" · "),
+						[
+							book.title,
+							site,
+							book.edition && book.edition !== site ? book.edition : "",
+						]
+							.filter(Boolean)
+							.join(" · "),
 					);
 					option.value = book.id;
 					option.title = option.textContent;
@@ -1358,17 +1366,17 @@ function inbox() {
 		};
 	});
 	const total = node(stats, "small");
-	if (!selected && choices.length)
-		node(
-			stats,
-			"small",
-			t(
-				"Nothing selected. Review each skipped title below. Use Keep separate for a new series or Add source to for another site.",
-				"Belum ada pilihan. Periksa judul yang dilewati. Pilih Pisah untuk seri baru atau Tambah sumber ke untuk situs lain.",
-			),
-		);
+	const emptyHint = node(
+		stats,
+		"small",
+		t(
+			"Nothing selected. Review each skipped title below. Use Keep separate for a new series or Add source to for another site.",
+			"Belum ada pilihan. Periksa judul yang dilewati. Pilih Pisah untuk seri baru atau Tambah sumber ke untuk situs lain.",
+		),
+	);
 	const recount = () => {
 		const n = choices.filter((c) => c.op.value !== "skip").length;
+		emptyHint.hidden = n > 0 || !choices.length;
 		total.textContent =
 			n +
 			t(

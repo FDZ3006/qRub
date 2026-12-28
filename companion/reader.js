@@ -7,7 +7,15 @@ if (location.protocol === "https:") {
 		cancel();
 		path = location.pathname;
 		if (
-			!/\/(?:chapter|chap|ch|episode|ep|bab)[-_\/]\d+(?:\.\d+)?\/?$/i.test(path)
+			!/\/(?:chapter|chap|ch|episode|ep|bab)[-_\/]\d+(?:\.\d+)?\/?$/i.test(
+				path,
+			) &&
+			!(
+				/^(?:www\.)?mgeko\.cc$/.test(location.hostname) &&
+				/^\/reader\/en\/[\w-]+-chapter-\d+(?:\.\d+)?-eng(?:-li)?\/?$/i.test(
+					path,
+				)
+			)
 		)
 			return;
 		const expected = path,

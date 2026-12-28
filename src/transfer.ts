@@ -181,6 +181,19 @@ function genericReader<T extends { links: string[]; archived?: boolean }>(
 	const origin = readerOrigin(raw);
 	if (!origin || raw.length > 2048) return;
 	const path = new URL(raw).pathname.replace(/\/$/, "");
+	const mgeko =
+		/^(?:www\.)?mgeko\.cc$/.test(new URL(origin).hostname) &&
+		path.match(
+			/^\/reader\/en\/([\w-]+)-chapter-(\d{1,6}(?:\.\d{1,4})?)-eng(?:-li)?$/i,
+		);
+	if (mgeko) {
+		const series = origin + "/manga/" + mgeko[1];
+		const matches = books.filter((book) =>
+			book.links.some((link) => link.replace(/\/$/, "") === series),
+		);
+		if (matches.length !== 1 || matches[0].archived) return;
+		return { book: matches[0], chapter: mgeko[2], url: origin + path + "/" };
+	}
 	const m = path.match(
 		/^(\/[\w.~-]+(?:\/[\w.~-]+){0,8})\/(?:chapter|chap|ch|episode|ep|bab)[-_/](\d{1,6}(?:\.\d{1,4})?)$/i,
 	);

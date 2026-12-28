@@ -347,3 +347,90 @@ test("older Asura imports report the caught-up total, never the current position
 	fact.status = "Reading";
 	assert.equal(releases([b])[0].latest, null);
 });
+
+test("source checks and reader anchors reject unrelated chapters", () => {
+	const url = "https://www.mgeko.cc/manga/river/";
+	const chapter = "https://www.mgeko.cc/reader/en/river-chapter-17-eng-li/";
+	const story = { links: [url] };
+	assert.equal(readerMatch([story], chapter)?.chapter, "17");
+	assert.equal(
+		readerMatch([story], chapter.replace("river", "rivers")),
+		undefined,
+	);
+	assert.equal(readerMatch([story], chapter.replace("17", "17-5")), undefined);
+	assert.equal(
+		parsePage(
+			sourceFor(url, "en"),
+			'<a href="' +
+				chapter +
+				'">Ch. 17</a><a href="' +
+				chapter +
+				'">Ch. 98</a>',
+		).latest,
+		"17",
+	);
+	assert.equal(
+		parsePage(
+			sourceFor("https://flamecomics.xyz/series/22", "en"),
+			'<a href="/series/22/abc">Chapter 40.5</a><a href="/series/220/test">Chapter 90</a>',
+		).latest,
+		"40.5",
+	);
+});
+
+test("MangaDex thumbnail delivery restricts origin, size, redirects and shared budget", async (t) => {
+	const { hostedThumbnail } = await import("../src/coverLinks.ts");
+	const { mangaCover } = await import("../beta/mangadex.mjs");
+	const { fixtureDB } = await import("./d1.mjs");
+	const env = { BETA_ORIGIN: "https://example.test", DB: fixtureDB() };
+	const id = crypto.randomUUID() + "/" + crypto.randomUUID() + ".jpg";
+	const path = hostedThumbnail(
+		"https://mangadex.org/covers/" + id + ".512.jpg",
+	);
+	assert.equal(path, "/dex-cover/" + id + ".256.jpg");
+	const bad = "https://mangadex.org.fake.org/covers/" + id;
+	assert.equal(hostedThumbnail(bad), bad);
+	const call = (suffix = "", site = "same-origin") =>
+		mangaCover(
+			new Request(env.BETA_ORIGIN + path + suffix, {
+				headers: {
+					"sec-fetch-site": site,
+					"sec-fetch-dest": "image",
+					cookie: "never-send",
+				},
+			}),
+			"reader",
+			env,
+			{},
+		);
+	let mode = 0;
+	const mock = t.mock.method(
+		globalThis,
+		"fetch",
+		async (url: string, opts: RequestInit) => {
+			assert.equal(
+				url,
+				"https://uploads.mangadex.org/covers/" + id + ".256.jpg",
+			);
+			assert.equal(opts.redirect, "manual");
+			assert(!new Headers(opts.headers).has("cookie"));
+			return new Response(
+				mode === 2
+					? new Uint8Array(524289)
+					: new Uint8Array([255, 216, 255, 1]),
+				{
+					status: mode === 1 ? 302 : 200,
+					headers: { "content-type": mode === 3 ? "text/html" : "image/jpeg" },
+				},
+			);
+		},
+	);
+	assert.equal((await call("?url=foo")).status, 403);
+	assert.equal((await call("", "cross-site")).status, 403);
+	assert.equal(mock.mock.callCount(), 0);
+	assert.equal((await call()).status, 200);
+	for (mode = 1; mode <= 3; mode++) assert.equal((await call()).status, 502);
+	env.DB.db.exec("UPDATE limits SET hits=9999");
+	assert.equal((await call()).status, 429);
+	env.DB.db.close();
+});

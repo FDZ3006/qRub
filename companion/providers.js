@@ -2,7 +2,7 @@ import { read, dexLookup, validDex } from "./dex.js";
 export { dexResult } from "./dex.js";
 // Only anonymous, explicit series pages and UUIDs are eligible for remote checks.
 import { Parser } from "htmlparser2";
-import { readerOrigin } from "../src/transfer.ts";
+import { readerOrigin, readerMatch } from "../src/transfer.ts";
 export function sourceFor(raw, language) {
 	const origin = readerOrigin(raw);
 	if (
@@ -75,6 +75,27 @@ export function pageResult(source, links, cover) {
 			u.href.length > 1500
 		)
 			continue;
+		const family = base.hostname.replace(/^www\./, "");
+		const number = text
+			?.trim()
+			.match(
+				/^(?:ch(?:apter)?\.?)\s*(\d{1,6}(?:\.\d{1,4})?)(?![\d.]|-\d)(?:\s|$)/i,
+			)?.[1];
+		if (family === "flamecomics.xyz" || family === "mgeko.cc") {
+			if (!number) continue;
+			if (
+				family === "flamecomics.xyz"
+					? !/^\/series\/\d+\/[\w-]+\/?$/.test(u.pathname) ||
+						!u.pathname.startsWith(root + "/")
+					: readerMatch([{ links: [source.url] }], u.href)?.chapter !== number
+			)
+				continue;
+			if (latest === undefined || +number > +latest) {
+				latest = number;
+				latestUrl = u.href;
+			}
+			continue;
+		}
 		const m = u.pathname.match(
 			/^(.*)\/(?:ch(?:ap(?:ter)?)?|bab|ep(?:isode)?)[-_/](\d{1,6}(?:\.\d{1,4})?)\/?$/i,
 		);

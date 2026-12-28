@@ -210,6 +210,11 @@ export function sourceChoices(books, title, query = "") {
 			const score = Math.max(
 				...names.map((name) => {
 					if (name === titleKey(title)) return 1;
+					if (
+						/\b(?:novel|novels)\b/.test(titleKey(title)) !==
+						/\b(?:novel|novels)\b/.test(name)
+					)
+						return 0;
 					const tokens = new Set(words(name).filter((word) => word.length > 2));
 					const shared = [...wanted].filter((word) => tokens.has(word)).length;
 					return shared >= 2 ? shared / Math.max(wanted.size, tokens.size) : 0;

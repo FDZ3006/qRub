@@ -1,6 +1,6 @@
 # Source compatibility and chapter updates
 
-QRUB-008 and QRUB-009 share one review flow. This describes the hosted web app and Companion 0.8.1. A source is a link on a specific edition of a library record. A matching title alone cannot establish identity. The web library works without the extension. It can display recorded reports, filter by unread reports or confirmed reading position and open the source. The hosted app can check MangaDex on demand. Other providers require Companion.
+QRUB-008 and QRUB-009 share one review flow. This describes the hosted web app and Companion 0.9.0. A source is a link on a specific edition of a library record. A matching title alone cannot establish identity. The web library works without the extension. It can display recorded reports, filter by unread reports or confirmed reading position and open the source. The hosted app can check MangaDex on demand. Other providers require Companion.
 
 ## Coverage
 
@@ -13,6 +13,11 @@ The table separates tested routes from full site compatibility. Public spot chec
 | Asura | Loaded collection cards and linked artwork | Matching reader route and optional scroll anchor | Synthetic collection and chapter routes only. A challenge blocked the public check |
 | MangaFire | Followed grid and list fixtures, chapter ratios and image references | Match a unique reader slug. Scroll anchors depend on how the site renders pages | Language-specific read links in fixtures. The public HTML shell lacked the dynamic list. Try Check open page when links are visible |
 | MangaDex | Only title UUID links on collection pages, localized metadata and cover relationship | Keep chapter UUID links. No chapter-number inference from a UUID or private reading history | Public API and cover response checked. Pick a translation. Only numeric entries on the matching manga and language in the first ten results qualify |
+| Mgeko | Group reader artwork with the series card. Ignore start links and unread counts | Unique English numeric reader slugs only | Match the slug and chapter label. Hyphenated numbering remains unresolved |
+| WEBTOON | Series list links with numeric title_no. Skip viewer links and episode numbers | No progress inferred | A displayed episode index may differ from the chapter number |
+| Flame Comics | Prefer a series label over a generic image. Match cards across sections | No numeric position from an opaque link | Use labelled chapters under the same series ID |
+| Demonic Scans | Prefer the full link title over carousel statistics | Keep novels separate from their adaptations | Match the chapter parameter and numeric label in the same card during import |
+| Weeb Central, MangaPill, Royal Road | Restrict candidates to series routes. Prefer clean cover labels where appropriate | No progress from ratings or chapter counts | Preview fixtures only for Weeb Central and Royal Road. No guarantee of signed-in collection support |
 
 A URL can still be saved manually when extraction fails. Signed image URLs may expire or stop working after sanitization. Loading a reference needs separate browser consent. Automatic page-number resume, hidden progress, private follow imports and complete coverage of other catalogs are unverified.
 
@@ -48,3 +53,11 @@ The first numeric chapter sets a silent baseline. A higher number creates an uns
 Use a clean checkout and a disposable profile. Run the [Companion build](../COMPANION.md), then `npm run beta`, `npm test`, `npm run extension-test`, `npm run beta-test`, `npm run test:sync` and `node tests/updates-browser.mts` with QRUB_TEST_CHROME pointing to full Chromium. The latter uses intercepted pages and counts notification calls. Native prompts and OS delivery need Windows testing.
 
 For a local paired preview of the web and extension, set QRUB_PREVIEW_PORT=4396 for both `npm run companion` and `npm run preview:sync` after building the web app. The [account fixture](../maintenance/entity-rollout.md) has simulated authentication and an in-memory database. Public checks still require consent. The reserved reader.example links require test responses. Keep the preview package separate from any release. For release use the intended HTTPS origin, verify the ZIP and retest fresh Google authentication with a disposable account. Roll back application and extension together, preserve local exports and leave the entity database in place. No schema change is needed.
+
+## RC verification and thumbnail delivery
+
+Public HTML spot checks cover MangaPill, Demonic Scans, Flame Comics and Mgeko. Synthetic browser fixtures exercise the import patterns above. A cover reference is a link, not proof of successful loading. The preview counts reported chapter numbers separately from usable chapter links.
+
+After per-host permission, the hosted entity client requests supported MangaDex thumbnails through a same-origin image route. It accepts only two UUIDs and a fixed thumbnail format. The upstream host is fixed to uploads.mangadex.org. No user cookies or arbitrary URLs are forwarded. Redirects, non-JPEG responses and images over 512 KiB fail closed. Public thumbnails can be cached for one hour. On misses the service allows 60 requests per account and 150 overall per minute, with 1,800 shared daily. A miss can use three D1 rate counter writes. Keep these within the shared budget alongside edits, cleanup and metadata checks. Original files and full pages are never mirrored. Other enabled cover hosts still receive direct browser requests.
+
+Verify both browser packages with synthetic profiles. For rollback, restore the previous closed-registration Worker version with its assets. Keep the database intact and preserve Standalone data before changing extension versions.

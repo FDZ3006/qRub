@@ -1,4 +1,4 @@
-import { mangaCheck } from "./mangadex.mjs";
+import { mangaCheck, mangaCover } from "./mangadex.mjs";
 import { brandFiles } from "../src/branding.ts";
 import { authenticate, within } from "./auth.mjs";
 import { entities } from "./entities.mjs";
@@ -90,9 +90,12 @@ export default {
 				if (closed && url.pathname === "/sitemap.xml")
 					return new Response(null, { status: 404, headers });
 				if (closed && url.pathname === "/robots.txt")
-					return new Response("User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /entities\nDisallow: /session\nDisallow: /library\n", {
-						headers: { ...headers, "content-type": "text/plain" },
-					});
+					return new Response(
+						"User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /entities\nDisallow: /session\nDisallow: /library\n",
+						{
+							headers: { ...headers, "content-type": "text/plain" },
+						},
+					);
 				if (url.pathname === "/robots.txt")
 					return new Response(
 						"User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /entities\nDisallow: /session\nDisallow: /library\nSitemap: " +
@@ -148,6 +151,10 @@ export default {
 					)
 				: await identity(request, env);
 			if (user instanceof Response) return user;
+			if (url.pathname.startsWith("/dex-cover/"))
+				return user.entities
+					? await mangaCover(request, user.subject, env, headers)
+					: denied;
 			if (url.pathname === "/mangadex") {
 				if (
 					!user.entities ||

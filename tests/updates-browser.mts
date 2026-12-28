@@ -171,6 +171,19 @@ try {
 	}
 	await web.setViewportSize({ width: 1200, height: 850 });
 	const manga = crypto.randomUUID();
+	const file = crypto.randomUUID() + ".jpg.256.jpg";
+	let thumbnails = 0;
+	await web.route("**/dex-cover/**", (route) => {
+		assert.equal(
+			new URL(route.request().url()).pathname,
+			"/dex-cover/" + manga + "/" + file,
+		);
+		thumbnails++;
+		return route.fulfill({
+			contentType: "image/png",
+			body: readFileSync("public/icon128.png"),
+		});
+	});
 	await web.route("**/mangadex", (route) => {
 		assert.equal(route.request().headers()["x-manga-id"], manga);
 		return route.fulfill({
@@ -178,7 +191,7 @@ try {
 				title: "Sea Glass",
 				latest: "91",
 				latestUrl: "https://mangadex.org/chapter/" + crypto.randomUUID(),
-				cover: "https://uploads.mangadex.org/covers/" + manga + "/image.jpg",
+				cover: "https://uploads.mangadex.org/covers/" + manga + "/" + file,
 			},
 		});
 	});
@@ -204,6 +217,12 @@ try {
 	await click(web, "View library");
 	await click(web, "Updates");
 	await web.getByText("Ch. 91", { exact: true }).waitFor();
+	assert.equal(thumbnails, 0);
+	await click(web, "Library");
+	await web.getByRole("button", { name: /Allow cover sources/ }).click();
+	await click(web, "Allow uploads.mangadex.org");
+	await web.waitForSelector('img[src^="/dex-cover/"]');
+	assert(thumbnails > 0);
 	assert.deepEqual(errors, []);
 	console.log(
 		"Follow, scheduled checks, notification deduplication, stop, live web source review, seen state and layout passed",

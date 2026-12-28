@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-rc.1
+
+This pre-release pairs qRub Web with Companion 0.9.0. Choose the **web** extension for the hosted site or **local** for the loopback package. Preserve your extension folder and back up Standalone before replacing files and reloading. A separate folder can create an independent extension profile.
+
+- Review per-source chapter reports, filter unseen updates and compare them with confirmed reading progress. Optional Companion follows and alerts run in the browser.
+- Import more collection layouts, retain WEBTOON title IDs and separate chapter links from series. Search across titles and aliases before linking sources.
+- Use hosted MangaDex checks and opt-in thumbnails. Chapter reports never advance your reading position.
+- Sync per series, review conflicts, export portable backups and manage account data in Settings.
+
+Known limits include changing site layouts, provider restrictions, hidden progress and browser-specific permissions. Verify real bookmarks and cover delivery before replacing your original collection. The hosted rollout keeps existing accounts and registration stays closed. No database migration or reset is needed for this update.
+
 ## 0.6.1
 
 - Delete individual series or review a selection across filtered pages. Search by site hostname in the web app and Companion Standalone.

@@ -114,3 +114,13 @@ export function domains(books: Book[], self: string) {
 	}
 	return counts;
 }
+
+// Only public MangaDex cover identifiers can enter the hosted thumbnail route.
+// The caller must already hold permission for the saved reference's host.
+export function hostedThumbnail(ref: string) {
+	const match =
+		/^https:\/\/(?:uploads\.)?mangadex\.org\/covers\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpg|jpeg|png|webp))(?:\.(?:256|512)\.jpg)?$/i.exec(
+			ref,
+		);
+	return match ? "/dex-cover/" + match[1] + "/" + match[2] + ".256.jpg" : ref;
+}

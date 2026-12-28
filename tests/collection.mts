@@ -55,6 +55,39 @@ try {
 	const base = new URL("index.html", worker.url()).href;
 	let ui = await ctx.newPage();
 	await ui.goto(base + "#import");
+	const globalCards = await ui.evaluate(async () => {
+		const { readCards } = await import("./cards.js");
+		const html = document.createElement("template");
+		html.innerHTML = `
+        <article><a href="https://www.mgeko.cc/reader/en/sun-chapter-1-eng-li/"><img src="https://img.example/sun.jpg">Sun · Ch. 1</a><a href="https://www.mgeko.cc/manga/sun/">Sun</a>
+        <a href="https://www.mgeko.cc/reader/en/sun-chapter-17-eng-li/">Ch. 17</a>
+        <a href="https://www.mgeko.cc/reader/en/sun-chapter-18-5-eng-li/">Ch. 18-5</a></article>
+        <li><a href="https://www.webtoons.com/en/action/moon/list?title_no=123&amp;token=private"><img alt="cover"><span>UP</span><strong class="subj">Moon</strong><em>Name Updated</em></a></li>
+        <a href="https://www.webtoons.com/en/action/moon/viewer?title_no=123&amp;episode_no=2"><img>#2</a>
+        <a href="https://www.royalroad.com/ads"><img alt="Banner ad"></a>
+        <a href="https://www.royalroad.com/fiction/33/river"><img alt="River"></a>
+        <article><a href="https://weebcentral.com/series/ABC/sky"><img alt="Sky cover">Chapter 16.1</a></article>
+        <a href="https://flamecomics.xyz/series/4"><img alt="image"></a>
+        <article><a href="https://flamecomics.xyz/series/4">Lake</a><a href="https://flamecomics.xyz/series/4/abc">Chapter 20</a></article>
+        <a href="https://flamecomics.xyz/series/8"><img alt="image"></a>
+        <article><a title="Wind" href="https://demonicscans.org/manga/Wind"><h1>Wind<div>123456</div></h1></a><a href="https://demonicscans.org/chaptered.php?manga=10&amp;chapter=42.5">Chapter 42.5</a></article>
+        <a href="https://mangapill.com/manga/123/blue"><img alt="Blue Blue"></a>`;
+		return readCards("", html.content).rows;
+	});
+	assert.deepEqual(
+		globalCards.map((r) => r.title),
+		["Sun", "Moon", "River", "Sky", "Lake", "Wind", "Blue"],
+	);
+	assert.equal(globalCards[0].cover, "https://img.example/sun.jpg");
+	assert.equal(globalCards[0].latest, "17");
+	assert.equal(
+		globalCards[1].url,
+		"https://www.webtoons.com/en/action/moon/list?title_no=123",
+	);
+	assert.equal(globalCards[3].latest, "16.1");
+	assert.equal(globalCards[4].latest, "20");
+	assert.equal(globalCards[5].latest, "42.5");
+	assert(globalCards.every((r) => !r.lastRead && !r.position && !r.resume));
 	const synthetic = await ui.evaluate(async () => {
 		const { readCards } = await import("./cards.js");
 		const html = document.createElement("template");

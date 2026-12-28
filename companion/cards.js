@@ -20,7 +20,16 @@ export function readCards(expected, fragment) {
 			if (!/^https?:$/.test(url.protocol) || url.username || url.password)
 				return "";
 			if (image || url.hash !== "#resume") url.hash = "";
-			for (const key of [...url.searchParams.keys()])
+			const webtoon = /^(?:www\.)?webtoons\.com$/i.test(url.hostname);
+			for (const key of [...url.searchParams.keys()]) {
+				if (
+					!image &&
+					webtoon &&
+					key === "title_no" &&
+					/^\d{1,10}$/.test(url.searchParams.get(key)) &&
+					url.searchParams.getAll(key).length === 1
+				)
+					continue;
 				if (
 					!(
 						image
@@ -30,6 +39,7 @@ export function readCards(expected, fragment) {
 					!/^[\w.-]{1,64}$/.test(url.searchParams.get(key))
 				)
 					url.searchParams.delete(key);
+			}
 			return url.href;
 		} catch {
 			return "";
@@ -42,6 +52,27 @@ export function readCards(expected, fragment) {
 	const dexHost = /^(?:www\.)?mangadex\.org$/i;
 	const fireHost = /^(?:www\.)?mangafire\.to$/i;
 	const ikiruHost = /(^|\.)ikiru\.(ws|id|app)$/i;
+	const site = (host) => host.replace(/^www\./, "");
+	function catalog(url) {
+		const path = url.pathname;
+		switch (site(url.hostname)) {
+			case "webtoons.com":
+				return /\/list\/?$/.test(path) && url.searchParams.has("title_no");
+			case "mgeko.cc":
+				return /^\/manga\/[^/]+\/?$/.test(path);
+			case "flamecomics.xyz":
+				return /^\/series\/\d+\/?$/.test(path);
+			case "demonicscans.org":
+				return /^\/(?:manga|novel)\/[^/]+\/?$/.test(path);
+			case "weebcentral.com":
+				return /^\/series\/[\w-]+(?:\/[^/]+)?\/?$/.test(path);
+			case "royalroad.com":
+				return /^\/fiction\/\d+(?:\/[^/]+)?\/?$/.test(path);
+			case "mangapill.com":
+				return /^\/manga\/\d+\/[^/]+\/?$/.test(path);
+		}
+	}
+	const restrictedSite = live && catalog(new URL(location.href)) !== undefined;
 	const groups = new Map(),
 		chapters = [];
 	for (const a of anchors) {
@@ -63,7 +94,21 @@ export function readCards(expected, fragment) {
 		if (live && dexHost.test(location.hostname) && !dex) continue;
 		if (live && fireHost.test(location.hostname) && !fire) continue;
 		if (fire && !/^\/(?:manga|title|read)\//.test(url.pathname)) continue;
-		const series = seriesPath.test(url.pathname) || dex;
+		const host = site(url.hostname);
+		const listed = catalog(url);
+		if (restrictedSite && host !== site(location.hostname)) continue;
+		if (listed === false) {
+			if (
+				(host === "mgeko.cc" && /^\/reader\//.test(url.pathname)) ||
+				(host === "flamecomics.xyz" &&
+					/^\/series\/\d+\/[\w-]+\/?$/.test(url.pathname)) ||
+				(host === "demonicscans.org" && url.pathname === "/chaptered.php")
+			) {
+				chapters.push({ a, href, label });
+			}
+			continue;
+		}
+		const series = listed || seriesPath.test(url.pathname) || dex;
 		if (
 			(!dex && chapterPath.test(url.pathname)) ||
 			url.hash === "#resume" ||
@@ -85,9 +130,15 @@ export function readCards(expected, fragment) {
 			!a.querySelector("h2,h3,h4,img")
 		)
 			continue;
-		const key = dex
-			? url.origin + "/title/" + url.pathname.split("/")[2]
-			: href.replace(/\/$/, "");
+		const key =
+			host === "webtoons.com"
+				? url.origin +
+					url.pathname +
+					"?title_no=" +
+					url.searchParams.get("title_no")
+				: dex
+					? url.origin + "/title/" + url.pathname.split("/")[2]
+					: href.replace(/\/$/, "");
 		if (!groups.has(key)) groups.set(key, { links: [], known });
 		groups.get(key).links.push(a);
 	}
@@ -102,7 +153,12 @@ export function readCards(expected, fragment) {
 	const rows = [],
 		byKey = new Map();
 	for (const [key, { links, known }] of groups) {
+		const catalogPage = catalog(new URL(key));
 		const named =
+			(catalogPage &&
+				links.find((a) => a.closest("h1,h2,h3,h4,h5") && text(a))) ||
+			(catalogPage &&
+				links.find((a) => a.querySelector(".subj,.title,.series-title"))) ||
 			links.find((a) => a.querySelector("h1,h2,h3,h4,h5")) ||
 			links.find((a) => text(a) && !a.querySelector("img")) ||
 			links[0];
@@ -138,7 +194,13 @@ export function readCards(expected, fragment) {
 						v?.includes("/covers/"),
 					),
 				) || images[0]
-			: links.find((a) => a.querySelector("img"))?.querySelector("img") ||
+			: (site(host) === "flamecomics.xyz" &&
+					links
+						.map((a) => a.querySelector("img"))
+						.find(
+							(el) => el && !el.getAttribute("src")?.includes("/carousel/"),
+						)) ||
+				links.find((a) => a.querySelector("img"))?.querySelector("img") ||
 				card.querySelector("img");
 		// A MangaDex title link can wrap both a language icon and the name.
 		// Rank explicit series labels across links sharing the UUID, not the first image.
@@ -191,6 +253,40 @@ export function readCards(expected, fragment) {
 			if (rows.length > 500) return { error: "limit" };
 			continue;
 		}
+		const family = site(host);
+		const alt = img
+			?.getAttribute("alt")
+			?.trim()
+			.replace(/\s+cover$/i, "")
+			.replace(/^(.*?)\s+\1$/u, "$1");
+		const label = links
+			.map((a) => text(a))
+			.find(
+				(v) =>
+					v &&
+					!/^(?:image|all chapters|start reading|read now|cover)$/i.test(v) &&
+					!/\.\.\.|…/.test(v),
+			);
+		const heading =
+			text(named.querySelector(".subj,.title,.series-title,h1,h2,h3,h4,h5")) ||
+			named.getAttribute("title")?.trim() ||
+			named.getAttribute("aria-label")?.trim();
+		const cleanAlt =
+			alt && !/^(?:image|cover|banner ad|logo)$/i.test(alt) ? alt : "";
+		const catalogTitle =
+			catalogPage &&
+			((family === "demonicscans.org" && named.getAttribute("title")?.trim()) ||
+				(family === "mangapill.com" && cleanAlt) ||
+				(family === "weebcentral.com" && cleanAlt) ||
+				(family === "webtoons.com" &&
+					(text(named.querySelector(".subj,.title,.subject,.name,strong")) ||
+						text(named.querySelector(".info > p:first-child")) ||
+						cleanAlt)) ||
+				(heading &&
+					!/…|\.\.\.|^(image|all chapters)$/i.test(heading) &&
+					heading) ||
+				(label && !/\b(?:chapter|episode)\s*\d/i.test(label) && label) ||
+				cleanAlt);
 		const provider = known && (fireHost.test(host) || ikiruHost.test(host));
 		const cardTitle =
 			provider &&
@@ -212,15 +308,20 @@ export function readCards(expected, fragment) {
 					),
 				));
 		const title =
+			catalogTitle ||
 			cardTitle ||
 			text(named.querySelector("h1,h2,h3,h4,h5")) ||
 			named.getAttribute("title")?.trim() ||
 			named.getAttribute("aria-label")?.trim() ||
-			(named.querySelector("img") && img?.getAttribute("alt")?.trim()) ||
+			(named.querySelector("img") && cleanAlt) ||
 			text(named) ||
 			img?.getAttribute("alt")?.trim();
 		if (
 			!title ||
+			/^(?:image|cover|banner ad|advertisement|all chapters|start reading|#\d+|site logo)$/i.test(
+				title,
+			) ||
+			(catalogPage && !catalogTitle) ||
 			title.length > 512 ||
 			/^(?:reading|up to date|latest|continue|next|previous|home|bookmarks?)$/i.test(
 				title,
@@ -238,11 +339,15 @@ export function readCards(expected, fragment) {
 			continue;
 		const row = {
 			title,
-			url: address(named.getAttribute("href")),
+			url:
+				family === "webtoons.com" ? key : address(named.getAttribute("href")),
 			via: live ? "page" : "html",
 			observed: new Date().toISOString(),
 		};
+		if (catalogPage && /…|\.\.\.|\bUpdated$|^UP\s/i.test(title))
+			row.review = true;
 		if (
+			!catalogTitle &&
 			!(provider && cardTitle) &&
 			(!known ||
 				(links.length === 1 &&
@@ -273,6 +378,13 @@ export function readCards(expected, fragment) {
 			),
 		];
 		if (
+			![
+				"mgeko.cc",
+				"webtoons.com",
+				"royalroad.com",
+				"demonicscans.org",
+				"flamecomics.xyz",
+			].includes(family) &&
 			!/Up to Date/i.test(content) &&
 			hints.length === 1 &&
 			!/last read|terakhir dibaca|resume|continue|lanjut|progress|read chapter/i.test(
@@ -280,7 +392,11 @@ export function readCards(expected, fragment) {
 			)
 		)
 			row.latest = hints[0][1];
-		if (/Reading|Sedang Dibaca/i.test(content)) row.status = "Reading";
+		if (
+			!/Start reading/i.test(content) &&
+			/Reading|Sedang Dibaca/i.test(content)
+		)
+			row.status = "Reading";
 		const last = content.match(
 			/(?:Last Read|Terakhir Dibaca)\s*:?\s*(?:Ch(?:apter)?\.?|Bab)?\s*(\d+(?:\.\d+)?)/i,
 		);
@@ -350,6 +466,45 @@ export function readCards(expected, fragment) {
 		if (!row || new URL(key).origin !== new URL(href).origin) continue;
 		const path = new URL(href).pathname;
 		const series = new URL(key);
+		const host = site(series.hostname);
+		if (["mgeko.cc", "flamecomics.xyz", "demonicscans.org"].includes(host)) {
+			const link = new URL(href);
+			const slug = series.pathname.split("/")[2];
+			const chapter = label.match(
+				/^(?:chapter|ch\.?)\s*(\d{1,6}(?:\.\d{1,4})?)(?![\d.]|[-–]\d)(?:\s|$)/i,
+			)?.[1];
+			if (
+				host === "mgeko.cc" &&
+				!path.startsWith("/reader/en/" + slug + "-chapter-")
+			)
+				continue;
+			if (host === "mgeko.cc" && a.querySelector("img")) {
+				const img = a.querySelector("img");
+				const cover = address(img.dataset.src || img.getAttribute("src"), true);
+				if (!row.cover && cover) row.cover = cover;
+				continue;
+			}
+			if (!chapter || /resume|continue|start reading|last read/i.test(label))
+				continue;
+			if (
+				host === "mgeko.cc" &&
+				!path.startsWith("/reader/en/" + slug + "-chapter-" + chapter + "-")
+			)
+				continue;
+			if (host === "flamecomics.xyz" && !path.startsWith(series.pathname + "/"))
+				continue;
+			if (
+				host === "demonicscans.org" &&
+				(!/^\d+$/.test(link.searchParams.get("manga")) ||
+					link.searchParams.get("chapter") !== chapter)
+			)
+				continue;
+			if (!row.latest || +chapter > +row.latest) {
+				row.latest = chapter;
+				row.latestUrl = href;
+			}
+			continue;
+		}
 		const ikiru =
 			ikiruHost.test(series.hostname) &&
 			path.startsWith(
