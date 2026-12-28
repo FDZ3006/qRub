@@ -1670,7 +1670,7 @@ aside a:hover {
 button.deleteFinal { background: #ab2929; color: white; }
 
 html[data-paused] #root {
-	display: none !important;
+	display: none;
 }
 .feedback .error {
 	overflow-wrap: anywhere;

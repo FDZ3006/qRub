@@ -7,6 +7,7 @@ export let accountEmail = "";
 export let authMode = "";
 export let profile = "";
 export let run: ReturnType<typeof browserStore>;
+export let verifySession: () => Promise<void>;
 export let media = (id: string) => "/media/" + id;
 export function notifyLogout() {
 	localStorage.setItem("qrub-logout", crypto.randomUUID());
@@ -52,7 +53,15 @@ export async function start() {
 		button.onclick = () => location.reload();
 		document.body.replaceChildren(button);
 	};
-	async function authorize() {
+	let inFlight: Promise<void> | undefined;
+	function authorize() {
+		// Only concurrent callers share the lookup. No successful result survives it.
+		inFlight ??= verifyIdentity().finally(() => {
+			inFlight = undefined;
+		});
+		return inFlight;
+	}
+	async function verifyIdentity() {
 		try {
 			if (locked || (expiry && Date.now() >= expiry)) throw Error();
 			const res = await fetch("/session", {
@@ -70,7 +79,7 @@ export async function start() {
 				!/^[a-f0-9]{64}$/.test(subject) ||
 				!Number.isSafeInteger(expires) ||
 				expires <= Date.now() ||
-				(profile && profile !== subject)
+				(profile && (profile !== subject || enabled !== (sync === true)))
 			)
 				throw Error();
 			resume();
@@ -122,7 +131,7 @@ export async function start() {
 		if (!locked && !document.hidden) authorize().catch(() => {});
 	};
 	setInterval(verify, 60000);
-	document.addEventListener("visibilitychange", verify);
+	verifySession = authorize;
 	window.addEventListener("pageshow", (e) => {
 		if (e.persisted) location.reload();
 	});

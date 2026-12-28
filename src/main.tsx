@@ -10,6 +10,7 @@ import {
 	media,
 	run,
 	start,
+	verifySession,
 	profile,
 	demo,
 	authMode,
@@ -568,7 +569,18 @@ function App() {
 		};
 		load();
 		if (beta || location.port === "4285" || location.port === "4286") {
-			window.addEventListener("focus", load);
+			// Browsers often emit visibilitychange and focus together.
+			let timer = 0;
+			const foreground = () => {
+				if (document.hidden) return;
+				clearTimeout(timer);
+				timer = window.setTimeout(() => {
+					if (beta && guard.current) verifySession().catch(() => {});
+					else load();
+				}, 30);
+			};
+			window.addEventListener("focus", foreground);
+			if (beta) document.addEventListener("visibilitychange", foreground);
 			const incoming = () => {
 				refresh()
 					.then(() => {
@@ -583,7 +595,9 @@ function App() {
 			};
 			window.addEventListener("qrub-review", incoming);
 			return () => {
-				window.removeEventListener("focus", load);
+				clearTimeout(timer);
+				window.removeEventListener("focus", foreground);
+				document.removeEventListener("visibilitychange", foreground);
 				window.removeEventListener("qrub-review", incoming);
 			};
 		}

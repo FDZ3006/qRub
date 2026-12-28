@@ -1,5 +1,4 @@
 import { check } from "./state.ts";
-
 import { limits, prepareSnapshot, usage } from "./snapshot.ts";
 
 export function account(subject: string, lock?: () => void) {
@@ -33,7 +32,7 @@ export function account(subject: string, lock?: () => void) {
 		async head() {
 			return (await request("HEAD")).tag;
 		},
-		async read() {
+		async read(): Promise<Snapshot> {
 			const { tag, r } = await request("GET");
 			check(tag, "conflict");
 			const encoded = await r.text();
@@ -73,3 +72,5 @@ export function account(subject: string, lock?: () => void) {
 		},
 	};
 }
+
+export type Snapshot = { tag: string; text: string; percent: number };

@@ -49,6 +49,9 @@ try {
 	seed();
 	const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 	page.setDefaultTimeout(5000);
+	let expire = false;
+	let dropReceipt = false;
+	let failHead = false;
 	let subject = owner,
 		failure = 0,
 		offline = false;
@@ -63,11 +66,17 @@ try {
 			return offline
 				? route.abort()
 				: route.fulfill({
-						json: { subject, sync: true, expires: Date.now() + 600000 },
+						json: {
+							subject,
+							sync: true,
+							expires: Date.now() + (expire ? -1 : 600000),
+						},
 					});
 		}
 		if (req.url() !== origin + "/library") return route.continue();
 		calls.push(req.method());
+		if (failHead && req.method() === "HEAD")
+			return route.fulfill({ status: 503 });
 		if (failure && req.method() === "PUT")
 			return route.fulfill({ status: failure });
 		const body = req.postDataBuffer() ?? undefined;
@@ -84,6 +93,10 @@ try {
 			subject,
 			{},
 		);
+		if (dropReceipt && req.method() === "PUT") {
+			dropReceipt = false;
+			return route.abort();
+		}
 		await route.fulfill({
 			status: response.status,
 			headers: Object.fromEntries(response.headers),
@@ -99,6 +112,34 @@ try {
 		page.getByText("First Moon", { exact: true }).first().waitFor();
 	await page.goto(origin);
 	await ready();
+	assert.deepEqual(
+		calls.filter((v) => v !== "session"),
+		["HEAD", "GET"],
+	);
+	calls.length = 0;
+	const unchanged = page.waitForResponse(
+		(r) => r.request().method() === "HEAD",
+	);
+	await page.evaluate(() => {
+		document.dispatchEvent(new Event("visibilitychange"));
+		window.dispatchEvent(new Event("focus"));
+	});
+	await unchanged;
+	await page.waitForTimeout(100);
+	assert.deepEqual(calls, ["session", "HEAD"]);
+	state.books.push(blank("two", "Other device"));
+	seed();
+	calls.length = 0;
+	await focus();
+	await page.getByText("Other device", { exact: true }).first().waitFor();
+	assert.deepEqual(calls, ["session", "HEAD", "GET"]);
+	state.books.pop();
+	seed();
+	await focus();
+	await page
+		.getByText("Other device", { exact: true })
+		.first()
+		.waitFor({ state: "hidden" });
 	await button("Quick save").click();
 	await title.fill("달 🌙");
 	failure = 413;
@@ -128,17 +169,54 @@ try {
 	await title.waitFor();
 	assert.equal(await title.inputValue(), "달 🌙");
 	failure = 0;
+	calls.length = 0;
 	await button("Retry").click();
 	await page.getByText("달 🌙", { exact: true }).first().waitFor();
 	assert.equal(read().books.length, 2);
+	assert.deepEqual(
+		calls.filter((c) => c !== "session"),
+		["PUT", "HEAD"],
+	);
 	await page.reload();
 	await ready();
 	await button("Quick save").click();
+	await title.fill("Lost receipt");
+	dropReceipt = true;
+	await button("Save").click();
+	await page.getByText(/Connection interrupted/).waitFor();
+	assert.equal(read().books.length, 3);
+	await button("Retry").click();
+	await page.getByText(/Changes detected/).waitFor();
+	assert.equal(read().books.length, 3);
+	await page.reload();
+	await ready();
+	await page.getByText("Lost receipt", { exact: true }).first().waitFor();
+	await button("Quick save").click();
+	await title.fill("Confirmed edit");
+	failHead = true;
+	await button("Save").click();
+	await page.getByText(/Save accepted/).waitFor();
+	assert.equal(await button("Retry").count(), 0);
+	assert.equal(read().books.length, 4);
+	failHead = false;
+	calls.length = 0;
+	await button("Refresh library").click();
+	await page.getByText("Confirmed edit", { exact: true }).first().waitFor();
+	assert.ok(!calls.includes("PUT"));
+	await button("Quick save").click();
 	await title.fill("Draft two");
-	failure = 409;
+	// A real competing write after the form opened must win.
+	state.books.push(blank("winner", "Other winner"));
+	seed();
 	await button("Save").click();
 	await page.getByText(/Changes detected/).waitFor();
 	await button("Refresh library").click();
+	await page
+		.getByText("Other winner", { exact: true })
+		.first()
+		.waitFor({ state: "attached" });
+	assert.equal(read().books[1].title, "Other winner");
+	state.books.pop();
 	assert.equal(await title.inputValue(), "Draft two");
 	assert.equal(read().books.length, 2);
 	subject = "b".repeat(64);
@@ -158,6 +236,34 @@ try {
 	await page.getByText(/exceeds the sync size/).waitFor();
 	assert.ok(!calls.includes("PUT"));
 	assert.equal(read().books.length, 1);
+	// A replaced generation retires the previous draft and editor.
+	state.generation = crypto.randomUUID();
+	seed();
+	await focus();
+	await title.waitFor({ state: "hidden" });
+	assert.equal(await button("Download edit (manual recovery)").count(), 0);
+	db.prepare("DELETE FROM libraries WHERE owner=?").bind(owner).run();
+	calls.length = 0;
+	await focus();
+	await button("Import Companion").waitFor();
+	assert.equal(await page.getByText("First Moon", { exact: true }).count(), 0);
+	assert.ok(!calls.includes("GET") && !calls.includes("PUT"));
+	// Exercise the browser-only quota branch with a disposable IndexedDB.
+	await button("Quick save").click();
+	await title.fill("Quota test");
+	await page.evaluate(() => {
+		const open = indexedDB.open.bind(indexedDB);
+		indexedDB.open = () => {
+			indexedDB.open = open;
+			throw new DOMException("Full", "QuotaExceededError");
+		};
+	});
+	await button("Save").click();
+	await page.getByText(/Browser storage is full/).waitFor();
+	assert.equal(await title.inputValue(), "Quota test");
+	expire = true;
+	await focus();
+	await page.getByText(/Session locked/).waitFor();
 	assert.deepEqual(errors, []);
 	console.log(
 		"PASS draft, retry, transient disconnect, conflict, owner isolation, capacity warning and preflight",
