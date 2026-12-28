@@ -1,10 +1,17 @@
 # Product direction
 
-The goal is to recognize a series, retain uncertainty and return to the correct source and reading position without a permanent browser session. Keep local use simple, with no account required.
+qRub helps readers keep manhwa, manga, and manhua bookmarks across sites and return to the right edition and chapter. Readers can run the local edition without an account. See the [reader guide](../README.md) for available features and the [architecture map](architecture/README.md) for current storage behavior.
 
-See the [private beta plan](BETA.md) for QRUB-005A and QRUB-005B. An isolated standalone trial can proceed alongside local acceptance.
+## Foundation
 
-1. Validate the unpacked Companion on Windows Chrome and Opera GX. Review paste diagnostics, permissions, queue recovery, accessible controls and real cover rights. Rehearse schema migration and legacy reconciliation before considering a personal switch.
-2. Evaluate permitted official exports, additional reader adapters, richer matching suggestions, OCR and visual review. Require independent evidence for links, editions and artwork retention. Preserve manual locks and provider boundaries.
-3. Evaluate an optional cloud edition with D1, per-user backup, identity revocation, media rights, operator visibility, recovery and zero-cost limits. Keep local mode independent.
-4. Consider a hosted sync beta only after isolation, server authorization, disclosure, export, deletion, backup and onboarding are verified. Distribution, hosting and public release remain separate decisions.
+- **Baseline and recovery.** Repeat the [snapshot measurement](development/baseline.md) and [recovery checks](maintenance/recovery.md) before changing storage. Next, make size limits visible before a failed save and preserve pending work after an error.
+- **Reads and refresh.** Measure redundant requests during focus and edits. An unchanged revision should allow a lighter refresh while still detecting expiry, owner changes and deletion.
+- **Sync design.** Evaluate per-series changes against the current [whole-library decision](decisions/001-library-authority.md). Require old-format recovery, conflict handling and rollback before considering migration.
+
+## Further exploration
+
+- Extend coverage for collection pages and readers with synthetic examples. Keep source, edition, rating, observed chapter and actual progress separate. Verify real permission prompts and resume behavior on Windows Chrome and Opera GX.
+- Explore an optional Windows client for offline metadata and scheduled backups once the recovery contract is stable. The web and extension should stay usable independently.
+- Check how new readers find qRub and choose between the local and hosted editions. Keep the [existing identity](brand/README.md).
+
+These are planning goals. Changes to hosting, data formats and release channels require separate review.

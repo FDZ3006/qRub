@@ -1,4 +1,4 @@
-# Daily use
+# Daily use of the personal SQLite edition
 
 ## Import Companion into the personal candidate
 

@@ -4,7 +4,7 @@ This is an unpacked Manifest V3 test build. Use an isolated test profile. The st
 
 ## Transfer to the browser beta
 
-Use a separate browser profile and leave the extension in Standalone. Use Import this page on each collection page and confirm the intended items on device. Open the [beta library](BETA.md) at its root, then click the toolbar icon. Choose saved series, check the destination origin and transfer code in web Settings → Companion, and send up to 200 at a time. Close the popup and use Review on Home to inspect changes before saving. The extension keeps its copy. Later edits do not sync. The demo does not accept this transfer. The default ZIP targets the local preview only. The release ZIP pins the approved HTTPS origin. Neither adds permanent access to the beta host.
+Use a separate browser profile and leave the extension in Standalone. Use Import this page on each collection page and confirm the intended items on device. Open the [beta library](BETA.md) at its root, then click the toolbar icon. Choose saved series, check the destination origin and transfer code in web Settings → Companion, and send up to 200 at a time. Close the popup and use Review on Home to inspect changes before saving. The extension keeps its copy. Later edits do not sync. The demo does not accept this transfer. The local ZIP in GitHub Releases targets localhost. The ZIP downloaded from the hosted app pins its HTTPS origin. Neither adds permanent access to the beta host.
 
 ## Install and recover
 

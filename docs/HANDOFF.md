@@ -1,4 +1,6 @@
-# Operations and handoff
+# Historical SQLite operations and handoff
+
+These instructions describe specific local worktrees. Do not run these commands to test a browser library, hosted account or extension. For development use [disposable fixtures](DEVELOPMENT_SETUP.md) and the [recovery checklist](maintenance/recovery.md).
 
 ## Candidate and isolation
 

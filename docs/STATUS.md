@@ -1,8 +1,8 @@
 # Current editions
 
-Start with [the reader guide](../README.md). The local archive uses IndexedDB. The hosted edition adds Google authentication and optional D1 sync. Companion 0.6.0 supports individual reader grants. The remaining notes describe earlier local SQLite builds.
+Start with [the reader guide](../README.md). The local archive uses IndexedDB. The hosted edition adds Google authentication and optional D1 sync. The [Companion guide](COMPANION.md) covers individual reader grants. Use the [architecture map](architecture/README.md) to identify the active library and the [roadmap](ROADMAP.md) for proposed changes. The remaining notes describe earlier local SQLite builds.
 
-# Local release status
+# Historical SQLite release status
 
 The SQLite build is described here. See [the browser beta](BETA.md) for the separate IndexedDB build and release checks.
 
@@ -16,7 +16,7 @@ React and TypeScript use a Vite production build behind the same loopback HTTP s
 
 Version 1 uses SQLite user_version, a checked singleton JSON aggregate and a separate content-addressed asset table. Writes take an immediate transaction. The design trades whole-document serialization and history growth for simple atomic recovery at personal scale. State is bounded at 48 MB, 5,000 series and 30,000 history entries. Monitor size as edits accumulate. Split into relational tables before scaling or porting to D1. Keep object storage separate if deployed.
 
-## Current candidate
+## Historical candidate
 
 QRUB-004.2 retains the candidate store and schema. Cover loading is optional and uses a transient server cache. See [daily use](ALPHA.md) and [reader controls](COMPANION.md). See the [private beta decision](BETA.md) for hosted work.
 

@@ -16,6 +16,8 @@ Open [localhost](http://localhost:4287/) or [the demo](http://localhost:4287/dem
 
 ## Code map
 
+Start with the [architecture and data flow](docs/architecture/README.md). For changes to stored records, read the [library decision](docs/decisions/001-library-authority.md) and [recovery checks](docs/maintenance/recovery.md) first. Compare changes to sync traffic with the [synthetic baseline](docs/development/baseline.md).
+
 | Path | Responsibility |
 | --- | --- |
 | src | React UI, shared validation, import review, cover consent and browser storage |

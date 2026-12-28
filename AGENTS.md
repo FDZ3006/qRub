@@ -8,4 +8,4 @@ Treat the approved product direction and DESIGN.md when available as visual auth
 
 Use the production build and loopback server for application checks. Run npm run typecheck, npm run lint, npm test, npm run build and npm run browser. Keep tests on disposable profiles. Never enable online discovery on a personal library for QA. See docs/HANDOFF.md before import or replacement.
 
-Start with docs/STATUS.md and docs/HANDOFF.md. See docs/COMPANION.md for the MV3 build and isolated tests. Never rebuild a served checkout. Keep browser grants opt-in and test against synthetic content only.
+See docs/architecture/README.md for current storage boundaries and test coverage. Start with docs/STATUS.md and docs/HANDOFF.md. See docs/COMPANION.md for the MV3 build and isolated tests. Never rebuild a served checkout. Keep browser grants opt-in and test against synthetic content only.
