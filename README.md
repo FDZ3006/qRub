@@ -6,17 +6,13 @@
 
 <p align="center">Keep track of what you’re reading and pick up where you left off across different sites.</p>
 
-## Why I built qRub
+## A bit of background
 
-I’m [FDZ3006](https://github.com/FDZ3006). I’ve worked on bioinformatics projects using Python and machine learning, and in my spare time I read manga, manhwa and web novels.
+Hi, I'm Fajar (FDZ3006), a bioinformatics undergraduate at IPB University. Most of my programming experience comes from academic and personal projects involving Python, data analysis, and machine learning.
 
-My bookmarks were scattered across several reading sites. One thought kept nagging at me. If I opened one of those sites tomorrow and my bookmarks were gone, how would I get them back? I wanted a copy of my reading list that I could back up and restore myself, even if the site disappeared.
+In my free time, I enjoy reading manga, manhwa, and web novels. Over time, I've accumulated quite a few bookmarks across different websites, along with dozens of browser tabs that I intentionally leave open to keep track of what I'm reading. I wanted to organize everything in one place and have my own backup in case I ever lost access to any of those sites.
 
-There was also the everyday struggle of picking up a series again. After a break, I’d recognize the cover but forget which site I’d been reading on or where I’d stopped. Even when I found the right chapter, I still had to figure out whether I’d finished it or just opened it.
-
-I wanted one shelf on my computer where I could recognize a series by its cover, find it under a different title and jump back to the exact link I’d saved. That’s why opening a chapter in qRub never marks it as read.
-
-I still build qRub primarily for myself. When I wanted a friend to try it, I realized their reading sites and habits might be different from mine. I decided to share the code and document how to run it locally in case it helps someone else, too. If you try it, I’d love to hear where it fits your routine and where it gets in the way.
+I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. I eventually decided to make the project public and document it here in case anyone else finds it useful.
 
 [Download the local edition](https://github.com/FDZ3006/qrub/releases/download/v0.6.1/qRub-Local-0.6.1.zip) · [Send feedback](https://github.com/FDZ3006/qrub/issues/new/choose) · [Developer guide](CONTRIBUTING.md)
 
