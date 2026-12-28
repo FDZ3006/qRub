@@ -38,6 +38,7 @@ function resetPreferences() {
 		localStorage.removeItem(key);
 	for (const key of Object.keys(localStorage))
 		if (key.startsWith(`qrub-covers:${profile}:`)) localStorage.removeItem(key);
+	localStorage.removeItem("qrub-appearance:" + profile);
 	sessionStorage.removeItem("qrub-open-covers");
 }
 export function DataPrivacy({
@@ -67,8 +68,8 @@ export function DataPrivacy({
 			"RESET",
 			t("Start fresh", "Mulai dari awal"),
 			t(
-				"Clear the library and reset preferences on this device. Keep your account.",
-				"Kosongkan koleksi dan atur ulang preferensi perangkat ini. Akun tetap aktif.",
+				"Clear the library and reset shared appearance and preferences on this device. Keep your account.",
+				"Kosongkan koleksi dan atur ulang tampilan bersama serta preferensi perangkat ini. Akun tetap aktif.",
 			),
 		],
 		[
@@ -125,6 +126,9 @@ export function DataPrivacy({
 				revision: data.storageRevision,
 				browserRevision: independent?.revision,
 			})) as { complete: boolean };
+			localStorage.removeItem(
+				"qrub-releases:" + profile + ":" + data.generation,
+			);
 			if (choice !== "clear") resetPreferences();
 			if (choice === "delete") {
 				localStorage.removeItem(`qrub-storage:${profile}:library`);

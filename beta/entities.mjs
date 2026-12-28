@@ -1,3 +1,4 @@
+import { appearance } from "../src/sync/preferences.ts";
 import { z } from "zod";
 import { replica } from "../src/sync/engine.ts";
 import { plan } from "../src/sync/recovery.ts";
@@ -74,7 +75,7 @@ async function bootstrap(db, identity, source) {
 async function head(db, { owner, session }) {
 	const sql = sqlFor(db);
 	const row = await sql(
-		`SELECT r.epoch,r.seq,r.floor,r.titles,r.history,r.extra,r.base_revision,
+		`SELECT r.epoch,r.seq,r.floor,r.titles,r.history,r.extra,r.preferences,r.base_revision,
  CAST(f.bytes/140000 AS INTEGER) AS percent FROM roots r JOIN sessions USING(owner)
  JOIN footprint f USING(owner) WHERE r.owner=? AND sessions.digest=?
  AND NOT EXISTS(SELECT 1 FROM staging WHERE owner=r.owner)
@@ -457,6 +458,28 @@ export async function entities(request, db, user, headers) {
 		)
 			return reply(429);
 		const input = await request.json();
+		if (input.action === "preferences") {
+			const value = json(appearance.parse(input.value));
+			check(
+				typeof input.previous === "string" &&
+					input.previous.length <= 1024 &&
+					typeof input.epoch === "string" &&
+					input.epoch.length <= 128,
+			);
+			const [, updated] = await db.batch([
+				reserve(db, 3, identity),
+				sql(
+					"UPDATE roots SET preferences=? WHERE owner=? AND epoch=? AND preferences=? AND NOT EXISTS(SELECT 1 FROM staging WHERE owner=?)",
+					value,
+					owner,
+					input.epoch,
+					input.previous,
+					owner,
+				),
+			]);
+			check(updated.meta.changes === 1, "conflict");
+			return reply(200, {});
+		}
 		if (input.action === "enable")
 			return reply(200, await bootstrap(db, identity, input.source));
 		if (["clear", "fresh", "delete"].includes(input.action)) {

@@ -1,6 +1,8 @@
 # QRUB-007.4 · Integrated sync trial and recovery
 
-Production remains on snapshots. No SQL, credentials, hosted login or paid service is needed for this trial. The candidate uses the [per-series decision](../decisions/003-entity-authority.md). Never run the experimental schema on a hosted database.
+The hosted service uses entity sync. This procedure runs independently of production. No SQL, credentials, hosted login or paid service is needed for this trial. The candidate uses the [per-series decision](../decisions/003-entity-authority.md). Never run the experimental schema on a hosted database.
+
+The localhost provider simulates a fresh Google authentication. For live verification, check that the OAuth client has the [Google authentication time claim](https://developers.google.com/identity/openid-connect/openid-connect) enabled. A missing time, a stale login, a different subject and a changed session or library have separate failure messages. No deletion happens on callback. Never share callback URLs or tokens. Use a disposable account for any hosted deletion test.
 
 ## Try it on loopback
 
@@ -12,11 +14,11 @@ npm run test:sync
 npm run preview:sync
 ```
 
-Open [localhost:4394](http://localhost:4394/) in a disposable profile and choose **Open test account**. The preview serves the built site through the bundled Worker. It substitutes an in-memory SQLite D1 adapter and locally signed synthetic Google responses. No real Google account is involved, including when the button says **Verify with Google**. The server binds IPv4 loopback, checks the host and origin, and blocks outbound provider requests. Use fictional input only. Stop with Ctrl+C before rebuilding. A restart creates a new server identity and four sample series. Browser storage can persist until the disposable profile is removed.
+Set `QRUB_PREVIEW_PORT` to use a separate loopback port. By default open [localhost:4394](http://localhost:4394/) in a disposable profile and choose **Open test account**. The preview serves the built site through the bundled Worker. It substitutes an in-memory SQLite D1 adapter and locally signed synthetic Google responses. No real Google account is involved, including when the button says **Verify with Google**. The server binds IPv4 loopback, checks the host and origin, and blocks outbound provider requests. Use fictional input only. Stop with Ctrl+C before rebuilding. A restart creates a new server identity and four sample series. Browser storage can persist until the disposable profile is removed.
 
 1. Open a second independent browser context. Edit different titles, then return to the first tab. Try conflicting edits to a single series. Download an unconfirmed change before discarding it. An ordinary backup covers confirmed data only.
 2. Test an upload, a title import and a portable download. In **Settings → Data & Privacy**, try an incorrect phrase or cancel. Check the account and copy shown. Resolve pending imports and queued changes first.
-3. **Clear library** requires CLEAR and removes the selected library, including archives, progress, history, metadata and uploads. Display preferences remain. Image grants are scoped to the previous generation. **Start fresh** requires RESET and also restores device defaults for layout, folds, view, scrolling, motion, language, theme and image permissions. Account sync stays connected. Device preferences on other devices remain local.
+3. **Clear library** requires CLEAR and removes the selected library, including archives, progress, history, metadata and uploads. Display preferences remain. Image grants are scoped to the previous generation. **Start fresh** requires RESET and also restores device defaults for layout, folds, view, scrolling, motion, language, theme and image permissions. Account sync stays connected. Shared appearance resets on other synced browsers when they refresh. Device-only options stay local.
 4. **Delete account** requires reauthentication, then DELETE. It revokes all qRub sessions and removes the account, server data and this account's local browser records here. Download the independent browser copy separately if present. Google, saved downloads, other devices, Standalone and historical SQLite remain outside this action. A new registration gets a new owner and an empty browser library.
 5. To simulate interruption, take the second editor offline before saving. Clear the synced library on the first device. Reconnect and reload the second. The retired command must remain unsent.
 

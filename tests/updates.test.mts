@@ -1,0 +1,248 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { sourceFor, parsePage, dexResult } from "../companion/providers.js";
+import { combine, selection, prune } from "../companion/updates.js";
+import { readerMatch } from "../src/transfer.ts";
+import { releases } from "../src/releases.ts";
+import { Review, Draft } from "../src/sync/draft.ts";
+import { seed } from "./sync-fixture.mts";
+
+test("chapter routes stay within the source, edition and series", () => {
+	for (const raw of [
+		"http://example.org/series/foo",
+		"https://localhost/series/foo",
+		"https://127.0.0.1/manga/test",
+		"https://example.org/title/story?token=secret",
+		"https://example.org/user/stories",
+		"https://mangadex.org/title/not-a-uuid",
+	])
+		assert.equal(sourceFor(raw, "en"), undefined);
+	for (const [url, path] of [
+		["https://v1.ikiru.ws/manga/moon", "/series/moon/chapter/23.5"],
+		["https://mangafire.to/manga/moon.xyz", "/read/moon.xyz/en/chapter-23.5"],
+		["https://asurascans.com/comics/moon", "/comics/moon/chapter/23.5"],
+		["https://reader.example/series/moon", "/series/moon/episode-23.5"],
+	]) {
+		const source = sourceFor(url, "en");
+		const html =
+			'<script>Chapter 999</script><span>9.7/10</span><a href="/series/another/chapter/99">Ch. 99</a><a href="/read/moon.xyz/id/chapter-81">Ch. 81</a>';
+		assert.equal(parsePage(source, html).latest, undefined);
+		const result = parsePage(
+			source,
+			html +
+				'<a href="' +
+				path +
+				'">Ch. 23.5</a><a href="' +
+				path.replace("23.5", "94") +
+				'">Ch. 12</a>',
+		);
+		assert.equal(result.latest, "23.5");
+		assert.equal(
+			readerMatch([{ links: [url] }], result.latestUrl)?.chapter,
+			"23.5",
+		);
+		assert.equal(
+			readerMatch([{ links: [url] }, { links: [url] }], result.latestUrl),
+			undefined,
+		);
+	}
+});
+test("MangaDex matches exact UUID, translation and cover without guessing from the title", () => {
+	const id = crypto.randomUUID(),
+		other = crypto.randomUUID();
+	const source = sourceFor("https://mangadex.org/title/" + id + "/moon", "id");
+	const metadata = {
+		data: {
+			id,
+			attributes: { title: { en: "Moon" } },
+			relationships: [
+				{ type: "cover_art", attributes: { fileName: "cover.png" } },
+			],
+		},
+	};
+	const row = (language: string, chapter: string, series = id) => ({
+		id: crypto.randomUUID(),
+		type: "chapter",
+		relationships: [{ type: "manga", id: series }],
+		attributes: { translatedLanguage: language, chapter },
+	});
+	const chosen = row("id", "10.5");
+	const result = dexResult(source, metadata, {
+		data: [row("en", "91"), row("id", "15", other), row("id", "Extra"), chosen],
+	});
+	assert.equal(result.latest, "10.5");
+	assert.equal(result.latestUrl, "https://mangadex.org/chapter/" + chosen.id);
+	assert.equal(
+		result.cover,
+		"https://uploads.mangadex.org/covers/" + id + "/cover.png.256.jpg",
+	);
+	assert.equal(dexResult(source, metadata, { data: [] }).latest, undefined);
+	assert.throws(() =>
+		dexResult(
+			sourceFor("https://mangadex.org/title/" + other, "id"),
+			metadata,
+			{ data: [] },
+		),
+	);
+});
+test("follow uses a silent baseline, monotone observations and removal fences", () => {
+	const baseline = combine(
+		{ id: "1", url: "https://reader.example/manga/a" },
+		{ latest: "20" },
+		1,
+	);
+	assert(!baseline.unseen);
+	const next = combine(baseline, { latest: "21.5" }, 2);
+	assert(next.unseen);
+	assert.equal(combine(next, { latest: "21.50" }, 3).changed, 2);
+	assert.equal(combine(next, { latest: "12" }, 4).latest, "21.5");
+	const bucket = { watches: [next], books: [] };
+	prune(bucket);
+	assert.deepEqual(bucket.watches, []);
+});
+test("approved update feeds retain progress and support undo without duplicating a series", async () => {
+	const data = seed(1, 2),
+		book = data.state.books[0],
+		position = book.position,
+		src = book.sources[0];
+	const review = new Review(new Draft(data)),
+		generation = data.state.generation;
+	const row = selection(
+		{
+			id: "book1",
+			url: src.url,
+			title: book.title,
+			edition: src.edition,
+			links: [src.url],
+			anchors: [],
+		},
+		{
+			checked: Date.now(),
+			language: "en",
+			latest: "42",
+			latestUrl: src.url + "/chapter/42",
+		},
+	);
+	const preview = await review.handle({
+		op: "preview",
+		generation,
+		data: {
+			format: "qrub-1",
+			profile: "local",
+			books: [row],
+			inbox: [],
+			queue: [],
+		},
+	});
+	assert.equal(preview.rows[0].kind, "update");
+	const applied = await review.handle({
+		op: "apply",
+		token: preview.token,
+		generation,
+		decisions: {},
+	});
+	assert.equal(data.state.books.length, 1);
+	assert.equal(book.position, position);
+	const [report] = releases(data.state.books);
+	assert.equal(report.latest, "42");
+	assert.equal(report.ahead, true);
+	await review.handle({ op: "undo", generation, token: applied.token });
+	assert.notEqual(releases(data.state.books)[0].latest, "42");
+});
+test("a web report cannot recreate a cleared or replaced title", async () => {
+	const data = seed(1, 0),
+		book = data.state.books[0],
+		source = book.sources[0];
+	const review = new Review(new Draft(data));
+	const row = {
+		id: crypto.randomUUID(),
+		url: source.url,
+		links: [source.url],
+		anchors: [],
+		title: book.title,
+		edition: source.edition,
+		latest: "40",
+		via: "web:updates",
+	};
+	const preview = await review.handle({
+		op: "preview",
+		generation: data.state.generation,
+		data: {
+			format: "qrub-1",
+			profile: "local",
+			books: [row],
+			inbox: [],
+			queue: [],
+		},
+	});
+	assert.equal(preview.rows[0].blocked, true);
+	data.state.books = [];
+	assert.equal(review.review().rows[0].blocked, true);
+});
+
+test("reviewed MangaDex reports preserve progress, separate translations and ignore repeat timestamps", async () => {
+	const data = seed(1, 1),
+		book = data.state.books[0],
+		source = book.sources[0];
+	const url = "https://mangadex.org/title/" + crypto.randomUUID();
+	source.url = url;
+	source.name = source.edition = book.scope = book.latestScope = "mangadex.org";
+	const position = book.position;
+	const review = new Review(new Draft(data)),
+		generation = data.state.generation;
+	const row = {
+		id: book.id,
+		url,
+		links: [url],
+		anchors: [],
+		title: book.title,
+		edition: source.edition,
+		cover:
+			"https://uploads.mangadex.org/covers/" +
+			url.split("/").at(-1) +
+			"/image.png.256.jpg",
+		latestUrl: "https://mangadex.org/chapter/" + crypto.randomUUID(),
+		latest: "150",
+		via: "web:updates:en",
+		observed: new Date().toISOString(),
+	};
+	const draft = () =>
+		review.handle({
+			op: "preview",
+			generation,
+			data: {
+				format: "qrub-1",
+				profile: "local",
+				books: [row],
+				inbox: [],
+				queue: [],
+			},
+		});
+	for (const lang of ["en", "id"]) {
+		if (lang === "id") {
+			row.via = "web:updates:id";
+			row.latest = "89";
+			row.latestUrl = "https://mangadex.org/chapter/" + crypto.randomUUID();
+		}
+		const preview = await draft();
+		assert.equal(preview.rows[0].kind, "update");
+		await review.handle({
+			op: "apply",
+			generation,
+			token: preview.token,
+			decisions: {},
+		});
+		row.observed = new Date(Date.now() + 3000).toISOString();
+		const repeat = await draft();
+		assert.equal(repeat.rows[0].kind, "same");
+		await review.handle({ op: "drop", generation, token: repeat.token });
+	}
+	assert.equal(book.position, position);
+	assert.equal(book.cover.ref, row.cover);
+	const reports = releases(data.state.books);
+	assert.deepEqual(reports.map((r) => r.language + ":" + r.latest).sort(), [
+		"en:150",
+		"id:89",
+	]);
+	assert(reports.every((r) => !r.ahead));
+});

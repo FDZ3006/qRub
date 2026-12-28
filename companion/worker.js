@@ -1,3 +1,4 @@
+import { prune, updates } from "./updates.js";
 import { readCards } from "./cards.js";
 import { draft, mergeDraft, safeCandidate } from "./import.js";
 import {
@@ -27,6 +28,7 @@ const check = (ok, reason = "invalid") => {
 const storage = chrome.storage.local;
 const protect = storage.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
 async function save(s) {
+	prune(s.local);
 	try {
 		await storage.set({ state: s });
 	} catch {
@@ -354,6 +356,7 @@ async function tracker(s, m, sender) {
 			},
 			restore: b.restore || "ask",
 			lang: s.lang,
+
 			url,
 			session: b.smart,
 		};
@@ -473,7 +476,27 @@ function backup(s) {
 		queue: b.queue,
 	};
 }
+const releases = updates(serial, save);
 async function run(m, sender) {
+	if (
+		[
+			"check",
+			"loaded",
+			"checkWeb",
+			"forgetWatch",
+			"mute",
+			"alerts",
+			"seen",
+		].includes(m?.op)
+	) {
+		check(
+			sender.id === chrome.runtime.id &&
+				!sender.tab?.incognito &&
+				sender.url?.split("#")[0] === chrome.runtime.getURL("index.html"),
+			"denied",
+		);
+		return releases.command(m);
+	}
 	return serial(async (s) => {
 		check(
 			sender.id === chrome.runtime.id &&
@@ -490,6 +513,8 @@ async function run(m, sender) {
 			const enabled = await granted(b);
 			return {
 				lang: s.lang,
+				watches: b.watches || [],
+				alerts: b.alerts === true,
 				mode: s.mode,
 				profiles: Object.keys(s.profiles),
 				connected: !!s.key,
@@ -855,6 +880,8 @@ async function run(m, sender) {
 			await publish(s, null);
 		} else throw Error("invalid");
 		await save(s);
+		if (["accept", "local", "undo", "delete-series"].includes(m.op))
+			await releases.schedule(s);
 	});
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
@@ -862,9 +889,15 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 		(data) => reply({ data }),
 		(e) =>
 			reply({
-				error: ["conflict", "limit", "quota", "denied", "empty"].includes(
-					e.message,
-				)
+				error: [
+					"conflict",
+					"limit",
+					"quota",
+					"denied",
+					"empty",
+					"rate",
+					"cooldown",
+				].includes(e.message)
 					? e.message
 					: "invalid",
 			}),

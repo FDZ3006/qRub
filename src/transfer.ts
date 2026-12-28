@@ -187,6 +187,13 @@ function genericReader<T extends { links: string[]; archived?: boolean }>(
 	if (!m) return;
 	const [, base, chapter] = m;
 	const series = new Set([base]);
+	if (
+		/(^|\.)ikiru\.(ws|id)$/.test(new URL(origin).hostname) &&
+		/^\/series\/[\w.~-]+$/.test(base)
+	) {
+		series.add(base.replace("/series/", "/manga/"));
+		series.add(base.replace("/series/", "/komik/"));
+	}
 	const reader = base.match(/^\/read\/([\w.~-]+)(?:\/[a-z]{2,3})?$/i);
 	if (reader)
 		for (const prefix of ["manga", "series", "comic", "komik", "title"])

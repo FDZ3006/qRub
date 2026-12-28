@@ -13,6 +13,11 @@ export function failureCode(error: unknown) {
 
 export function saveProblem(code: string, t: Translate) {
 	switch (code) {
+		case "queueFull":
+			return t(
+				"This edit was not queued. Resolve the previous change first.",
+				"Edit ini belum masuk antrean. Selesaikan perubahan sebelumnya dahulu.",
+			);
 		case "queued":
 			return t(
 				"A change is waiting on this device. Refresh to check delivery before editing again.",

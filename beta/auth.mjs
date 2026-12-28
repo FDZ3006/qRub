@@ -338,14 +338,33 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 		verifiedEmail = p.email;
 		google = await digest("https://accounts.google.com|" + p.sub);
 		if (deleting) {
-			const tag = await currentTag();
-			check(
-				txn.proof === "delete|" + session + "|" + tag &&
-					Number.isSafeInteger(p.auth_time) &&
-					p.auth_time * 1000 >=
-						Math.max(now - 300000, txn.expires - 600000 - 30000) &&
-					p.auth_time * 1000 <= now + 30000,
-			);
+			const failed = (message) =>
+				page(
+					"<h1>Account verification incomplete</h1><p>" +
+						message +
+						'</p><p>Your account has not been deleted.</p><a href="/">Return to qRub</a>',
+					403,
+					{
+						"set-cookie": cookie(flow, "", 0),
+						"referrer-policy": "no-referrer",
+					},
+				);
+			const tag = await currentTag().catch(() => null);
+			if (!tag || txn.proof !== "delete|" + session + "|" + tag)
+				return failed(
+					"Your session or library changed. Reopen Data &amp; Privacy and verify again.",
+				);
+			if (!Number.isSafeInteger(p.auth_time))
+				return failed(
+					"Google did not provide a sign-in time. Ask the qRub operator to check the Google authentication time setting.",
+				);
+			if (
+				p.auth_time * 1000 < Math.max(now - 300000, txn.expires - 630000) ||
+				p.auth_time * 1000 > now + 30000
+			)
+				return failed(
+					"Google reported an older sign-in. Start verification again and use the account chooser to sign in again with the same Google account.",
+				);
 			const result = await sql(
 				`INSERT OR REPLACE INTO delete_proofs
  SELECT s.digest,?,? FROM sessions s JOIN accounts USING(owner) WHERE s.digest=? AND google=?`,
@@ -354,7 +373,8 @@ footer{margin-top:26px;display:flex;gap:20px;font-size:14px}footer a{color:#cecb
 				session,
 				google,
 			).run();
-			check(result.meta.changes === 1);
+			if (result.meta.changes !== 1)
+				return failed("Choose the same Google account you used to open qRub.");
 			return redirect("/?verified=delete", cookie(flow, "", 0));
 		}
 		if (txn.proof) {

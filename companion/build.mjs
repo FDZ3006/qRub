@@ -1,3 +1,4 @@
+import { build } from "vite";
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { execFileSync } from "node:child_process";
@@ -16,24 +17,48 @@ const files = [
 	"reader.js",
 	"import.js",
 	"cards.js",
+	"updates.js",
+	"providers.js",
 	"transfer.js",
 	"deleteDialog.js",
 	"icon.png",
 	"qrub.svg",
 ];
+const bundle = await build({
+	logLevel: "error",
+	publicDir: false,
+	build: {
+		write: false,
+		target: "es2022",
+		lib: { entry: "companion/providers.js", formats: ["es"] },
+	},
+});
+const { output: chunks } = Array.isArray(bundle) ? bundle[0] : bundle;
+if (chunks.length !== 1 || chunks[0].type !== "chunk")
+	throw Error("Unexpected parser output");
 const manifest = JSON.parse(readFileSync("companion/manifest.json"));
 for (const name of files) {
 	const bytes =
-		name === "icon.png"
-			? readFileSync("public/icon128.png")
-			: name === "qrub.svg"
-				? readFileSync("public/qrub.svg")
-				: name === "deleteDialog.js"
-					? stripTypeScriptTypes(readFileSync("src/deleteDialog.ts", "utf8"))
-					: name === "transfer.js"
-						? stripTypeScriptTypes(readFileSync("src/transfer.ts", "utf8"))
-						: readFileSync("companion/" + name);
+		name === "providers.js"
+			? chunks[0].code
+			: name === "icon.png"
+				? readFileSync("public/icon128.png")
+				: name === "qrub.svg"
+					? readFileSync("public/qrub.svg")
+					: name === "deleteDialog.js"
+						? stripTypeScriptTypes(readFileSync("src/deleteDialog.ts", "utf8"))
+						: name === "transfer.js"
+							? stripTypeScriptTypes(readFileSync("src/transfer.ts", "utf8"))
+							: readFileSync("companion/" + name);
 	let output = bytes;
+	if (
+		name === "beta.js" &&
+		process.env.QRUB_PREVIEW_PORT === "4396" &&
+		!process.env.QRUB_BETA_ORIGIN
+	)
+		output = bytes
+			.toString()
+			.replace("http://localhost:4287", "http://localhost:4396");
 	if (name === "beta.js" && process.env.QRUB_BETA_ORIGIN) {
 		const origin = new URL(process.env.QRUB_BETA_ORIGIN);
 		if (
@@ -46,6 +71,12 @@ for (const name of files) {
 	}
 	writeFileSync(dir + "/" + name, output);
 }
+const licenses = ["htmlparser2", "entities"].map(
+	(name) =>
+		name + "\n" + readFileSync("node_modules/" + name + "/LICENSE", "utf8"),
+);
+writeFileSync(dir + "/LICENSES.txt", licenses.join("\n\n"));
+files.push("LICENSES.txt");
 execFileSync("python3", [
 	"-c",
 	`

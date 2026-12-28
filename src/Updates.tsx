@@ -1,0 +1,170 @@
+import { useMemo, useState } from "react";
+import { ArrowUpRight, Check } from "lucide-react";
+import type { Book } from "./domain.ts";
+import { releases } from "./releases.ts";
+import "./updates.css";
+
+export function Updates({
+	books,
+	scope,
+	t,
+	open,
+}: {
+	books: Book[];
+	scope: string;
+	t: (en: string, id: string) => string;
+	open: (b: Book) => void;
+}) {
+	const rows = useMemo(() => releases(books), [books]);
+	const [filter, pick] = useState("all"),
+		[query, search] = useState("");
+	const [seen, setSeen] = useState<string[]>(() => {
+		try {
+			const keys = JSON.parse(localStorage.getItem(scope) || "[]");
+			return Array.isArray(keys) ? keys : [];
+		} catch {
+			return [];
+		}
+	});
+	const read = new Set(seen);
+	function toggle(key: string) {
+		if (read.has(key)) read.delete(key);
+		else read.add(key);
+		const keys = rows.filter((r) => read.has(r.key)).map((r) => r.key);
+		setSeen(keys);
+		try {
+			localStorage.setItem(scope, JSON.stringify(keys));
+		} catch {
+			/* Keep working in memory. */
+		}
+	}
+	const shown = rows.filter(
+		(r) =>
+			(filter === "all" ||
+				(filter === "ahead" ? r.ahead : r.latest && !read.has(r.key))) &&
+			[r.book.title, r.source.edition, new URL(r.source.url).hostname]
+				.join(" ")
+				.toLowerCase()
+				.includes(query.trim().toLowerCase()),
+	);
+	return (
+		<div className="releases">
+			<h1>{t("Updates", "Pembaruan")}</h1>
+			<p>
+				{t(
+					"Review chapter reports by source. Marking a report seen only clears it on this device. Your reading position stays the same.",
+					"Tinjau laporan bab per sumber. Menandai laporan dilihat hanya berlaku di perangkat ini. Posisi baca tetap sama.",
+				)}
+			</p>
+			<details>
+				<summary>
+					{t(
+						"Check for chapters with Companion",
+						"Periksa bab dengan Companion",
+					)}
+				</summary>
+				<p>
+					{t(
+						"Keep this page open. In Companion, choose Updates, then Show web sources. Pick a series and check it. Send the result for review, then open Home to save. For background checks, follow a series in Standalone.",
+						"Biarkan halaman ini terbuka. Di Companion, pilih Pembaruan lalu Tampilkan sumber web. Pilih seri dan periksa. Kirim untuk ditinjau lalu buka Beranda untuk menyimpan. Untuk pemeriksaan berkala, ikuti seri di Mandiri.",
+					)}
+				</p>
+			</details>
+			<div className="row">
+				{[
+					["all", t("All sources", "Semua sumber")],
+					["unseen", t("Unseen", "Belum dilihat")],
+					["ahead", t("Ahead of progress", "Di atas progres")],
+				].map(([k, name]) => (
+					<button
+						type="button"
+						aria-pressed={filter === k}
+						key={k}
+						onClick={() => pick(k)}
+					>
+						{name}
+					</button>
+				))}
+				<input
+					aria-label={t("Find source", "Cari sumber")}
+					placeholder={t("Title or site", "Judul atau situs")}
+					value={query}
+					onChange={(e) => search(e.target.value)}
+				/>
+			</div>
+			{!shown.length && (
+				<p>
+					{rows.length
+						? t("No matching sources.", "Tidak ada sumber yang sesuai.")
+						: t(
+								"Add a series with an HTTPS link to get started.",
+								"Tambahkan seri dengan tautan HTTPS untuk memulai.",
+							)}
+				</p>
+			)}
+			{shown.map((r) => (
+				<div
+					className="releaseLine"
+					key={r.key}
+					data-release-url={r.source.url}
+					data-release-id={r.book.id}
+					data-release-title={r.book.title}
+					data-release-edition={r.source.edition}
+				>
+					<div>
+						<button
+							type="button"
+							className="releaseTitle"
+							onClick={() => open(r.book)}
+						>
+							{r.book.title}
+						</button>
+						<small>
+							{[
+								...new Set([
+									new URL(r.source.url).hostname,
+									r.source.edition,
+									r.language?.toUpperCase(),
+								]),
+							]
+								.filter(Boolean)
+								.join(" · ")}
+						</small>
+					</div>
+					<div>
+						<a href={r.url} target="_blank" rel="noreferrer">
+							{r.latest
+								? t("Ch. ", "Bab ") + r.latest
+								: t("Open source", "Buka sumber")}{" "}
+							<ArrowUpRight size={15} />
+						</a>
+						<small>
+							{[
+								r.ahead ? t("Ahead", "Lebih baru") : "",
+								r.observed?.slice(0, 10),
+							]
+								.filter(Boolean)
+								.join(" · ")}
+						</small>
+					</div>
+					{r.latest && (
+						<button
+							type="button"
+							aria-pressed={read.has(r.key)}
+							onClick={() => toggle(r.key)}
+						>
+							{read.has(r.key) ? (
+								<>
+									<Check />
+									{t("Seen", "Dilihat")}
+								</>
+							) : (
+								t("Mark seen", "Tandai dilihat")
+							)}
+						</button>
+					)}
+				</div>
+			))}
+		</div>
+	);
+}

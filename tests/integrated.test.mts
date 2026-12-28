@@ -285,3 +285,47 @@ test("an isolated restore cannot reopen removed data or reuse old sessions", asy
 	db.db.close();
 	backup.db.db.close();
 });
+
+test("appearance rejects source grants, stale writers and previous library epochs", async () => {
+	const { a, b, db } = start();
+	for (const device of [a, b])
+		assert.equal(
+			(await device.call({ action: "enable", source: seed(1, 1) })).status,
+			200,
+		);
+	const { epoch, seq } = await a.head();
+	const value = {
+		lang: "id",
+		theme: "dark",
+		view: "List",
+		motion: "subtle",
+		layout: {
+			order: ["Favorites", "Continue reading", "Library"],
+			hidden: [],
+			limit: 4,
+			wide: false,
+			density: "Compact",
+		},
+	};
+	const write = { action: "preferences", value, epoch, previous: "{}" };
+	assert.equal(
+		(await a.call({ ...write, value: { ...value, covers: true } })).status,
+		400,
+	);
+	assert.equal((await a.call(write)).status, 200);
+	assert.equal((await a.call(write)).status, 409);
+	assert.equal((await b.call(write)).status, 409);
+	const read = async (device: typeof a) =>
+		JSON.parse((await (await device.call()).json()).preferences);
+	assert.deepEqual(await read(a), value);
+	assert.deepEqual(await read(b), {});
+	assert.equal((await a.head()).seq, seq);
+	assert.equal(
+		(await a.call({ action: "fresh", phrase: "RESET", tag: epoch + "." + seq }))
+			.status,
+		200,
+	);
+	assert.equal((await a.call(write)).status, 409);
+	assert.deepEqual(await read(a), {});
+	db.db.close();
+});

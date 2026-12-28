@@ -211,6 +211,6 @@ export async function preview(port = 0) {
 	};
 }
 if (import.meta.main) {
-	const app = await preview(4394);
+	const app = await preview(Number(process.env.QRUB_PREVIEW_PORT || 4394));
 	console.log("Synthetic qRub preview", app.url);
 }

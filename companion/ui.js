@@ -1,3 +1,5 @@
+import { sourceFor } from "./providers.js";
+import { selection } from "./updates.js";
 import { chooseDeletion } from "./deleteDialog.js";
 import { betaTab, reviewTarget, sendSelection } from "./beta.js";
 import {
@@ -38,6 +40,14 @@ async function send(op, props = {}) {
 function fail(e) {
 	notice.textContent =
 		{
+			cooldown: t(
+				"Recently checked. Try again in a minute.",
+				"Baru diperiksa. Coba lagi dalam satu menit.",
+			),
+			rate: t(
+				"Too many checks. Try again later.",
+				"Terlalu banyak pemeriksaan. Coba lagi nanti.",
+			),
 			empty: t(
 				"No collection found. Try a collection page or paste links.",
 				"Koleksi tidak ditemukan. Buka halaman koleksi atau tempel tautan.",
@@ -270,7 +280,14 @@ function betaPanel() {
 			await sendSelection(
 				tab,
 				target,
-				choices.filter((c) => c.check.checked).map((c) => c.book),
+				choices
+					.filter((c) => c.check.checked)
+					.map((c) =>
+						selection(
+							c.book,
+							current.watches?.find((w) => w.id === c.book.id),
+						),
+					),
 			);
 			panel.replaceChildren();
 			node(
@@ -304,6 +321,329 @@ function betaPanel() {
 			);
 		});
 }
+const languages = [
+	["en", "English"],
+	["id", "Indonesia"],
+	["es", "Español"],
+	["pt-br", "Português"],
+	["fr", "Français"],
+	["ja", "日本語"],
+	["ko", "한국어"],
+	["zh", "中文"],
+];
+async function permit(source) {
+	if (
+		!source ||
+		!(await chrome.permissions.request({ origins: [source.origin + "/*"] }))
+	)
+		throw Error("denied");
+}
+function showRelease(parent, w) {
+	if (!w) return;
+	if (w.latest) link(parent, t("Chapter ", "Bab ") + w.latest, w.latestUrl);
+	if (w.cover)
+		node(
+			parent,
+			"small",
+			t("Cover reference found", "Referensi sampul tersedia"),
+		);
+	if (w.checked) node(parent, "small", new Date(w.checked).toLocaleString());
+	if (w.issue)
+		node(
+			parent,
+			"small",
+			{
+				rate: t(
+					"Source busy. Checks paused.",
+					"Sumber sibuk. Pemeriksaan dijeda.",
+				),
+				denied: t("Access revoked", "Akses dicabut"),
+				unknown: t(
+					"No matching chapter found.",
+					"Bab yang sesuai tidak ditemukan.",
+				),
+				older: t("Earlier result ignored.", "Hasil lebih lama diabaikan."),
+			}[w.issue] ||
+				t(
+					"Could not check this source. Try the open page.",
+					"Gagal memeriksa sumber. Coba halaman terbuka.",
+				),
+		);
+}
+function webChecks() {
+	const box = node(main, "section", "", "capture");
+	node(box, "strong", t("From qRub Web", "Dari qRub Web"));
+	node(
+		box,
+		"small",
+		t(
+			"Open Updates on the web, then select a source here. Only the chosen page or MangaDex ID is requested. Keep this popup open.",
+			"Buka Pembaruan di web, lalu pilih sumber di sini. Hanya halaman pilihan atau ID MangaDex yang diminta. Biarkan popup terbuka.",
+		),
+	);
+	button(box, t("Show web sources", "Tampilkan sumber web"), async () => {
+		const target = await reviewTarget(tab);
+		const [result] = await chrome.scripting.executeScript({
+			target: { tabId: tab.id, documentIds: [target.documentId] },
+			func: () =>
+				Array.from(document.querySelectorAll("[data-release-url]"))
+					.slice(0, 500)
+					.map((el) => ({
+						url: el.dataset.releaseUrl,
+						title: el.dataset.releaseTitle,
+						id: el.dataset.releaseId,
+						edition: el.dataset.releaseEdition,
+					})),
+		});
+		const items = result.result.filter(
+			(b, i, all) =>
+				sourceFor(b.url, "en") &&
+				all.findIndex(
+					(x) => x.url === b.url && x.id === b.id && x.edition === b.edition,
+				) === i,
+		);
+		if (!items.length) {
+			notice.textContent = t(
+				"No supported series links on this page.",
+				"Tidak ada tautan seri yang didukung di halaman ini.",
+			);
+			return;
+		}
+		box.replaceChildren();
+		const pick = select(
+			box,
+			items.map((b, i) => [String(i), b.title + " · " + b.edition]),
+		);
+		const info = node(box, "small");
+		const lang = select(box, languages, state.lang);
+		const resultBox = node(box, "section");
+		const explain = () => {
+			const source = sourceFor(items[+pick.value].url, lang.value);
+			lang.hidden = !source.dex && !source.origin.includes("mangafire.to");
+			info.textContent = source.origin + " · " + items[+pick.value].url;
+			resultBox.replaceChildren();
+		};
+		pick.onchange = lang.onchange = explain;
+		explain();
+		button(
+			box,
+			t("Check source", "Periksa sumber"),
+			async () => {
+				const b = items[+pick.value],
+					source = sourceFor(b.url, lang.value);
+				await permit(source);
+				resultBox.replaceChildren();
+				const row = await send("checkWeb", {
+					url: b.url,
+					language: source.language,
+				});
+				if (b !== items[+pick.value] || source.language !== lang.value) return;
+				showRelease(resultBox, row);
+				if (!row.latest && !row.cover) return;
+				if (row.title) node(resultBox, "strong", row.title);
+				button(
+					resultBox,
+					t("Send for review", "Kirim untuk ditinjau"),
+					async () => {
+						const book = selection({ ...b, links: [b.url] }, row);
+						book.via = "web:" + book.via;
+						await sendSelection(tab, target, [book]);
+						resultBox.replaceChildren();
+						node(
+							resultBox,
+							"strong",
+							t(
+								"Sent. Open Review on Home.",
+								"Terkirim. Buka Tinjau di Beranda.",
+							),
+						);
+					},
+					true,
+				);
+			},
+			true,
+		);
+		if (state.mode === "local") {
+			node(
+				box,
+				"small",
+				t(
+					"Following saves the title, edition and link in Standalone. This copy remains after clearing qRub Web.",
+					"Mengikuti menyimpan judul, edisi dan tautan di Mandiri. Salinan ini tetap ada setelah qRub Web dikosongkan.",
+				),
+			);
+			button(box, t("Follow in Standalone", "Ikuti di Mandiri"), async () => {
+				const b = items[+pick.value],
+					source = sourceFor(b.url, lang.value);
+				await permit(source);
+				const current = await send("view");
+				if (current.mode !== "local") throw Error("conflict");
+				let book = current.books.find((x) => x.url === b.url && !x.archived);
+				if (!book) {
+					await send("quick", {
+						row: { title: b.title, edition: b.edition, url: b.url, via: "tab" },
+					});
+					book = (await send("view")).books.find(
+						(x) => x.url === b.url && !x.archived,
+					);
+				}
+				if (!book || (book.edition && book.edition !== b.edition))
+					throw Error("conflict");
+				await update("check", {
+					id: book.id,
+					language: source.language,
+					follow: true,
+				});
+			});
+		}
+	});
+}
+function releases() {
+	if (betaTab(tab)) webChecks();
+	if (state.mode !== "local") {
+		node(
+			main,
+			"p",
+			t(
+				"Switch to Standalone for background checks.",
+				"Gunakan Mandiri untuk pemeriksaan berkala.",
+			),
+		);
+		return;
+	}
+	const watches = state.watches || [];
+	const sources = state.books.filter(
+		(b) => !b.archived && sourceFor(b.url, "en"),
+	);
+	const box = node(main, "section", "", "capture");
+	node(
+		box,
+		"strong",
+		t("Followed series", "Seri yang diikuti") +
+			" · " +
+			watches.filter((w) => w.follow).length,
+	);
+	node(
+		box,
+		"small",
+		t(
+			"Follow checks permitted public pages about every four hours while the browser runs. The first check sets a baseline. Send results for review from Library.",
+			"Ikuti untuk memeriksa halaman publik yang diizinkan sekitar empat jam sekali saat browser berjalan. Pemeriksaan pertama menjadi acuan. Kirim hasil dari Koleksi untuk ditinjau.",
+		),
+	);
+	button(
+		box,
+		state.alerts
+			? t("Turn off alerts", "Matikan notifikasi")
+			: t("Enable notifications", "Aktifkan notifikasi"),
+		async () => {
+			if (
+				!state.alerts &&
+				!(await chrome.permissions.request({ permissions: ["notifications"] }))
+			)
+				throw Error("denied");
+			await update("alerts", { on: !state.alerts });
+		},
+	);
+	if (!sources.length) {
+		node(
+			main,
+			"p",
+			t(
+				"Save a supported HTTPS series link in Standalone to start.",
+				"Simpan tautan seri HTTPS yang didukung di Mandiri untuk memulai.",
+			),
+		);
+		return;
+	}
+	const search = input(main, t("Find a series", "Cari seri"));
+	const list = node(main, "div");
+	function fill() {
+		list.replaceChildren();
+		const watched = new Map(watches.map((w) => [w.id, w]));
+		const rank = (b) =>
+			watched.get(b.id)?.unseen ? 2 : watched.has(b.id) ? 1 : 0;
+		for (const b of sources
+			.filter((b) => b.title.toLowerCase().includes(search.value.toLowerCase()))
+			.sort((a, b) => rank(b) - rank(a))
+			.slice(0, 60)) {
+			const w = watched.get(b.id);
+			const item = node(list, "section", "", "capture");
+			node(item, "strong", (w?.unseen ? t("New · ", "Baru · ") : "") + b.title);
+			const src = sourceFor(b.url, w?.language || state.lang);
+			node(
+				item,
+				"small",
+				src.origin + (w?.follow ? t(" · Following", " · Diikuti") : ""),
+			);
+			showRelease(item, w);
+			if (w?.title && w.title !== b.title) node(item, "small", w.title);
+			const lang = select(item, languages, src.language);
+			lang.setAttribute("aria-label", t("Chapter language", "Bahasa bab"));
+			lang.hidden = !src.dex && !/mangafire/.test(src.origin);
+			const controls = group(item);
+			async function check(follow) {
+				const source = sourceFor(b.url, lang.value);
+				await permit(source);
+				await update("check", { id: b.id, language: lang.value, follow });
+			}
+			button(controls, t("Check now", "Periksa sekarang"), () =>
+				check(!!w?.follow),
+			);
+			if (!w?.follow)
+				button(controls, t("Follow", "Ikuti"), () => check(true), true);
+			if (active?.url === b.url && !src.dex)
+				button(
+					controls,
+					t("Check open page", "Periksa halaman terbuka"),
+					async () => {
+						const [shot] = await chrome.scripting.executeScript({
+							target: { tabId: tab.id },
+							args: [b.url],
+							func: (url) =>
+								location.href === url
+									? {
+											links: Array.from(document.links)
+												.slice(0, 3000)
+												.filter(
+													(a) =>
+														a.getClientRects().length && a.href.length < 1500,
+												)
+												.map((a) => [a.href, a.textContent.slice(0, 180)]),
+											cover: document.querySelector('meta[property="og:image"]')
+												?.content,
+										}
+									: null,
+						});
+						if (!shot.result) throw Error("conflict");
+						await update("loaded", {
+							id: b.id,
+							language: lang.value,
+							links: shot.result.links,
+							cover: shot.result.cover,
+						});
+					},
+				);
+			if (w?.follow)
+				button(
+					controls,
+					w.muted ? t("Unmute", "Bunyikan") : t("Mute", "Senyapkan"),
+					() => update("mute", { id: b.id, on: !w.muted }),
+				);
+			if (w?.unseen)
+				button(controls, t("Mark seen", "Tandai dilihat"), () =>
+					update("seen", { id: b.id, latest: w.latest }),
+				);
+			if (w)
+				button(controls, t("Stop and forget", "Hentikan dan lupakan"), () =>
+					update("forgetWatch", { id: b.id }),
+				);
+		}
+	}
+	search.oninput = fill;
+	fill();
+}
+
 function library() {
 	if (betaTab(tab)) {
 		betaPanel();
@@ -1295,6 +1635,11 @@ async function render(next = section) {
 	for (const [key, title] of [
 		["library", t("Library", "Koleksi")],
 		["import", t("Import", "Impor")],
+		[
+			"updates",
+			t("Updates", "Pembaruan") +
+				(state.watches?.some((w) => w.unseen) ? " •" : ""),
+		],
 		["settings", t("Settings", "Setelan")],
 	]) {
 		const b = button(nav, title, () => render(key));
@@ -1306,7 +1651,7 @@ async function render(next = section) {
 				url: chrome.runtime.getURL("index.html") + "#" + section,
 			}),
 		).setAttribute("aria-label", t("Open full page", "Buka halaman penuh"));
-	({ library, import: inbox, settings })[section]();
+	({ library, import: inbox, settings, updates: releases })[section]();
 	if (document.activeElement === document.body && prior)
 		nav.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
 }
@@ -1315,7 +1660,7 @@ try {
 	active = context(tab);
 	document.body.classList.toggle("popup", !!active);
 	await render(
-		["#settings", "#import"].includes(location.hash)
+		["#settings", "#import", "#updates"].includes(location.hash)
 			? location.hash.slice(1)
 			: section,
 	);

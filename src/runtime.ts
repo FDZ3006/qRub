@@ -120,7 +120,13 @@ export async function start() {
 					error.name === "TimeoutError" ||
 					error.message === "temporary")
 			) {
-				pause();
+				if (
+					!navigator.onLine &&
+					error instanceof TypeError &&
+					run?.offlineReady()
+				) {
+					resume();
+				} else pause();
 				throw Error("offline");
 			}
 			lock();

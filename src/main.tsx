@@ -1,3 +1,6 @@
+import { Updates } from "./Updates.tsx";
+import { Bell } from "lucide-react";
+import { appearance } from "./sync/preferences.ts";
 import { DataPrivacy, QueueNotice } from "./DataPrivacy.tsx";
 import { download, SaveFeedback } from "./SaveFeedback.tsx";
 import { failureCode } from "./saveErrors.ts";
@@ -93,6 +96,7 @@ type Data = ReturnType<typeof view> & {
 	storageRevision?: number;
 	syncMode?: "account" | "local" | "available" | "unavailable";
 	syncTag?: string;
+	preferences?: string;
 	queueIssue?: string;
 	syncPercent?: number;
 	pending: number;
@@ -122,6 +126,7 @@ const dict: Record<string, string> = {
 	Library: "Koleksi",
 	Favorites: "Favorit",
 	Activity: "Aktivitas",
+	Updates: "Pembaruan",
 	Archive: "Arsip",
 	Settings: "Pengaturan",
 	"Caught Up": "Sampai rilis terakhir",
@@ -367,11 +372,20 @@ const pages = [
 	"Home",
 	"Library",
 	"Favorites",
+	...(beta && !demo ? ["Updates"] : []),
 	"Activity",
 	"Archive",
 	"Settings",
 ];
-const icons = [House, Library, Heart, History, Archive, Settings];
+const icons = [
+	House,
+	Library,
+	Heart,
+	...(beta && !demo ? [Bell] : []),
+	History,
+	Archive,
+	Settings,
+];
 const sorts = [
 	"Alphabetical",
 	"Position",
@@ -449,14 +463,14 @@ function App() {
 		),
 		[drawer, menu] = useState(false);
 	const motion = preference || "expressive";
-	function setMotion(value: string) {
+	const setMotion = useCallback((value: string) => {
 		localStorage.motion = value;
 		pickMotion(value);
-	}
-	function changeView(value: string) {
+	}, []);
+	const changeView = useCallback((value: string) => {
 		localStorage.collectionView = value;
 		setLayoutMode(value);
-	}
+	}, []);
 	const [lang, language] = useState(localStorage.getItem("lang") || "en"),
 		[theme, paint] = useState(localStorage.getItem("theme") || "system");
 	const [pending, busy] = useState(false),
@@ -507,6 +521,40 @@ function App() {
 		document.documentElement.lang = localStorage.lang = lang;
 		document.documentElement.dataset.theme = localStorage.theme = theme;
 	}, [lang, theme]);
+	const [offline, disconnected] = useState(!navigator.onLine);
+	useEffect(() => {
+		const check = () => disconnected(!navigator.onLine);
+		window.addEventListener("online", check);
+		window.addEventListener("offline", check);
+		return () => {
+			window.removeEventListener("online", check);
+			window.removeEventListener("offline", check);
+		};
+	}, []);
+	useEffect(() => {
+		if (!data?.preferences) return;
+		const key = "qrub-appearance:" + profile;
+		if (data.preferences === "{}") {
+			if (localStorage.getItem(key)) {
+				localStorage.removeItem(key);
+				language("en");
+				paint("system");
+				setMotion("");
+				changeView("Gallery");
+				update(defaultLayout);
+			}
+			return;
+		}
+		const parsed = appearance.safeParse(JSON.parse(data.preferences));
+		if (!parsed.success) return;
+		const a = parsed.data;
+		language(a.lang);
+		paint(a.theme);
+		setMotion(a.motion);
+		changeView(a.view);
+		update(a.layout);
+		localStorage.setItem(key, "1");
+	}, [data?.preferences, setMotion, changeView]);
 	const [pairCode, pair] = useState("");
 	async function manage(action: string) {
 		try {
@@ -607,12 +655,22 @@ function App() {
 					})
 					.catch(() => warn("offline"));
 			};
+			const delivered = () => {
+				warn((current) => (current === "queued" ? "" : current));
+				say(
+					lang === "id"
+						? "Perubahan tertunda terkirim"
+						: "Queued change synced",
+				);
+			};
+			window.addEventListener("qrub-delivered", delivered);
 			window.addEventListener("qrub-review", incoming);
 			return () => {
 				clearTimeout(timer);
 				window.removeEventListener("focus", foreground);
 				window.removeEventListener("online", foreground);
 				document.removeEventListener("visibilitychange", foreground);
+				window.removeEventListener("qrub-delivered", delivered);
 				window.removeEventListener("qrub-review", incoming);
 			};
 		}
@@ -842,7 +900,12 @@ function App() {
 		} catch (e) {
 			const code = failureCode(e);
 			// Only retry a rejected write against the revision it was based on.
-			if (!accepted && code !== "queued" && (!beta || code !== "conflict"))
+			if (
+				!accepted &&
+				code !== "queued" &&
+				code !== "queueFull" &&
+				(!beta || code !== "conflict")
+			)
 				retry.current = () => save(msg, b, done, raw);
 			if (!accepted && editable && code !== "session") {
 				// For manual inspection only. Never replay a downloaded command.
@@ -1335,7 +1398,13 @@ function App() {
 						{drawer && (
 							<aside>
 								<h3>{t("Smart collections", "Koleksi pintar")}</h3>
-								{[...shelves, "Activity", "Archive", "Settings"].map((v) => (
+								{[
+									...shelves,
+									...(beta && !demo ? ["Updates"] : []),
+									"Activity",
+									"Archive",
+									"Settings",
+								].map((v) => (
 									<button type="button" key={v} onClick={() => navigate(v)}>
 										{t(v)}
 										{shelves.some((x) => x === v) && (
@@ -1382,7 +1451,8 @@ function App() {
 								value={q}
 								onChange={(e) => {
 									search(e.target.value);
-									if (["Activity", "Settings"].includes(page)) go("Library");
+									if (["Activity", "Settings", "Updates"].includes(page))
+										go("Library");
 									menu(false);
 								}}
 							/>
@@ -1499,6 +1569,14 @@ function App() {
 							</>
 						)}
 					</header>
+					{offline && entityMode && data?.syncMode === "account" && (
+						<div className="sampleNotice" role="status">
+							{t(
+								"Offline. You can queue one change. Keep this tab open until you reconnect.",
+								"Offline. Satu perubahan bisa diantrekan. Biarkan tab terbuka sampai terhubung lagi.",
+							)}
+						</div>
+					)}
 					{data?.queueIssue && <QueueNotice issue={data.queueIssue} t={t} />}
 					{data?.syncPercent !== undefined && data.syncPercent >= 85 && (
 						<div className="sampleNotice" role="status">
@@ -1518,6 +1596,17 @@ function App() {
 					)}
 					{!data ? (
 						<p>{!error && t("Loading…", "Memuat…")}</p>
+					) : page === "Updates" ? (
+						<Updates
+							key={scope}
+							scope={"qrub-releases:" + profile + ":" + data.generation}
+							books={data.books}
+							open={(b) => {
+								const item = data.books.find((x) => x.id === b.id);
+								if (item) detail(item);
+							}}
+							t={t}
+						/>
 					) : page === "Activity" ? (
 						<>
 							<h1>{t(page)}</h1>
@@ -1567,7 +1656,12 @@ function App() {
 										<>
 											{row(
 												t("Language", "Bahasa"),
-												t("This device", "Perangkat ini"),
+												data.preferences
+													? t(
+															"Save below to share across devices.",
+															"Simpan di bawah untuk memakai di perangkat lain.",
+														)
+													: t("This device", "Perangkat ini"),
 												segments(
 													"Language",
 													lang,
@@ -1593,6 +1687,45 @@ function App() {
 													],
 													paint,
 												),
+											)}
+											{data.preferences && (
+												<section>
+													<h3>
+														{t(
+															"Appearance across devices",
+															"Tampilan lintas perangkat",
+														)}
+													</h3>
+													<p>
+														{t(
+															"Save language, theme, motion, library view and home layout to your account. Other devices apply them when you return to qRub. Cover permissions stay local.",
+															"Simpan bahasa, tema, gerakan, tampilan koleksi dan tata letak beranda ke akun. Perangkat lain menerapkannya saat kamu kembali ke qRub. Izin sampul tetap lokal.",
+														)}
+													</p>
+													<button
+														type="button"
+														disabled={pending || offline}
+														onClick={() =>
+															save({
+																action: "preferences",
+																value: {
+																	lang,
+																	theme,
+																	motion,
+																	view: layoutMode,
+																	layout,
+																},
+																previous: data.preferences,
+																tag: data.syncTag,
+															})
+														}
+													>
+														{t(
+															"Save appearance to account",
+															"Simpan tampilan ke akun",
+														)}
+													</button>
+												</section>
 											)}
 										</>
 									)}
@@ -2791,7 +2924,6 @@ function App() {
 										() => {
 											close();
 											navigate("Library");
-											search(title || new URL(url).hostname);
 										},
 									);
 								}}

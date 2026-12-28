@@ -60,14 +60,19 @@ export function readCards(expected, fragment) {
 			(url.pathname === "/" && !url.search)
 		)
 			continue;
-		const known = seriesPath.test(url.pathname);
+		const dex =
+			/^(?:www\.)?mangadex\.org$/.test(url.hostname) &&
+			/^\/title\/[0-9a-f-]{36}(?:\/[^/]+)?\/?$/i.test(url.pathname);
+		const known = dex || seriesPath.test(url.pathname);
 		if (
 			!known &&
 			!a.closest("article,li,tr,[role=listitem],.card") &&
 			!a.querySelector("h2,h3,h4,img")
 		)
 			continue;
-		const key = href.replace(/\/$/, "");
+		const key = dex
+			? url.origin + "/title/" + url.pathname.split("/")[2]
+			: href.replace(/\/$/, "");
 		if (!groups.has(key)) groups.set(key, { links: [], known });
 		groups.get(key).links.push(a);
 	}
@@ -102,6 +107,7 @@ export function readCards(expected, fragment) {
 		const title =
 			text(named.querySelector("h1,h2,h3,h4,h5")) ||
 			named.getAttribute("title")?.trim() ||
+			named.getAttribute("aria-label")?.trim() ||
 			(named.querySelector("img") && img?.getAttribute("alt")?.trim()) ||
 			text(named) ||
 			img?.getAttribute("alt")?.trim();
@@ -220,9 +226,17 @@ export function readCards(expected, fragment) {
 		const row = byKey.get(key);
 		if (!row || new URL(key).origin !== new URL(href).origin) continue;
 		const path = new URL(href).pathname;
+		const series = new URL(key);
+		const ikiru =
+			/(^|\.)ikiru\.(ws|id)$/.test(series.hostname) &&
+			path.startsWith(
+				"/series/" + series.pathname.split("/").at(-1) + "/chapter/",
+			);
+
 		if (
 			seriesPath.test(new URL(key).pathname) &&
 			chapterPath.test(path) &&
+			!ikiru &&
 			!path.startsWith(new URL(key).pathname + "/") &&
 			!(
 				path.startsWith("/read/") &&
@@ -232,9 +246,26 @@ export function readCards(expected, fragment) {
 			row.review = true;
 			continue;
 		}
+		const route = path.match(
+			/\/(?:ch(?:ap(?:ter)?)?|bab|ep(?:isode)?)[-_\/](\d{1,6}(?:\.\d{1,4})?)\/?$/i,
+		)?.[1];
 		const num = label.match(
 			/^(?:ch(?:ap(?:ter)?)?|bab|ep(?:isode)?)\.?\s*(\d+(?:\.\d+)?)/i,
 		)?.[1];
+		if (num && route && Number(route) !== Number(num)) {
+			row.review = true;
+			continue;
+		}
+		if (
+			ikiru &&
+			route &&
+			(!row.latest || Number(route) > Number(row.latest)) &&
+			!href.endsWith("#resume") &&
+			!/continue|resume|last read|lanjut/i.test(label)
+		) {
+			row.latest = route;
+			row.latestUrl = href;
+		}
 		if (!num) continue;
 		if (/Up to Date/i.test(label)) {
 			row.status = "Up to Date";

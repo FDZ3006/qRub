@@ -58,6 +58,7 @@ export function browserStore(
 							: "local"
 				: undefined,
 			syncTag: remote?.tag,
+			preferences: remote ? sync?.preferences() : undefined,
 			queueIssue: sync?.status(),
 			syncPercent: remote?.percent,
 			candidate: true,
@@ -74,12 +75,24 @@ export function browserStore(
 		displayed = "";
 		preview = undefined;
 	};
+	function offlineReady() {
+		return !!(
+			sync &&
+			cached &&
+			projection &&
+			mode === "account" &&
+			localStorage.getItem(pref) === mode &&
+			canQueue()
+		);
+	}
 	async function perform(
 		msg?: Message,
 		raw?: File,
 		intake = false,
 		expected?: string | number,
 	) {
+		if (!msg && !navigator.onLine && offlineReady() && projection)
+			return projection;
 		const queuedWrite =
 			sync &&
 			mode === "account" &&
@@ -100,7 +113,8 @@ export function browserStore(
 		if (!queuedWrite) await authorize();
 		if (sync && msg?.action === "queue")
 			return (await sync.pending(msg.discard as string | undefined)) ?? {};
-		if (sync && !msg && mode === "account") await sync.flush();
+		if (sync && !msg && mode === "account" && (await sync.flush()))
+			window.dispatchEvent(new Event("qrub-delivered"));
 		let result: object;
 		if (cloud) check(localStorage.getItem(pref) === mode, "conflict");
 		let local = mode === "account" ? undefined : await access(key);
@@ -152,9 +166,12 @@ export function browserStore(
 			!msg &&
 			remote &&
 			projection?.syncTag === remote.tag &&
+			projection.preferences === sync?.preferences() &&
 			projection.queueIssue === sync?.status()
 		)
 			return projection;
+		if (sync && remote && msg?.action === "preferences")
+			return sync.publish(msg.value, msg.previous, msg.tag);
 		if (remote && msg) check(displayed === remote.tag, "conflict");
 		if (expected !== undefined)
 			check(expected === (remote?.tag ?? local?.revision), "conflict");
@@ -373,7 +390,7 @@ export function browserStore(
 		} else await access(key, data);
 		return result;
 	}
-	return (
+	const run = (
 		msg?: Message,
 		raw?: File,
 		intake = false,
@@ -382,4 +399,5 @@ export function browserStore(
 		cloud
 			? navigator.locks.request(pref, () => perform(msg, raw, intake, expected))
 			: perform(msg, raw, intake, expected);
+	return Object.assign(run, { offlineReady });
 }

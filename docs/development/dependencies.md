@@ -26,3 +26,7 @@ npm outdated --json
 ```
 
 Review any upgrade separately. Check [CI](../../.github/workflows/check.yml), [the browser installer](../../tests/install-browser.sh), [the local package notice list](../../beta/package-local.mjs), and both client builds. The project typecheck covers src and server. Runtime fixtures also exercise the extension, Worker and tests.
+
+## Source checks in Companion 0.7.0
+
+The candidate adds one pinned build dependency, htmlparser2 12.0.0. A Manifest V3 worker has no page DOM. The streaming parser reads chapter links and image metadata without executing page scripts. Vite bundles its tokenizer and entities locally. The [packager](../../companion/build.mjs) ships both licenses. The seven new lock entries include transitive dependencies. The earlier registry audit predates this change.

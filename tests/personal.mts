@@ -31,7 +31,7 @@ const launch = () =>
 		],
 	});
 const config = JSON.parse(original.toString());
-assert.equal(config.version, "0.6.1");
+assert.equal(config.version, "0.7.0");
 config.host_permissions = ["http://localhost/*", "https://asurascans.com/*"];
 delete config.optional_host_permissions;
 writeFileSync(manifest, JSON.stringify(config));

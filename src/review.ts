@@ -195,6 +195,8 @@ function plan(s: State, d: Draft): Summary[] {
 			(l) => !b?.sources.some((x) => x.url === l),
 		).length;
 		const blocked =
+			(r.via.startsWith("web:updates") &&
+				(!b || b.id !== r.id || !existing || existing.edition !== r.edition)) ||
 			ids.size > 1 ||
 			!!b?.archived ||
 			!!(b && used.has(b.id)) ||
@@ -313,7 +315,7 @@ function insert(
 			? r.position || null
 			: r.position || r.lastRead || ratio || null;
 		b.certainty = !b.position ? "unknown" : r.manual ? "confirmed" : "imported";
-		b.latest = r.latest || null;
+		b.latest = r.via.startsWith("updates:") ? null : r.latest || null;
 		b.observed = r.observed || "";
 		if (["Reading", "Up to Date"].includes(r.status || ""))
 			b.status = "Reading";
@@ -322,6 +324,22 @@ function insert(
 		if (r.anchors.length)
 			b.anchors = r.anchors.map((a) => ({ ...a, edition: r.edition }));
 		s.books.push(b);
+	}
+	// An explicitly reviewed source report can advance the same edition.
+	// A different translation stays in the evidence list and never changes progress.
+	if (
+		old &&
+		["updates", "web:updates"].includes(r.via) &&
+		source &&
+		source === b.preferred &&
+		b.latestScope === r.edition &&
+		!b.stale &&
+		r.latest &&
+		/^\d{1,6}(?:\.\d{1,4})?$/.test(r.latest) &&
+		(!b.latest || Number(r.latest) > Number(b.latest))
+	) {
+		b.latest = r.latest;
+		b.observed = r.observed || "";
 	}
 	b.evidence ??= [];
 	if (source)

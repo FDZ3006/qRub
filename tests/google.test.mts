@@ -278,20 +278,21 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	db.db.exec(readFileSync("beta/entities.sql", "utf8"));
 	Object.assign(env, { ENTITY_SYNC: "enabled" });
 	db.prepare("DELETE FROM libraries WHERE owner=?").bind(owner).run();
-	const verify = async (cookie = old) => {
+	const verify = async (cookie = old, reason?: RegExp) => {
 		const [callback, flow] = await begin("/auth/reverify", old);
 		const r = await call(callback, cookie + "; " + flow);
+		if (reason) assert.match(await r.text(), reason);
 		assert.equal((await call(callback, cookie + "; " + flow)).status, 403);
 		return r.status;
 	};
-	assert.equal(await verify(), 403);
+	assert.equal(await verify(old, /did not provide a sign-in time/), 403);
 	authTime = Math.floor(Date.now() / 1000) - 600;
-	assert.equal(await verify(), 403);
+	assert.equal(await verify(old, /older sign-in/), 403);
 	authTime = Math.floor(Date.now() / 1000);
 	subject = "wrong";
-	assert.equal(await verify(), 403);
+	assert.equal(await verify(old, /Choose the same Google/), 403);
 	subject = "g1";
-	assert.equal(await verify(""), 403);
+	assert.equal(await verify("", /session or library changed/), 403);
 	assert.equal(await verify(), 303);
 	assert.equal((await (await call("/session", old)).json()).verified, "empty");
 	assert.equal(

@@ -12,6 +12,7 @@ export function entities(owner: string, lock?: () => void) {
 	let snapshot: Snapshot | undefined;
 	let cursor: Head | undefined;
 	let status = "";
+	let preferences: string | undefined;
 	async function request<T>(
 		body?: Message,
 		params?: URLSearchParams,
@@ -42,10 +43,10 @@ export function entities(owner: string, lock?: () => void) {
 		return r.json();
 	}
 	async function head(full = false) {
-		const result = await request<Head & { empty?: boolean }>(
-			undefined,
-			full ? new URLSearchParams({ full: "1" }) : undefined,
-		);
+		const result = await request<
+			Head & { empty?: boolean; preferences?: string }
+		>(undefined, full ? new URLSearchParams({ full: "1" }) : undefined);
+		preferences = result.preferences;
 		return result.empty ? undefined : result;
 	}
 	async function read(h?: Head): Promise<Snapshot> {
@@ -115,6 +116,7 @@ export function entities(owner: string, lock?: () => void) {
 			const h = await head();
 			check(h?.epoch === op.epoch, "retired");
 			await deliver(op);
+			return true;
 		} catch (e) {
 			if (e instanceof Error && e.message === "session") throw e;
 			status = e instanceof Error ? e.message : "offline";
@@ -122,6 +124,19 @@ export function entities(owner: string, lock?: () => void) {
 	}
 	return {
 		status: () => status,
+		preferences: () => preferences,
+		async publish(value: unknown, previous: unknown, tag: unknown) {
+			check(
+				cursor && tag === tagOf(cursor) && preferences === previous,
+				"conflict",
+			);
+			return request<object>({
+				action: "preferences",
+				value,
+				previous,
+				epoch: cursor.epoch,
+			});
+		},
 		read,
 		flush,
 		head: async () => {
@@ -156,7 +171,7 @@ export function entities(owner: string, lock?: () => void) {
 			authorize: () => Promise<void>,
 		) {
 			check(cursor && tagOf(cursor) === source.tag, "conflict");
-			check(!(await pendingChange(owner)), "queued");
+			check(!(await pendingChange(owner)), "queueFull");
 			const { generation, ...fields } = message;
 			const fast =
 				!intake && (message.action === "edit" || message.action === "opened");

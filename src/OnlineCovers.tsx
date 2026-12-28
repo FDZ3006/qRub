@@ -89,8 +89,8 @@ export function OnlineCovers({
 			<h3>{t("Online covers", "Sampul online")}</h3>
 			<p>
 				{t(
-					"Enable only sites you trust and have permission to use. Your browser requests visible images directly. Hosts see your IP and image paths and may receive cookies. Changes reload this tab.",
-					"Aktifkan hanya situs tepercaya yang boleh kamu gunakan. Browser memuat gambar yang terlihat langsung dari sumber. Situs melihat IP dan lokasi gambar serta mungkin menerima cookie. Tab akan dimuat ulang.",
+					"Cover permissions stay on this device. Enable trusted sites separately in each browser or desktop profile. Your browser requests visible images directly. Hosts see your IP and image paths and may receive cookies. Changes reload this tab.",
+					"Izin sampul hanya untuk perangkat ini. Aktifkan situs tepercaya di tiap browser atau profil desktop secara terpisah. Browser memuat gambar yang terlihat langsung dari sumber. Situs melihat IP dan lokasi gambar serta mungkin menerima cookie. Tab akan dimuat ulang.",
 				)}
 			</p>
 			{Array.from(domains(books, location.origin), ([host, n]) => (
