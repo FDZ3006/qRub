@@ -3,6 +3,8 @@ import { CompanionVersion } from "./CompanionVersion.tsx";
 import { Updates } from "./Updates.tsx";
 import {
 	Bell,
+	Database,
+	Play,
 	BookOpen,
 	BookCheck,
 	BookMarked,
@@ -1873,8 +1875,7 @@ function App() {
 									))}
 							</div>
 							{beta && (
-								<>
-									<hr />
+								<div className="shelfActions">
 									{!demo && (
 										<button
 											type="button"
@@ -1883,15 +1884,17 @@ function App() {
 												choose(4);
 											}}
 										>
+											<Database />
 											{t("Storage & sync", "Penyimpanan & sinkronisasi")}
 										</button>
 									)}
 									<a href={demo ? "/" : "/demo"}>
+										{demo ? <Library /> : <Play />}
 										{demo
 											? t("My library", "Koleksi saya")
 											: t("Try demo", "Coba demo")}
 									</a>
-								</>
+								</div>
 							)}
 						</aside>
 					)}
@@ -3462,10 +3465,7 @@ function App() {
 									save(
 										{ action: "add", title, url, force: dup.length > 0 },
 										undefined,
-										() => {
-											close();
-											navigate("Library");
-										},
+										close,
 									);
 								}}
 							>

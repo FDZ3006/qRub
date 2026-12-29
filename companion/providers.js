@@ -76,12 +76,20 @@ export function pageResult(source, links, cover) {
 		)
 			continue;
 		const family = base.hostname.replace(/^www\./, "");
-		const number = text
+		let number = text
 			?.trim()
 			.match(
 				/^(?:ch(?:apter)?\.?)\s*(\d{1,6}(?:\.\d{1,4})?)(?![\d.]|-\d)(?:\s|$)/i,
 			)?.[1];
 		if (family === "flamecomics.xyz" || family === "mgeko.cc") {
+			// Series pages use a bare edition label followed by release age.
+			// Require the reader link to independently confirm the same chapter.
+			if (family === "mgeko.cc") {
+				if (source.language !== "en") continue;
+				number ??= text
+					?.trim()
+					.match(/^(\d{1,6}(?:\.\d{1,4})?)-eng(?:-li)?(?:\s|$)/i)?.[1];
+			}
 			if (!number) continue;
 			if (
 				family === "flamecomics.xyz"

@@ -81,11 +81,11 @@ export function CompanionVersion({
 				</p>
 			)}
 			<details>
-				<summary>{t("Release notes", "Catatan rilis")} · 0.9.1</summary>
+				<summary>{t("Release notes", "Catatan rilis")} · 0.9.2</summary>
 				<p>
 					{t(
-						"Version notices and more reliable Mgeko chapter detection. Your existing storage stays in the same extension profile.",
-						"Pemberitahuan versi dan deteksi bab Mgeko yang lebih akurat. Data tetap di profil ekstensi yang sama.",
+						"Check source now recognizes numbered English releases on Mgeko series pages. Your existing storage stays in the same extension profile.",
+						"Periksa sumber kini mengenali rilis bernomor bahasa Inggris di halaman seri Mgeko. Data tetap di profil ekstensi yang sama.",
 					)}
 				</p>
 			</details>

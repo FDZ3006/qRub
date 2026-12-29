@@ -1,3 +1,4 @@
+import { webtoonPath } from "./webtoon.ts";
 import type { Book } from "./domain.ts";
 import { safeQuery } from "./coverState.ts";
 import { jacketReference } from "./reading.ts";
@@ -118,11 +119,9 @@ export function domains(books: Book[], self: string) {
 // Only public WEBTOON thumbnail paths and MangaDex cover identifiers can enter the hosted thumbnail route.
 // The caller must already hold permission for the saved reference's host.
 export function hostedThumbnail(ref: string) {
-	const poster =
-		/^https:\/\/webtoon-phinf\.pstatic\.net\/(\d{8}_\d{1,4}\/[a-zA-Z0-9]{10,30}_JPEG\/[\w.-]{1,160}\.jpe?g)$/i.exec(
-			ref,
-		);
-	if (poster) return "/webtoon-cover/" + poster[1];
+	const origin = "https://webtoon-phinf.pstatic.net";
+	if (ref.startsWith(origin) && webtoonPath.test(ref.slice(origin.length)))
+		return `/webtoon-cover${ref.slice(origin.length)}`;
 	const match =
 		/^https:\/\/(?:uploads\.)?mangadex\.org\/covers\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpg|jpeg|png|webp))(?:\.(?:256|512)\.jpg)?$/i.exec(
 			ref,

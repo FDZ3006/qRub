@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0
+
+qRub Web 1.0.0 pairs with Companion 0.9.2. This release is private. Existing accounts remain available and registration stays closed. No reset, database migration or reimport is required.
+
+- Quick save keeps your current search, filters and page. Undo still archives an untouched addition.
+- Smart collections fit below the full header in both modes. Storage and demo links sit together at the bottom.
+- Supported WEBTOON PNG covers now load alongside JPEGs with your existing thumbnail permission. Availability still depends on the provider.
+- In Companion, select English for Mgeko series checks. The chapter number must match both the label and reader link. Review the report before saving. Your reading position stays separate.
+- MangaDex checks started from Companion now reveal the result on the Web page.
+
+Choose the **web** Companion ZIP for the hosted site or **local** for the Node.js 24 loopback package. Back up Standalone, copy the matching files into your existing extension folder and click **Reload**. Keep the original extension installed. For a fresh installation use **Load unpacked** on a permanent folder. SHA256SUMS covers all three archives.
+
+The 0.9.1 to 0.9.2 upgrade retained synthetic records in Chrome on Windows and Chrome for Testing on Linux. Opera GX, native permission prompts and signed-in provider data remain unverified. The Desktop proposal is documented separately. This release contains no desktop executable.
+
 ## 1.0.0-rc.2
 
 qRub Web RC2 pairs with Companion 0.9.1 for private acceptance. Registration remains closed.

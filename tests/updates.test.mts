@@ -514,3 +514,82 @@ test("corrections retain integer, certainty and edition boundaries", async () =>
 	assert.equal(previousStep(b), null);
 	assert.equal(step(b), null);
 });
+
+test("Mgeko series checks require a matching English label and reader URL", () => {
+	const source = sourceFor("https://www.mgeko.cc/manga/river/", "en");
+	const row = (slug: string, n: string, text: string) =>
+		`<a href="/reader/en/${slug}-chapter-${n}-eng-li/">
+			<div class="chapter-number">${text}
+				<span class="chapter-stats">14 hours, 57 minutes</span>
+			</div></a>`;
+	const unrelated =
+		row("rivers", "999", "999-eng-li") +
+		row("river", "152-5", "152-5-eng-li") +
+		row("river", "134", "135-eng-li") +
+		row("river", "700", "700 unread") +
+		row("river", "1", "Read Chapter 1");
+	assert.equal(parsePage(source, unrelated).latest, undefined);
+	const html =
+		unrelated +
+		row("river", "133", "133-eng-li") +
+		row("river", "132", "132-eng-li");
+	const result = parsePage(source, html);
+	assert.equal(result.latest, "133");
+	assert.equal(
+		result.latestUrl,
+		"https://www.mgeko.cc/reader/en/river-chapter-133-eng-li/",
+	);
+	assert.equal(
+		parsePage({ ...source, language: "id" }, html).latest,
+		undefined,
+	);
+});
+
+test("existing WEBTOON PNG references use the same bounded thumbnail route", async (t) => {
+	const { hostedThumbnail, coverHost } = await import("../src/coverLinks.ts");
+	const { mangaCover } = await import("../beta/mangadex.mjs");
+	const { fixtureDB } = await import("./d1.mjs");
+	const env = { BETA_ORIGIN: "https://example.test", DB: fixtureDB() };
+	t.after(() => env.DB.db.close());
+	const ref =
+		"https://webtoon-phinf.pstatic.net/20260223_218/1771854540000abcd_PNG/00000000-0000-4000-8000-000000000000123456789012345678.png";
+	const path = hostedThumbnail(ref);
+	assert.equal(path, "/webtoon-cover" + new URL(ref).pathname);
+	assert.equal(
+		coverHost(
+			{ state: "restricted", ref } as import("../src/domain.ts").Book["cover"],
+			env.BETA_ORIGIN,
+		),
+		new URL(ref).host,
+	);
+	for (const bad of [
+		ref + "?secret=x",
+		ref.replace("_PNG", "_JPEG"),
+		ref.replace(".png", ".svg"),
+		ref.replace(".net/", ".net.evil/"),
+	])
+		assert.equal(hostedThumbnail(bad), bad);
+	const request = new Request(env.BETA_ORIGIN + path, {
+		headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": "image" },
+	});
+	const png = [137, 80, 78, 71, 13, 10, 26, 10];
+	let bytes = new Uint8Array(png);
+	let type = "image/png";
+	t.mock.method(globalThis, "fetch", async (url: string, opts: RequestInit) => {
+		assert.equal(url, ref + "?type=q90");
+		assert.equal(new Headers(opts.headers).get("accept"), "image/png");
+		return new Response(bytes, { headers: { "content-type": type } });
+	});
+	const load = () => mangaCover(request, "reader", env, {});
+	const result = await load();
+	assert.equal(result.status, 200);
+	assert.equal(result.headers.get("content-type"), "image/png");
+	type = "image/jpeg";
+	assert.equal((await load()).status, 502);
+	type = "image/png";
+	bytes = new Uint8Array([137, 80, 78, 71]);
+	assert.equal((await load()).status, 502);
+	bytes = new Uint8Array(524289);
+	bytes.set(png);
+	assert.equal((await load()).status, 502);
+});

@@ -179,6 +179,8 @@ try {
 	);
 	await page.reload();
 	await ready();
+	// Quick save preserves Home. Check the complete catalog across recovery reloads.
+	await button("Library").first().click();
 	await button("Quick save").click();
 	await title.fill("Lost receipt");
 	dropReceipt = true;

@@ -1,4 +1,4 @@
-# qRub Companion 0.9.1
+# qRub Companion 0.9.2
 
 This is an unpacked Manifest V3 test build. Use an isolated test profile. The standalone library belongs to that browser profile. Keep it independent of anyone else's web server.
 
@@ -62,7 +62,7 @@ External image addresses are references. The importer does not fetch external ar
 
 ## Pair with the isolated candidate
 
-The simplest path is [web file import](ALPHA.md) from a standalone 0.4.0 backup. Install 0.9.1 separately for ongoing edits. In Web Settings → Companion create a code. Enter it in extension Settings and approve optional localhost access. Browser match patterns cover localhost across ports. The client and its connection policy target http://localhost:4286 exclusively. Check the profile prefix, counts and destination. Choose Connect only if the web library is ready. The other option submits local books to web review. Standalone storage remains separate. Paired quick saves and page imports also require confirmation on the web.
+The simplest path is [web file import](ALPHA.md) from a standalone 0.4.0 backup. Install 0.9.2 separately for ongoing edits. In Web Settings → Companion create a code. Enter it in extension Settings and approve optional localhost access. Browser match patterns cover localhost across ports. The client and its connection policy target http://localhost:4286 exclusively. Check the profile prefix, counts and destination. Choose Connect only if the web library is ready. The other option submits local books to web review. Standalone storage remains separate. Paired quick saves and page imports also require confirmation on the web.
 
 The server accepts a one-use eight-digit code for two minutes and at most five attempts. Preview provides the profile and count. Confirmation enables catalog access and progress edits. Issuing another code cancels outstanding proposals. Revoke ends active connections. A random installation ID, actual extension origin, library generation and revocable credential are checked. Pair again after 24 hours or a server restart. This assumes a trusted machine and browser profile.
 
@@ -78,7 +78,7 @@ Scroll and pause briefly, then reopen that chapter. The qRub prompt offers Resum
 
 ## Build and validation
 
-Run `npm run build` before `npm run companion`. Vite clears build output. The second step uses Node 24 type stripping and Python's standard ZIP library. It produces build/companion and build/qRub-Companion-0.9.1.zip. Only the explicit runtime inventory is packaged. No provider code or assets are downloaded. With a full compatible Linux Chromium executable in QRUB_TEST_CHROME, run `npm run extension-test` for isolated standalone checks. The headless shell alone is insufficient. See [Playwright extension testing](https://playwright.dev/docs/chrome-extensions), [Chrome permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [Opera testing](https://help.opera.com/en/extensions/testing/).
+Run `npm run build` before `npm run companion`. Vite clears build output. The second step uses Node 24 type stripping and Python's standard ZIP library. It produces build/companion and build/qRub-Companion-0.9.2.zip. Only the explicit runtime inventory is packaged. No provider code or assets are downloaded. With a full compatible Linux Chromium executable in QRUB_TEST_CHROME, run `npm run extension-test` for isolated standalone checks. The headless shell alone is insufficient. See [Playwright extension testing](https://playwright.dev/docs/chrome-extensions), [Chrome permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [Opera testing](https://help.opera.com/en/extensions/testing/).
 
 
 The collection tests use a copied extension with access to an intercepted test origin. They cover page and file grouping, status and resume evidence, conflicting editions, stale previews, removal, restart, local image matching and undo. The package requests no mandatory site access. The optional site grant persists until removed. These tests do not exercise native grants or a live user account.

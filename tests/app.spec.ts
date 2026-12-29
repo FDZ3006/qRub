@@ -1087,3 +1087,38 @@ test("RC2 direct progress, edit, undo and reversible Quick save", async ({
 		"RC2 archive check",
 	);
 });
+
+test("Quick save refreshes the filtered results without leaving the current search", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		localStorage.lang = "en";
+	});
+	await page.goto(origin);
+	const input = page.getByRole("searchbox");
+	const button = (name: string) =>
+		page.getByRole("button", { name, exact: true }).first();
+	await input.fill("UAT series");
+	await button("Hide caught up").click();
+	await page.getByLabel("Sort", { exact: true }).selectOption("Distance");
+	for (const title of ["UAT series blue", "Other new title"]) {
+		await button("Quick save").click();
+		await page.getByLabel("Title", { exact: true }).fill(title);
+		await button("Save").click();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		await expect(input).toHaveValue("UAT series");
+		await expect(page.locator("nav .active")).toHaveAccessibleName("Library");
+		await expect(button("Hide caught up")).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(page.getByLabel("Sort", { exact: true })).toHaveValue(
+			"Distance",
+		);
+		await expect(page.locator("article .book")).toHaveCount(1);
+		await expect(button("UAT series blue")).toBeVisible();
+	}
+	await button("Undo · Archive").click();
+	await expect(input).toHaveValue("UAT series");
+	await expect(button("UAT series blue")).toBeVisible();
+});

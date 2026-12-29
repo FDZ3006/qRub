@@ -218,7 +218,12 @@ export function MangaCheck({
 					className="soft"
 					data-dex-check=""
 					disabled={busy}
-					onClick={check}
+					onClick={(event) => {
+						// Companion can start the check while this disclosure is closed.
+						const panel = event.currentTarget.closest("details");
+						if (panel) panel.open = true;
+						void check();
+					}}
 				>
 					{t("Check MangaDex", "Periksa MangaDex")}
 				</button>

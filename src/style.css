@@ -1808,11 +1808,16 @@ html[data-paused] #root {
 	display: none;
 }
 .top aside {
-	border: 1px solid var(--line);
-	border-top: 0;
+	display: flex;
+	flex-direction: column;
+	top: calc(100% + 1px);
+	height: calc(100dvh - 100% - 1px);
+	max-height: none;
+	width: min(var(--shelf-width), 100%);
+	padding: 16px;
+	border-right: 1px solid var(--line);
+	border-radius: 0;
 	background: var(--rail);
-	border-radius: 0 0 14px 0;
-	max-height: calc(100dvh - 125px);
 	overscroll-behavior: contain;
 }
 aside .heading {
@@ -1858,16 +1863,35 @@ aside > button b {
 		display: none;
 	}
 }
+.app {
+	--shelf-width: clamp(280px, 16vw, 320px);
+}
+.top aside > * {
+	flex-shrink: 0;
+}
+.shelfActions {
+	margin-top: auto;
+	padding-top: 12px;
+	border-top: 1px solid var(--line);
+}
+.shelfActions :is(button, a) {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	text-align: left;
+	font-size: 14px;
+	gap: 12px;
+	padding: 10px 8px;
+	min-height: 44px;
+	border-radius: 10px;
+}
 .app[data-pin="true"] aside {
-	width: 250px;
-	height: calc(100dvh - 79px);
-	max-height: none;
 	box-shadow: none;
-	border-radius: 0;
 }
 .app[data-pin="true"] main {
-	width: min(var(--width), calc(100% - 308px));
-	margin-left: max(280px, calc((100% - var(--width) + 250px) / 2));
+	--gutter: clamp(24px, 2.6vw, 72px);
+	width: min(var(--width), calc(100% - var(--shelf-width) - 2 * var(--gutter)));
+	margin-left: max(calc(var(--shelf-width) + var(--gutter)), (100% - var(--width)) / 2);
 }
 .coverApply {
 	position: sticky;

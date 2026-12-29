@@ -1,3 +1,4 @@
+import { webtoonPath } from "../src/webtoon.ts";
 import { validDex, dexLookup } from "../companion/dex.js";
 import { within } from "./auth.mjs";
 
@@ -51,14 +52,15 @@ export async function mangaCheck(request, subject, env, headers) {
 }
 
 // Only authenticated same-origin image requests. Never forward cookies, reader
-// headers, query strings or redirects. Cache only validated public JPEGs.
+// headers, query strings or redirects. Cache only validated public JPEGs and PNGs.
 export async function mangaCover(request, subject, env, headers) {
 	const url = new URL(request.url);
 	const denied = (status) => new Response(null, { status, headers });
-	const poster =
-		/^\/webtoon-cover\/(\d{8}_\d{1,4}\/[a-zA-Z0-9]{10,30}_JPEG\/[\w.-]{1,160}\.jpe?g)$/i.exec(
-			url.pathname,
-		);
+	const prefix = "/webtoon-cover";
+	const path = url.pathname.slice(prefix.length);
+	const poster = url.pathname.startsWith(prefix) && webtoonPath.test(path);
+	const png = poster && path.toLowerCase().endsWith(".png");
+	const mime = png ? "image/png" : "image/jpeg";
 	const match =
 		/^\/dex-cover\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpg|jpeg|png|webp)\.256\.jpg)$/i.exec(
 			url.pathname,
@@ -77,7 +79,7 @@ export async function mangaCover(request, subject, env, headers) {
 		new Response(body, {
 			headers: {
 				...headers,
-				"content-type": "image/jpeg",
+				"content-type": mime,
 				"cache-control": "private, max-age=3600",
 			},
 		});
@@ -92,12 +94,12 @@ export async function mangaCover(request, subject, env, headers) {
 	try {
 		const res = await fetch(
 			poster
-				? "https://webtoon-phinf.pstatic.net/" + poster[1] + "?type=q90"
+				? "https://webtoon-phinf.pstatic.net" + path + "?type=q90"
 				: "https://uploads.mangadex.org/covers/" + match[1] + "/" + match[2],
 			{
 				redirect: "manual",
 				headers: {
-					Accept: "image/jpeg",
+					Accept: mime,
 					...(poster ? { Referer: "https://www.webtoons.com/" } : {}),
 					"User-Agent": "qRub/1.0 (+https://github.com/FDZ3006/qRub)",
 				},
@@ -107,7 +109,8 @@ export async function mangaCover(request, subject, env, headers) {
 		const limit = 512 * 1024;
 		if (
 			res.status !== 200 ||
-			!/^image\/jpeg(?:;|$)/i.test(res.headers.get("content-type") || "") ||
+			res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+				mime ||
 			Number(res.headers.get("content-length")) > limit ||
 			!res.body
 		)
@@ -125,8 +128,8 @@ export async function mangaCover(request, subject, env, headers) {
 			bytes.set(value, offset);
 			offset += value.length;
 		}
-		if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255)
-			return denied(502);
+		const signature = png ? [137, 80, 78, 71, 13, 10, 26, 10] : [255, 216, 255];
+		if (signature.some((byte, i) => bytes[i] !== byte)) return denied(502);
 		const data = bytes.subarray(0, offset);
 		if (
 			cache &&
@@ -137,7 +140,7 @@ export async function mangaCover(request, subject, env, headers) {
 					key,
 					new Response(data, {
 						headers: {
-							"content-type": "image/jpeg",
+							"content-type": mime,
 							"cache-control": "public, max-age=3600",
 						},
 					}),

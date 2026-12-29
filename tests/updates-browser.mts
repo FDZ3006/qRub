@@ -7,7 +7,11 @@ const dir = mkdtempSync("/tmp/qrub-updates-"),
 	ext = dir + "/extension";
 cpSync("build/companion", ext, { recursive: true });
 const manifest = JSON.parse(readFileSync(ext + "/manifest.json", "utf8"));
-manifest.host_permissions = ["http://localhost/*", "https://reader.example/*"];
+manifest.host_permissions = [
+	"http://localhost/*",
+	"https://reader.example/*",
+	"https://www.mgeko.cc/*",
+];
 manifest.permissions.push("notifications");
 manifest.optional_permissions = ["tabs"];
 writeFileSync(ext + "/manifest.json", JSON.stringify(manifest));
@@ -47,6 +51,12 @@ try {
 			return "ok";
 		};
 		globalThis.fetch = async (url, opts) => {
+			if (url === "https://www.mgeko.cc/manga/river/") {
+				return new Response(
+					'<a href="/reader/en/river-chapter-133-eng-li/"><div class="chapter-number">133-eng-li <span>14 hours</span></div></a>',
+					{ headers: { "content-type": "text/html" } },
+				);
+			}
 			if (
 				!String(url).startsWith("https://reader.example/manga/moon-") ||
 				opts?.credentials !== "omit" ||
@@ -151,7 +161,7 @@ try {
 	await click(web, "Save selection (1)");
 	await click(web, "View library");
 	await click(web, "Updates");
-	await web.getByText("Ch. 33", { exact: true }).waitFor();
+	await web.getByText("Latest Ch. 33", { exact: true }).waitFor();
 	await ui.reload();
 	await click(ui, "Show web sources");
 	await click(ui, "Follow in Standalone");
@@ -216,13 +226,99 @@ try {
 	await click(web, "Save selection (1)");
 	await click(web, "View library");
 	await click(web, "Updates");
-	await web.getByText("Ch. 91", { exact: true }).waitFor();
+	await web.getByText("Latest Ch. 91", { exact: true }).waitFor();
 	assert.equal(thumbnails, 0);
 	await click(web, "Library");
 	await web.getByRole("button", { name: /Allow cover sources/ }).click();
 	await click(web, "Allow uploads.mangadex.org");
+	assert.equal(thumbnails, 0);
+	await Promise.all([web.waitForEvent("load"), click(web, "Apply changes")]);
+	await click(web, "Library");
 	await web.waitForSelector('img[src^="/dex-cover/"]');
 	assert(thumbnails > 0);
+	await click(web, "Quick save");
+	await web.getByLabel("Title", { exact: true }).fill("River");
+	await web
+		.getByLabel("URL", { exact: true })
+		.fill("https://www.mgeko.cc/manga/river/");
+	await click(web, "Save");
+	await click(web, "River");
+	await web.getByLabel("Current position").fill("7");
+	await click(web, "Save 7");
+	await web
+		.getByText(/Saved · .*7 · River/)
+		.first()
+		.waitFor();
+	await web.keyboard.press("Escape");
+	await click(web, "Updates");
+	await ui.reload();
+	await click(ui, "Show web sources");
+	const pick = ui.locator("select").first();
+	const option = pick.locator("option").filter({ hasText: "River · " });
+	await pick.selectOption(await option.getAttribute("value"));
+	// Respect the three-second interval shared by web checks.
+	await ui.waitForFunction(
+		async () =>
+			(await chrome.storage.local.get("state")).state.lastLookup <=
+			Date.now() - 3000,
+	);
+	await click(ui, "Check source");
+	await ui.getByText("Chapter 133", { exact: true }).waitFor();
+	await click(ui, "Send for review");
+	await ui.getByText("Sent. Open Review on Home.").waitFor();
+	await click(web, "Home");
+	await click(web, "Review");
+	await click(web, "Save selection (1)");
+	await click(web, "View library");
+	await click(web, "Updates");
+	const river = web.locator(".releaseLine").filter({ hasText: "River" });
+	await river.getByText("Latest Ch. 133", { exact: true }).waitFor();
+	assert.match(await river.innerText(), /Reading 7/);
+	assert.equal(await river.count(), 1);
+
+	// Read a saved reference after a reload. No reimport or implicit grant.
+	const host = "webtoon-phinf.pstatic.net";
+	const path =
+		"/20260223_218/1771854540000abcd_PNG/00000000-0000-4000-8000-000000000000123456789012345678.png";
+	let requests = 0;
+	await web.route("**/webtoon-cover/**", (route) => {
+		assert.equal(
+			new URL(route.request().url()).pathname,
+			"/webtoon-cover" + path,
+		);
+		requests++;
+		return route.fulfill({
+			contentType: "image/png",
+			body: readFileSync("public/icon128.png"),
+		});
+	});
+	await click(web, "Library");
+	await click(web, "Glass Moon 0");
+	await web.locator(".artState").click();
+	await web.getByLabel("HTTPS URL").fill("https://" + host + path);
+	await click(web, "Save URL");
+	await web
+		.getByText(/Saved · Cover/)
+		.first()
+		.waitFor();
+	await web.keyboard.press("Escape");
+	await web.reload();
+	await web.getByRole("button", { name: /Allow cover sources/ }).click();
+	assert.equal(requests, 0);
+	await click(web, "Allow " + host);
+	assert.equal(requests, 0);
+	await Promise.all([web.waitForEvent("load"), click(web, "Apply changes")]);
+	await click(web, "Library");
+	await web
+		.locator('article .jacket[data-state="ready"] img[src^="/webtoon-cover/"]')
+		.waitFor();
+	await click(web, "Glass Moon 0");
+	await web
+		.locator(
+			'dialog .summary .jacket[data-state="ready"] img[src^="/webtoon-cover/"]',
+		)
+		.waitFor();
+	assert(requests > 0);
 	assert.deepEqual(errors, []);
 	console.log(
 		"Follow, scheduled checks, notification deduplication, stop, live web source review, seen state and layout passed",
