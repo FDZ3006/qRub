@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://qrub-beta.fajardz3006.workers.dev/">Open qRub Web</a></strong> &nbsp; · &nbsp;
-  <strong><a href="https://github.com/FDZ3006/qRub/releases/download/desktop-v0.1.0-alpha.1/qRub-Desktop-0.1.0-alpha.1-windows-x64.zip">Download for Windows x64</a></strong> &nbsp; · &nbsp;
-  <a href="https://github.com/FDZ3006/qRub/releases/latest">All download options</a>
+  <strong><a href="https://qrub-beta.fajardz3006.workers.dev/">Open Web · No download</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://github.com/FDZ3006/qRub/releases/download/desktop-v0.1.0-alpha.1/qRub-Desktop-0.1.0-alpha.1-windows-x64.zip">Download Windows x64 · Alpha</a></strong> &nbsp; · &nbsp;
+  <a href="https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Companion-0.9.2-web.zip">Companion for Web · Optional ZIP</a>
 </p>
 
 ## A bit of background
@@ -43,7 +43,7 @@ If you find it useful too, I'd love to hear what you think.
 
 ## Start reading
 
-[Open qRub Web](https://qrub-beta.fajardz3006.workers.dev/) and choose **Continue with Google**. The first sign-in creates an account while places last. The hosted trial has room for 20 accounts including the host. If it fills up, try [Windows](#windows-desktop-alpha) or [run locally](#try-it-locally).
+[Open qRub Web](https://qrub-beta.fajardz3006.workers.dev/) and choose **Continue with Google**. The first sign-in creates an account while places last. The hosted trial has room for 20 accounts including the host. If it fills up, try [Windows](#windows-desktop-alpha).
 
 Want a quick tour? Choose **☰ → Try demo** to explore sample titles. Select **My library** to return before saving your own.
 
@@ -82,12 +82,11 @@ Desktop keeps up to five local revisions per profile. **Preview restore** lets y
 
 </details>
 
-## Import with Companion
+## Optional browser extension
 
 The optional **qRub Companion** browser extension helps bring saved series from supported reading sites into your library. You can use Quick save without it.
 
-- **[Companion for Web](https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Companion-0.9.2-web.zip)** works with the hosted site.
-- **[Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Companion-0.9.2-local.zip)** works with the local browser package below.
+**[Download Companion for Web](https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Companion-0.9.2-web.zip)** · Choose the ZIP ending in `-web.zip` for the hosted site. The Windows app runs on its own.
 
 Extract the ZIP to a permanent folder. Open `chrome://extensions` in Chrome or `opera://extensions` in Opera GX. Enable **Developer mode**, select **Load unpacked**, then choose the folder containing `manifest.json`. Opera GX compatibility is still being tested.
 
@@ -95,9 +94,18 @@ On a collection page, open Companion and choose **Import this page**. Review the
 
 [Step-by-step import and upgrade guide](docs/READER.md#import-with-companion) · [Supported sites and permissions](docs/COMPANION.md)
 
-## Try it locally
+<details>
+<summary>Advanced options · Run qRub locally with Node.js</summary>
 
-Prefer a browser without a Google account? The [local Web ZIP](https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Local-1.0.0.zip) needs Node.js 24. Extract it and run `node beta/preview.mjs` in that folder, then visit [localhost:4287](http://localhost:4287/). Keep the terminal open. [Local setup and storage](docs/READER.md#try-it-locally)
+To run the browser edition on your own computer without Google, install Node.js 24 and extract [qRub Local](https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Local-1.0.0.zip). Run `node beta/preview.mjs` in the extracted folder, keep the terminal open and visit [localhost:4287](http://localhost:4287/).
+
+Only this setup uses [Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Companion-0.9.2-local.zip). You can skip both Local files when using the hosted website or Windows app.
+
+[Local setup and storage](docs/READER.md#try-it-locally)
+
+</details>
+
+[All releases and checksums](https://github.com/FDZ3006/qRub/releases)
 
 ## Help and feedback
 
