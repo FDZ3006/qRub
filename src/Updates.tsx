@@ -11,6 +11,8 @@ import "./updates.css";
 
 type Reports = { query: string; filter: string };
 export function Updates({
+	active,
+	retain,
 	reports,
 	update,
 	cover,
@@ -21,6 +23,8 @@ export function Updates({
 	review,
 	generation,
 }: {
+	active: boolean;
+	retain: () => void;
 	reports: Reports;
 	update: (r: Reports) => void;
 	cover: (b: Book) => ReactNode;
@@ -120,7 +124,7 @@ export function Updates({
 		(r, i) => !r.latest && shown[i - 1]?.book.id !== r.book.id,
 	);
 	return (
-		<div className="releases">
+		<div className="releases" hidden={!active}>
 			<h1>{t("Updates", "Pembaruan")}</h1>
 			<p>
 				{t(
@@ -130,6 +134,7 @@ export function Updates({
 			</p>
 			{!demo && (desktop || entityMode || localPreview) && rows.length > 0 && (
 				<BatchChecks
+					retain={retain}
 					key={storage}
 					all={rows}
 					shown={shown}
@@ -224,121 +229,124 @@ export function Updates({
 					)}
 				</div>
 			)}
-			{shown.map((r, i) => {
-				const identity = sha(sourceKey(r));
-				const comparison = printed.has(identity) ? undefined : known[identity];
-				printed.add(identity);
-				const first = shown[i - 1]?.book.id !== r.book.id;
-				const missing = i === firstUnknown;
-				const diff =
-					r.ahead &&
-					/^\d+$/.test(r.latest || "") &&
-					/^\d+$/.test(r.book.position || "")
-						? Number(r.latest) - Number(r.book.position)
-						: null;
-				return (
-					<div key={r.key} className={first ? "reportGroup" : "extraSource"}>
-						{missing && (
-							<h2>{t("No chapter reported", "Belum ada laporan bab")}</h2>
-						)}
-						<div
-							className="releaseLine"
-							key={r.key}
-							data-release-url={r.source.url}
-							data-release-id={r.book.id}
-							data-release-title={r.book.title}
-							data-release-edition={r.source.edition}
-						>
-							<div>
-								{first && (
+			{active &&
+				shown.map((r, i) => {
+					const identity = sha(sourceKey(r));
+					const comparison = printed.has(identity)
+						? undefined
+						: known[identity];
+					printed.add(identity);
+					const first = shown[i - 1]?.book.id !== r.book.id;
+					const missing = i === firstUnknown;
+					const diff =
+						r.ahead &&
+						/^\d+$/.test(r.latest || "") &&
+						/^\d+$/.test(r.book.position || "")
+							? Number(r.latest) - Number(r.book.position)
+							: null;
+					return (
+						<div key={r.key} className={first ? "reportGroup" : "extraSource"}>
+							{missing && (
+								<h2>{t("No chapter reported", "Belum ada laporan bab")}</h2>
+							)}
+							<div
+								className="releaseLine"
+								key={r.key}
+								data-release-url={r.source.url}
+								data-release-id={r.book.id}
+								data-release-title={r.book.title}
+								data-release-edition={r.source.edition}
+							>
+								<div>
+									{first && (
+										<button
+											type="button"
+											className="releaseTitle"
+											onClick={() => open(r.book)}
+										>
+											{cover(r.book)}
+											{r.book.title}
+										</button>
+									)}
+									<small>
+										{[
+											...new Set([
+												new URL(r.source.url).hostname,
+												r.source.edition,
+												r.book.position && r.book.scope === r.source.edition
+													? t("Reading ", "Dibaca ") + r.book.position
+													: "",
+												r.language?.toUpperCase(),
+											]),
+										]
+											.filter(Boolean)
+											.join(" · ")}
+									</small>
+								</div>
+								<div>
+									<a href={r.url} target="_blank" rel="noreferrer">
+										{r.latest
+											? t("Latest Ch. ", "Bab terbaru ") + r.latest
+											: t("Open source", "Buka sumber")}{" "}
+										<ArrowUpRight size={15} />
+									</a>
+									<small>
+										{[
+											diff !== null
+												? "+" + diff
+												: r.ahead
+													? t("Ahead", "Lebih baru")
+													: "",
+											r.latest && r.url === r.source.url
+												? t("Opens series", "Buka seri")
+												: "",
+											r.observed?.slice(0, 10),
+										]
+											.filter(Boolean)
+											.join(" · ")}
+									</small>
+								</div>
+								{r.latest && (
 									<button
 										type="button"
-										className="releaseTitle"
-										onClick={() => open(r.book)}
+										aria-pressed={read.has(r.key)}
+										onClick={() => toggle(r.key)}
 									>
-										{cover(r.book)}
-										{r.book.title}
+										{read.has(r.key) ? (
+											<>
+												<Check />
+												{t("Seen", "Dilihat")}
+											</>
+										) : (
+											t("Mark seen", "Tandai dilihat")
+										)}
 									</button>
 								)}
-								<small>
-									{[
-										...new Set([
-											new URL(r.source.url).hostname,
-											r.source.edition,
-											r.book.position && r.book.scope === r.source.edition
-												? t("Reading ", "Dibaca ") + r.book.position
-												: "",
-											r.language?.toUpperCase(),
-										]),
-									]
-										.filter(Boolean)
-										.join(" · ")}
-								</small>
+								{comparison?.data?.checked && (
+									<small className="crossReport">
+										{t("Last check", "Cek terakhir")} ·{" "}
+										{comparison.lang.toUpperCase()}{" "}
+										{comparison.data.latest
+											? "Ch. " + comparison.data.latest
+											: "—"}{" "}
+										· {summary(comparison.data, t)}
+									</small>
+								)}
+								{
+									<MangaCheck
+										onReport={(l, d) => record(r, l, d)}
+										book={r.book}
+										source={r.source}
+										language={comparison?.lang || r.language}
+										t={t}
+										review={review}
+										generation={generation}
+									/>
+								}
 							</div>
-							<div>
-								<a href={r.url} target="_blank" rel="noreferrer">
-									{r.latest
-										? t("Latest Ch. ", "Bab terbaru ") + r.latest
-										: t("Open source", "Buka sumber")}{" "}
-									<ArrowUpRight size={15} />
-								</a>
-								<small>
-									{[
-										diff !== null
-											? "+" + diff
-											: r.ahead
-												? t("Ahead", "Lebih baru")
-												: "",
-										r.latest && r.url === r.source.url
-											? t("Opens series", "Buka seri")
-											: "",
-										r.observed?.slice(0, 10),
-									]
-										.filter(Boolean)
-										.join(" · ")}
-								</small>
-							</div>
-							{r.latest && (
-								<button
-									type="button"
-									aria-pressed={read.has(r.key)}
-									onClick={() => toggle(r.key)}
-								>
-									{read.has(r.key) ? (
-										<>
-											<Check />
-											{t("Seen", "Dilihat")}
-										</>
-									) : (
-										t("Mark seen", "Tandai dilihat")
-									)}
-								</button>
-							)}
-							{comparison?.data?.checked && (
-								<small className="crossReport">
-									{t("Last check", "Cek terakhir")} ·{" "}
-									{comparison.lang.toUpperCase()}{" "}
-									{comparison.data.latest
-										? "Ch. " + comparison.data.latest
-										: "—"}{" "}
-									· {summary(comparison.data, t)}
-								</small>
-							)}
-							{
-								<MangaCheck
-									onReport={(l, d) => record(r, l, d)}
-									book={r.book}
-									source={r.source}
-									language={comparison?.lang || r.language}
-									t={t}
-									review={review}
-									generation={generation}
-								/>
-							}
 						</div>
-					</div>
-				);
-			})}
+					);
+				})}
 		</div>
 	);
 }

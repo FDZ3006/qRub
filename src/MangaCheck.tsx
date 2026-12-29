@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
 	lookup,
+	checkError,
 	langs,
 	stageReports,
 	prepare,
@@ -40,7 +41,7 @@ export function MangaCheck({
 		set(undefined);
 		say(t("Checking MangaDex…", "Memeriksa MangaDex…"));
 		try {
-			const data = await lookup(source.url, lang);
+			const data = await lookup(source.url, lang, generation);
 			onReport(lang, data);
 			set(data);
 			say(
@@ -64,64 +65,7 @@ export function MangaCheck({
 						? "timeout"
 						: e.message
 					: "";
-			const messages = new Map([
-				[
-					"rate",
-					t(
-						"Check limit reached. Try later.",
-						"Batas pemeriksaan tercapai. Coba nanti.",
-					),
-				],
-				[
-					"session",
-					t(
-						"Reload qRub to verify your session.",
-						"Muat ulang qRub untuk memverifikasi sesi.",
-					),
-				],
-				[
-					"blocked",
-					t(
-						"MangaDex declined this request. Open the source to check manually.",
-						"MangaDex menolak permintaan ini. Buka sumber untuk memeriksa manual.",
-					),
-				],
-				[
-					"redirect",
-					t(
-						"MangaDex redirected the request. Check the source link.",
-						"MangaDex mengalihkan permintaan. Periksa tautan sumber.",
-					),
-				],
-				[
-					"missing",
-					t(
-						"Title not found. Check the MangaDex link.",
-						"Judul tidak ditemukan. Periksa tautan MangaDex.",
-					),
-				],
-				[
-					"timeout",
-					t(
-						"MangaDex took too long. Try later.",
-						"MangaDex terlalu lama merespons. Coba nanti.",
-					),
-				],
-				[
-					"unavailable",
-					t(
-						"MangaDex data is unavailable. Try later.",
-						"Data MangaDex tidak tersedia. Coba nanti.",
-					),
-				],
-			]);
-			say(
-				messages.get(issue) ||
-					t(
-						"Check your connection and reload qRub.",
-						"Periksa koneksi dan muat ulang qRub.",
-					),
-			);
+			say(checkError(issue, t));
 		} finally {
 			wait(false);
 		}

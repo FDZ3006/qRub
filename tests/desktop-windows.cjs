@@ -282,9 +282,115 @@ async function test() {
 		"Windows edit, backup, isolation, restart and missing database recovery passed.",
 	);
 }
-(process.argv[3]
-	? benchmark(process.argv[3], process.argv[4], process.argv[5] === "beta")
-	: test()
+// Use two synthetic portable exports of the same title, at 17.5 and 19.5.
+async function transfer(first, second) {
+	await launch();
+	async function selectFile(path) {
+		await click("Desktop");
+		await click("Import & export");
+		await page
+			.locator('input[type=file][accept=".json"]')
+			.last()
+			.setInputFiles({
+				name: "sample.json",
+				mimeType: "application/json",
+				buffer: readFileSync(path),
+			});
+	}
+	await selectFile(first);
+	await switchProfile(() => click("Open in new profile"));
+	const previous = active();
+	assert.equal((await load()).state.books[0].position, "17.5");
+	await selectFile(second);
+	await page.getByText(/Bring forward reading progress only/).click();
+	await page.getByLabel(/17.5 → 19.5/).check();
+	await switchProfile(() => click("Copy selected progress to new profile (1)"));
+	assert.equal((await load()).state.books[0].position, "19.5");
+	await close();
+	await launch();
+	assert.equal((await load()).state.books[0].position, "19.5");
+	await click("Desktop");
+	await switchProfile(() =>
+		page.getByLabel("Profile", { exact: true }).selectOption(previous),
+	);
+	assert.equal((await load()).state.books[0].position, "17.5");
+	assert((await invoke("versions")).length > 0);
+	assert.deepEqual(events, []);
+	console.log(
+		"Native portable progress, backup, restart and original profile passed.",
+	);
+}
+// Explicit opt-in only. Use a public title and artwork permitted for testing.
+async function online(titleId) {
+	assert.match(titleId, /^[a-f0-9-]{36}$/);
+	await launch();
+	page.setDefaultTimeout(25000);
+	try {
+		await click("Quick save");
+		await page.getByLabel("Title", { exact: true }).fill("Test edition");
+		await page
+			.getByLabel("URL", { exact: true })
+			.fill("https://mangadex.org/title/" + titleId);
+		await click("Save");
+		await click("Test edition");
+		await page.getByLabel("Current position").fill("17.5");
+		await click("Save 17.5");
+		await page.getByText(/Saved/).first().waitFor();
+		await page.keyboard.press("Escape");
+		await click("Updates");
+		await page.locator(".dexCheck summary").first().click();
+		await click("Check MangaDex");
+		await page.getByRole("button", { name: "Review update" }).waitFor();
+		console.log(
+			"Report",
+			await page.locator(".dexCheck small").first().innerText(),
+			await page.locator(".crossReport").first().innerText(),
+		);
+		await click("Review update");
+		await click("Save selection (1)");
+		await click("View library");
+		const book = async () => (await load()).state.books[0];
+		assert.equal((await book()).position, "17.5");
+		await click("Test edition");
+		await page.locator(".artState").click();
+		const url = await page.getByLabel("HTTPS URL").inputValue();
+		assert.match(url, /^https:\/\/uploads\.mangadex\.org\/covers\//);
+		for (let i = 0; i < 2; i++) {
+			page.once("dialog", (d) => d.accept());
+			const revision = (await load()).revision;
+			await page
+				.getByRole("button", { name: /Save or refresh offline/ })
+				.click();
+			for (let j = 0; j < 60 && (await load()).revision === revision; j++)
+				await sleep(250);
+			assert((await book()).cover.asset);
+			assert((await load()).revision > revision);
+		}
+		const asset = (await book()).cover.asset;
+		await close();
+		await launch();
+		await page.context().setOffline(true);
+		await click("Library");
+		await page.locator('img[src^="data:image/webp"]').first().waitFor();
+		assert.equal((await book()).cover.asset, asset);
+		assert.equal((await book()).position, "17.5");
+		assert.deepEqual(events, []);
+		console.log(
+			"Online check, review, offline cover, refresh and restart passed",
+		);
+	} catch (e) {
+		console.error((await page.locator("body").innerText()).slice(-500));
+		throw e;
+	}
+}
+
+(process.argv[3] === "transfer"
+	? transfer(process.argv[4], process.argv[5])
+	: process.argv[3] === "online"
+		? online(process.argv[4])
+		: process.argv[3]
+			? benchmark(process.argv[3], process.argv[4], process.argv[5] === "beta")
+			: test()
 )
 	.finally(close)
 	.catch((e) => {

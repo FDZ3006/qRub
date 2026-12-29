@@ -23,10 +23,18 @@ try {
 		}
 		if (url.pathname !== "/mangadex") return r.continue();
 		const id = r.request().headers()["x-manga-id"];
-		assert.equal(r.request().headers()["x-manga-language"], "en");
+		const language = r.request().headers()["x-manga-language"];
+		if (language === "id") {
+			calls.push(id);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			return r.fulfill({ json: { latest: "31" } }).catch(() => {});
+		}
+		assert.equal(language, "en");
 		calls.push(id);
-		if (calls.length === 2)
+		if (calls.length === 2) {
+			await new Promise((resolve) => setTimeout(resolve, 1200));
 			return r.fulfill({ status: 502, json: { issue: "unavailable" } });
+		}
 		return r.fulfill({
 			json: {
 				latest: "29.5",
@@ -67,8 +75,9 @@ try {
 	await click("Cancel checks");
 	await page.getByText(/1 results · 0 failed/i).waitFor();
 	assert.equal(calls.length, 1);
-	await click("Check all");
-	await click("Start checks");
+	await click("Resume checks (1)");
+	await click("Home");
+	await click("Updates");
 	await click("Retry failed");
 	await click("Start checks");
 	await click("Review results (2)");
@@ -87,6 +96,23 @@ try {
 		await page.getByText("Latest Ch. 33.1", { exact: true }).count(),
 		0,
 	);
+	// Repeat within the cache lifetime, then lock the session during a cold lookup.
+	await click("Check all");
+	await click("Start checks");
+	await page
+		.locator(".batchChecks summary")
+		.filter({ hasText: /2 checked/i })
+		.waitFor();
+	assert.equal(calls.length, 3);
+	await page.getByLabel("Preferred language").selectOption("id");
+	await click("Check all");
+	const pending = page.waitForRequest((r) => r.url().endsWith("/mangadex"));
+	await click("Start checks");
+	await pending;
+	await page.evaluate(() => window.dispatchEvent(new Event("qrub-locked")));
+	await page.getByText(/Resume checks \(2\)/i).waitFor();
+	assert.equal(calls.length, 4);
+	assert.equal(await page.locator(".batchList p").count(), 0);
 	assert.deepEqual(errors, []);
 	console.log(
 		"Local filter, consent, cancel, cache, selective retry and two-title review passed",

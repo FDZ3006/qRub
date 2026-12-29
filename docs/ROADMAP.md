@@ -26,10 +26,15 @@ Show which device and synced copies are affected, offer an optional export, requ
 
 Web 1.1.0 and Companion 0.9.3 are the stable baseline. Google signup is capped at 20 accounts and public pages stay out of search. See [release notes](../CHANGELOG.md) and [verified coverage](development/series-updates.md). Focus reader feedback on batch chapter checks and translation comparisons. Automate repeat regressions and reserve a full user walkthrough for final release readiness. Reader validation passed for the sidebar, Quick save context, saved WEBTOON PNG covers, Mgeko reports and the extension upgrade. Opera GX remains unverified. Preserve the database and existing browser profiles.
 
+### Check all candidate
+
+The [candidate queue](development/desktop-beta.md#check-all-candidate) reuses fresh reports immediately, shares duplicate lookups and retains results across navigation in the same tab. Verify pacing on the hosted site after a separately authorized rollout. Keep the shared request caps and inspect throttling across accounts.
+
 ## Optional Windows desktop
 
 The [Windows x64 Alpha](DESKTOP.md) uses Tauri 2, Rust, the shared React app and SQLite per profile. [Native testing](development/desktop-alpha.md) covers portable recovery, offline edits and Standalone JSON review. Alpha reader acceptance passed.
 
-- **Local candidate** [Desktop 0.2.0-beta.1](DESKTOP-BETA.md) awaits reader feedback. Verify updates, cover downloads, storage migration, performance and recovery together. Check the per-user installer on a clean Windows account before RC.
-- **Optional sync** remains an [offline experiment](development/desktop-beta.md). Validate account binding, durable conflict recovery and capacity before any production rollout. Keep portable transfer and manual extension updates available.
+- **Local candidate** [Desktop 0.2.0-beta.2](DESKTOP-BETA.md) passed a live Windows MangaDex check, offline cover recovery and isolated installer tests. Collect reader feedback and verify the regular installer on a clean Windows account before RC. Reopen any regression found in acceptance testing.
+- **Progress transfer** lets readers review a portable export, select higher chapters for matching editions and open the result in a new Desktop profile. The original stays available.
+- **Account sync** remains an [offline experiment](development/desktop-beta.md#optional-sync-experiment). Verify server grants, account revocation, revision checks, replay receipts, recovery and capacity before connecting to live accounts. Keep manual extension updates available.
 - **Stable** requires regression, data retention, installer validation and a release readiness review. Prepare onboarding from the GitHub profile through the README and release assets. Check licensing, sensitive data, registration, privacy and service capacity before any separately approved public launch.

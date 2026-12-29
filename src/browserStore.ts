@@ -1,3 +1,4 @@
+import { mergeProgress, progressChanges } from "./sync/progress.ts";
 import { entities } from "./sync/client.ts";
 import { account, type Snapshot } from "./cloud.ts";
 import {
@@ -28,7 +29,7 @@ export function browserStore(
 	entityMode = false,
 	canQueue = () => false,
 	access = browserAccess,
-	fork?: (data: Library) => Promise<void>,
+	fork?: (data: Library, backupRevision?: number) => Promise<void>,
 ) {
 	let preview: { token: string; expires: number; data: Library } | undefined;
 	const sync = subject && entityMode ? entities(subject, lock) : undefined;
@@ -125,7 +126,9 @@ export function browserStore(
 		if (
 			fork &&
 			local &&
-			(raw || (msg?.action === "export" && msg.value === "portable"))
+			(raw ||
+				msg?.action === "merge-progress" ||
+				(msg?.action === "export" && msg.value === "portable"))
 		) {
 			for (const id of Object.keys(local.files))
 				if (local.files[id] === "")
@@ -324,6 +327,10 @@ export function browserStore(
 				incoming: incoming.state.books.length,
 				overlap: incoming.state.books.filter((b) => ids.has(b.id)).length,
 				images: Object.keys(incoming.files).length,
+				changes:
+					fork && !review.pending()
+						? progressChanges(s, incoming.state)
+						: undefined,
 			};
 		}
 		if (intake) {
@@ -342,6 +349,24 @@ export function browserStore(
 			Object.assign(data, { state: initial(), files: {}, meta: {} });
 			preview = undefined;
 			result = {};
+		} else if (msg.action === "merge-progress") {
+			check(
+				fork &&
+					preview &&
+					!review.pending() &&
+					msg.generation === s.generation &&
+					preview.data.revision === data.revision &&
+					preview.token === msg.token &&
+					msg.confirm === true &&
+					Date.now() < preview.expires,
+				"conflict",
+			);
+			mergeProgress(s, preview.data.state, msg.ids);
+			validate(s);
+			check(size(JSON.stringify(s)) <= 48e6, "limit");
+			await fork({ ...data, meta: {} }, data.revision);
+			preview = undefined;
+			return {};
 		} else if (msg.action === "replace") {
 			check(
 				preview &&

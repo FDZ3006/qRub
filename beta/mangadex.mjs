@@ -16,12 +16,21 @@ export async function mangaCheck(request, subject, env, headers) {
 	);
 	const hit = await cache?.match(key).catch(() => undefined);
 	if (hit) return Response.json(await hit.json(), { headers });
+	// Limit one queue to 18 of the existing 24 global slots per minute.
+	const limited = (retry) =>
+		Response.json(
+			{ issue: "rate" },
+			{ status: 429, headers: { ...headers, "Retry-After": String(retry) } },
+		);
+	const reset = (interval) =>
+		Math.ceil((interval - (Date.now() % interval)) / 1000);
 	if (
-		!(await within(env.DB, "dex:" + subject, 6)) ||
-		!(await within(env.DB, "dex-global", 24)) ||
-		!(await within(env.DB, "dex-day", 1200, 86400000))
+		!(await within(env.DB, "dex:" + subject, 18)) ||
+		!(await within(env.DB, "dex-global", 24))
 	)
-		return error("rate", 429);
+		return limited(reset(60000));
+	if (!(await within(env.DB, "dex-day", 1200, 86400000)))
+		return limited(reset(86400000));
 	try {
 		const result = await compareDex({ dex: id, language }, (url) =>
 			read(url, true, {
@@ -29,7 +38,7 @@ export async function mangaCheck(request, subject, env, headers) {
 				Accept: "application/json",
 			}),
 		);
-		if (cache)
+		if (cache && !result.partial)
 			await cache
 				.put(
 					key,
@@ -40,7 +49,7 @@ export async function mangaCheck(request, subject, env, headers) {
 				.catch(() => {});
 		return Response.json(result, { headers });
 	} catch (e) {
-		if (e.message === "rate") return error("rate", 429);
+		if (e.message === "rate") return limited(e.retryAfter || 60);
 		if (e.name === "TimeoutError") return error("timeout", 504);
 		return error(
 			["blocked", "redirect", "missing"].includes(e.message)

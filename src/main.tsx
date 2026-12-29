@@ -1,3 +1,5 @@
+import { ProgressTransfer } from "./ProgressTransfer.tsx";
+import type { ProgressChange } from "./sync/progress.ts";
 import { RemoteArt } from "./RemoteArt.tsx";
 import { useDesktopMedia } from "./desktopMedia.ts";
 import { DesktopProfiles, DesktopNotice, exportFile } from "./Desktop.tsx";
@@ -569,6 +571,7 @@ function App() {
 		[url, link] = useState(""),
 		[preview, plan] = useState<{
 			token: string;
+			changes?: ProgressChange[];
 			current: number;
 			incoming: number;
 			overlap: number;
@@ -798,6 +801,7 @@ function App() {
 				)
 			: [];
 	// Only restore a reload of this history entry after identity and library verification.
+	const [retainedQueue, retainQueue] = useState("");
 	const [reports, setReports] = useState({ query: "", filter: "all" });
 	const [restored, finishRestore] = useState(false);
 	const [paging, setPaging] = useState({ key: "", number: 1 });
@@ -2105,6 +2109,27 @@ function App() {
 							<a href="/">{t("My library", "Koleksi saya")}</a>
 						</div>
 					)}
+					{data &&
+						restored &&
+						(page === "Updates" || retainedQueue === scope) && (
+							<Updates
+								active={page === "Updates"}
+								retain={() => retainQueue(scope)}
+								reports={reports}
+								update={setReports}
+								cover={(b) => <Cover b={byId.get(b.id) as Item} mode={mode} />}
+								review={() => open("intake")}
+								generation={data.generation}
+								key={scope}
+								scope={"qrub-releases:" + profile + ":" + data.generation}
+								books={data.books}
+								open={(b) => {
+									const item = data.books.find((x) => x.id === b.id);
+									if (item) detail(item);
+								}}
+								t={t}
+							/>
+						)}
 					{!data || !restored ? (
 						desktop && error ? (
 							<section className="settings">
@@ -2113,23 +2138,7 @@ function App() {
 						) : (
 							<p>{!error && t("Loading…", "Memuat…")}</p>
 						)
-					) : page === "Updates" ? (
-						<Updates
-							reports={reports}
-							update={setReports}
-							cover={(b) => <Cover b={byId.get(b.id) as Item} mode={mode} />}
-							review={() => open("intake")}
-							generation={data.generation}
-							key={scope}
-							scope={"qrub-releases:" + profile + ":" + data.generation}
-							books={data.books}
-							open={(b) => {
-								const item = data.books.find((x) => x.id === b.id);
-								if (item) detail(item);
-							}}
-							t={t}
-						/>
-					) : page === "Activity" ? (
+					) : page === "Updates" ? null : page === "Activity" ? (
 						<>
 							<h1>{t(page)}</h1>
 							{Array.from(days, ([day, entries]) => (
@@ -3657,6 +3666,26 @@ function App() {
 									{t("overlapping IDs", "ID sama")} · {preview.images}{" "}
 									{t("uploads", "unggahan")}
 								</p>
+								{desktop && preview.changes && preview.changes.length > 0 && (
+									<ProgressTransfer
+										key={preview.token}
+										pending={pending}
+										changes={preview.changes}
+										t={t}
+										apply={(ids) =>
+											save(
+												{
+													action: "merge-progress",
+													ids,
+													token: preview.token,
+													confirm: true,
+												},
+												undefined,
+												close,
+											)
+										}
+									/>
+								)}
 								<div className="row">
 									<button
 										type="button"

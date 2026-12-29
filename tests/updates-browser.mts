@@ -217,7 +217,7 @@ try {
 	await ui.reload();
 	await click(ui, "Show web sources");
 	await ui
-		.locator("select")
+		.locator("select:visible")
 		.first()
 		.selectOption({ label: "Sea Glass · mangadex.org" });
 	await click(ui, "Check source");
@@ -268,7 +268,7 @@ try {
 	await click(web, "Updates");
 	await ui.reload();
 	await click(ui, "Show web sources");
-	const pick = ui.locator("select").first();
+	const pick = ui.locator("select:visible").first();
 	const option = pick.locator("option").filter({ hasText: "River · " });
 	await pick.selectOption(await option.getAttribute("value"));
 	// Respect the three-second interval shared by web checks.

@@ -2,7 +2,7 @@
 Unicode true
 RequestExecutionLevel user
 Name "qRub Desktop Beta"
-OutFile "qRub-Desktop-0.2.0-beta.1-setup-x64.exe"
+OutFile "qRub-Desktop-0.2.0-beta.2-setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\qRub Beta"
 !include "x64.nsh"
 !include "LogicLib.nsh"
@@ -23,8 +23,17 @@ Section
   IfFileExists "$INSTDIR\*.*" 0 owned
   Abort "The destination already contains other files."
 owned:
+  IfFileExists "$INSTDIR\qRub.old" interrupted
+  IfFileExists "$INSTDIR\Loader.old" interrupted
+  Goto stage
+interrupted:
+  Abort "An earlier installation needs recovery. Keep the previous files and install into a fresh folder."
+stage:
   SetOutPath "$INSTDIR"
+  ClearErrors
   FileOpen $0 "$INSTDIR\qrub-beta.marker" w
+  IfErrors 0 +2
+  Abort "Cannot write to the install folder."
   FileClose $0
   SetOverwrite on
   File /oname=qRub.new "qRub.exe"
@@ -59,18 +68,28 @@ installed:
 !ifndef QA
   CreateShortcut "$SMPROGRAMS\qRub Desktop Beta.lnk" "$INSTDIR\qRub.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "qRub Desktop Beta"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.2.0-beta.1"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.2.0-beta.2"
   WriteRegStr HKCU "${KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
 !endif
 SectionEnd
 Section "Uninstall"
   IfFileExists "$INSTDIR\qrub-beta.marker" 0 done
+  IfFileExists "$INSTDIR\qRub.old" busy
+  IfFileExists "$INSTDIR\Loader.old" busy
   ClearErrors
-  Delete "$INSTDIR\qRub.exe"
+  IfFileExists "$INSTDIR\qRub.exe" 0 loader
+  Rename "$INSTDIR\qRub.exe" "$INSTDIR\qRub.old"
+  IfErrors busy
+loader:
+  IfFileExists "$INSTDIR\WebView2Loader.dll" 0 remove
+  Rename "$INSTDIR\WebView2Loader.dll" "$INSTDIR\Loader.old"
   IfErrors 0 remove
-  Abort "Close qRub before uninstalling."
+  Rename "$INSTDIR\qRub.old" "$INSTDIR\qRub.exe"
+busy:
+  Abort "Close qRub before uninstalling. Keep any previous files for recovery."
 remove:
-  Delete "$INSTDIR\WebView2Loader.dll"
+  Delete "$INSTDIR\qRub.old"
+  Delete "$INSTDIR\Loader.old"
   Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICES.txt"

@@ -269,6 +269,8 @@ try {
 	);
 	assert.deepEqual(roundtrip.books, await library());
 	assert.equal(roundtrip.history.length, 900);
+	// The bridge simulator shares a small browser quota with its download sink.
+	await p.evaluate(() => localStorage.removeItem("exported"));
 	await click("Library");
 	await click("Quick save");
 	await p.getByLabel("Title", { exact: true }).fill("My River");
@@ -305,6 +307,49 @@ try {
 	assert(updated.cover.asset);
 	assert.equal(updated.cover.ref, "https://cdn.ikiru.app/allowed.png");
 	assert.equal(updated.position, null);
+	await p.keyboard.press("Escape");
+	await click("Desktop");
+	await click("Import & export");
+	const src = await p.evaluate(() => localStorage["desktop.profile"]);
+	const copy = await p.evaluate(() =>
+		JSON.parse(localStorage["db." + localStorage["desktop.profile"]]),
+	);
+	const remote = copy.state.books.find((b) => b.title === "Glass Moon 0");
+	remote.position = "101.5";
+	remote.notes = "private";
+	const report = backup(copy, "portable").text;
+	await file(report);
+	await p.getByText(/Bring forward reading progress only/).click();
+	await p.getByLabel(/Glass Moon 0 .*101.5/).check();
+	await p.evaluate(() => {
+		localStorage.fail = "1";
+	});
+	await click("Copy selected progress to new profile (1)");
+	await p.locator(".feedback .error").first().waitFor();
+	assert.equal(await p.evaluate(() => localStorage["desktop.profile"]), src);
+	await p.evaluate(() => localStorage.removeItem("fail"));
+	await click("Cancel");
+	await file(report);
+	await p.getByText(/Bring forward reading progress only/).click();
+	await p.getByLabel(/Glass Moon 0 .*101.5/).check();
+	await Promise.all([
+		p.waitForEvent("load"),
+		click("Copy selected progress to new profile (1)"),
+	]);
+	await click("Desktop");
+	const merged = (await library()).find((b) => b.title === "Glass Moon 0");
+	assert.equal(merged.position, "101.5");
+	assert.notEqual(merged.notes, "private");
+	assert.equal(
+		(await library()).find((b) => b.title === "My River").cover.asset,
+		updated.cover.asset,
+	);
+	assert(
+		await p.evaluate(
+			(src) => localStorage["version." + src] === localStorage["db." + src],
+			src,
+		),
+	);
 	assert.deepEqual(network, []);
 	console.log(
 		"Desktop edit, restart, export, preview, fork, restore and Companion passed",

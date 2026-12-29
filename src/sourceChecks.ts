@@ -1,3 +1,4 @@
+import { RateLimit, retryDelay } from "./checkQueue.ts";
 import { desktop, profile, run } from "./runtime.ts";
 import type { releases } from "./releases.ts";
 export type Row = ReturnType<typeof releases>[number];
@@ -10,6 +11,7 @@ export type Report = {
 	highest?: { language: string; latest: string; latestUrl: string };
 	checked?: string;
 	partial?: boolean;
+	retryAfter?: string;
 };
 export const langs = {
 	en: "English",
@@ -35,18 +37,87 @@ export const eligible = (url: string, lang: string) =>
 			url,
 		) &&
 		(!url.includes("mgeko.cc/") || lang === "en"));
-export const nativeRead = (url: string, image = false) =>
-	window.__TAURI__.core.invoke<string>("desktop", {
-		request: { op: "fetchPublic", url, image },
-	});
+export async function nativeRead(url: string, image = false) {
+	try {
+		return await window.__TAURI__.core.invoke<string>("desktop", {
+			request: { op: "fetchPublic", url, image },
+		});
+	} catch (e) {
+		throw e instanceof Error
+			? e
+			: Error(typeof e === "string" ? e : "unavailable");
+	}
+}
+export function checkError(code: string, t: (a: string, b: string) => string) {
+	switch (code) {
+		case "tls":
+			return t(
+				"Secure connection failed. Check the system clock and network settings.",
+				"Koneksi aman gagal. Periksa waktu sistem dan pengaturan jaringan.",
+			);
+		case "dns":
+			return t(
+				"Could not resolve the source address.",
+				"Alamat sumber tidak dapat ditemukan.",
+			);
+		case "network":
+		case "offline":
+			return t(
+				"Network unavailable. Reconnect and resume.",
+				"Jaringan tidak tersedia. Sambungkan kembali dan lanjutkan.",
+			);
+		case "timeout":
+			return t(
+				"The source took too long. Try again later.",
+				"Sumber terlalu lama merespons. Coba lagi nanti.",
+			);
+		case "rate":
+			return t(
+				"Request limit reached. Resume later.",
+				"Batas permintaan tercapai. Lanjutkan nanti.",
+			);
+		case "session":
+			return t(
+				"Reload to verify your session.",
+				"Muat ulang untuk verifikasi sesi.",
+			);
+		case "blocked":
+			return t("The source declined access.", "Sumber menolak akses.");
+		case "redirect":
+			return t(
+				"The source redirected the request.",
+				"Sumber mengalihkan permintaan.",
+			);
+		case "missing":
+			return t(
+				"Source not found. Check the link.",
+				"Sumber tidak ditemukan. Periksa tautan.",
+			);
+		case "limit":
+			return t("Response too large.", "Respons terlalu besar.");
+		default:
+			return t(
+				"Source unavailable. Check the link or try later.",
+				"Sumber tidak tersedia. Periksa tautan atau coba lagi nanti.",
+			);
+	}
+}
 const recent = new Map<string, { until: number; data: Report }>();
+export function checkKey(url: string, lang: string, scope: string) {
+	return JSON.stringify([profile, scope, dexId(url) || url, lang]);
+}
+export function cachedReport(url: string, lang: string, scope: string) {
+	const hit = recent.get(checkKey(url, lang, scope));
+	return hit && hit.until > Date.now() ? hit.data : undefined;
+}
 export async function lookup(
 	url: string,
 	lang: string,
+	scope: string,
 	signal?: AbortSignal,
 ): Promise<Report> {
 	const id = dexId(url);
-	const key = JSON.stringify([profile, id || url, lang]);
+	const key = checkKey(url, lang, scope);
 	const hit = recent.get(key);
 	if (hit && hit.until > Date.now()) return hit.data;
 	let data: Report;
@@ -85,13 +156,26 @@ export async function lookup(
 			},
 			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 		});
-		if (r.status === 429) throw Error("rate");
+		if (r.status === 429)
+			throw new RateLimit(retryDelay(r.headers.get("Retry-After")));
 		if (r.status === 403) throw Error("session");
 		data = await r.json();
 		if (!r.ok) throw Error(data.issue);
 	}
-	if (recent.size >= 300) recent.delete(recent.keys().next().value!);
-	if (!data.partial) recent.set(key, { until: Date.now() + 900000, data });
+	signal?.throwIfAborted();
+	if (recent.size >= 300) {
+		const oldest = recent.keys().next();
+		if (!oldest.done) recent.delete(oldest.value);
+	}
+	if (!data.partial)
+		recent.set(key, {
+			until:
+				Math.min(
+					Date.now(),
+					data.checked ? Date.parse(data.checked) : Date.now(),
+				) + 900000,
+			data,
+		});
 	return data;
 }
 export function prepare(

@@ -1,4 +1,4 @@
-# qRub Desktop 0.2.0-beta.1 · Windows x64 test build
+# qRub Desktop 0.2.0-beta.2 · Windows x64 test build
 
 This unsigned build uses the same Windows profile directory as Alpha. Close Alpha and export a portable JSON backup before opening Beta. Test on a separate Windows account if you want to leave your Alpha profiles untouched. Compare the download to SHA256SUMS with Get-FileHash in PowerShell. Stop if the publisher warning or download source is unexpected.
 
@@ -11,6 +11,12 @@ Install the WebView2 Runtime if needed. Choose either the current-user installer
 On first open of an existing profile the app validates it, saves a snapshot and migrates SQLite to schema 2. Older builds cannot open the migrated profile. Keep your independent JSON backup even after a successful migration. Local versions rotate after five snapshots. Use Desktop → Preview restore to recover into a new profile. Do not point an older build at a migrated profile. Files, backups and exports are unencrypted.
 
 The 64 MiB document limit still applies to a reconstructed profile. Import, migration, backup and export can use more memory than ordinary edits. Stop if you see a storage error. Keep the original files and check free disk space before retrying.
+
+## Copy progress from Web
+
+Use a portable JSON backup from the same library. In Desktop → Import & export, select the file and expand **Bring forward reading progress only** in the preview. Select up to 200 changes and choose **Copy selected progress to new profile**. Desktop verifies a backup first. The new profile keeps your local notes, history and covers. The original stays available in the profile selector. **Open in new profile** instead opens the entire imported library.
+
+The progress option appears only for eligible changes. Series and preferred source IDs, URL and edition must match. The local position must be confirmed or imported. Only higher confirmed numeric chapters are offered. Archived, completed and disputed entries are skipped. Separate libraries created by hand may have different IDs. Check the chapter before accepting, especially when rereading. No data is sent back to Web.
 
 ## Optional online tools
 

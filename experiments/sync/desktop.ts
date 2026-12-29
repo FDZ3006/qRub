@@ -82,31 +82,101 @@ export function preview(base: Head, local: Head, remote: Head) {
 	}
 	return { conflicts, proposal: { ...remote, rows } };
 }
+type Request = { id: string; proposal: Head };
+type Pending = {
+	id: string;
+	base: Head;
+	local: Head;
+	approved?: Head;
+};
+type Journal = {
+	owner: Identity;
+	read(): string | null;
+	replace(expected: string | null, next: string | null): boolean;
+};
+type Send = (request: Request) => Promise<string>;
+
+// The test journal commits the exact reviewed request before the first send.
+// An ambiguous acknowledgement must never turn into a second, different edit.
 export class OfflineQueue {
-	private pending?: { id: string; base: Head; local: Head };
+	private pending?: Pending;
+	private journal?: Journal;
+	private active = true;
+	constructor(journal?: Journal) {
+		this.journal = journal;
+		const saved = journal?.read();
+		if (journal && saved !== null && saved !== undefined) {
+			const item: Pending = JSON.parse(saved);
+			verify(journal.owner, item.base);
+			verify(item.base, item.local);
+			check(
+				typeof item.id === "string" &&
+					item.id.length === 36 &&
+					JSON.stringify(item) === saved,
+				"damaged",
+			);
+			if (item.approved) verify(item.base, item.approved);
+			this.pending = item;
+		}
+	}
+	private persist(next?: Pending) {
+		check(this.active, "disconnected");
+		if (this.journal) {
+			const before = this.pending ? JSON.stringify(this.pending) : null;
+			const after = next ? JSON.stringify(next) : null;
+			check(this.journal.replace(before, after), "stale");
+		}
+		this.pending = next;
+	}
+	disconnect() {
+		this.active = false;
+	}
 	enqueue(base: Head, local: Head) {
 		verify(base, local);
+		if (this.journal) verify(this.journal.owner, base);
 		check(!this.pending, "pending");
-		this.pending = structuredClone({ id: crypto.randomUUID(), base, local });
+		this.persist(structuredClone({ id: crypto.randomUUID(), base, local }));
 	}
 	review(remote: Head) {
+		check(this.active, "disconnected");
 		check(this.pending, "empty");
 		const { id, base, local } = this.pending;
-		return { id, ...preview(base, local, remote) };
+		return structuredClone({ id, ...preview(base, local, remote) });
+	}
+	async retry(owner: Identity, send: Send) {
+		check(this.active, "disconnected");
+		const item = this.pending;
+		check(item?.approved, "unapproved");
+		verify(item.base, owner);
+		if (this.journal)
+			check(this.journal.read() === JSON.stringify(item), "stale");
+		const ack = await send({
+			id: item.id,
+			proposal: structuredClone(item.approved),
+		});
+		check(ack === item.id, "ack");
+		check(this.pending === item, "stale");
+		this.persist();
 	}
 	async flush(
 		remote: Head,
 		approved: ReturnType<OfflineQueue["review"]>,
 		backup: () => Promise<void>,
-		send: (request: { id: string; proposal: Head }) => Promise<string>,
+		send: Send,
 	) {
 		const review = this.review(remote);
 		check(!review.conflicts.length && same(review, approved), "review");
-		await prepareSnapshot(JSON.stringify(review.proposal));
-		await backup();
-		const ack = await send({ id: review.id, proposal: review.proposal });
-		check(ack === review.id, "ack");
-		if (this.pending?.id === ack) this.pending = undefined;
+		const item = this.pending;
+		check(item, "empty");
+		if (item.approved) {
+			check(same(item.approved, review.proposal), "receipt");
+		} else {
+			await prepareSnapshot(JSON.stringify(review.proposal));
+			await backup();
+			check(item === this.pending, "stale");
+			this.persist({ ...item, approved: review.proposal });
+		}
+		await this.retry(remote, send);
 	}
 }
 

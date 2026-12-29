@@ -36,13 +36,14 @@ async function verify(body: string) {
 	for (const file of Object.values(data.files)) await image(file, true);
 	return data;
 }
-export async function newProfile(data: Library) {
+export async function newProfile(data: Library, backupRevision?: number) {
 	const id = crypto.randomUUID().replaceAll("-", "");
 	const body = serialize(
 		{ ...data, state: { ...data.state, generation: crypto.randomUUID() } },
 		1,
 	);
 	await verify(body);
+	if (backupRevision !== undefined) await backup(true, backupRevision);
 	await invoke("create", { id, body });
 	await select(id);
 }
@@ -89,11 +90,12 @@ export async function access(_key: string, write?: Library) {
 	await invoke("patch", { body });
 	write.revision++;
 }
-async function backup(manual: boolean) {
+async function backup(manual: boolean, expected?: number) {
 	try {
 		if (!manual && !(await invoke<boolean>("due"))) return;
 		const body = await invoke<string>("load");
-		await verify(body);
+		const current = await verify(body);
+		check(expected === undefined || current.revision === expected, "conflict");
 		await invoke("backup", { body, manual });
 		window.dispatchEvent(new Event("qrub-backup"));
 	} catch (e) {

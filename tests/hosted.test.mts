@@ -36,12 +36,13 @@ test("public MangaDex lookup constrains paths, filters translations and limits r
 				data: { id, attributes: { title: { en: "Example" } } },
 			});
 		});
-		const check = (key, lang) =>
+		t.mock.method(Date, "now", () => 1737216600100);
+		const check = (key, lang, subject = "test") =>
 			mangaCheck(
 				new Request("https://preview.invalid/mangadex", {
 					headers: { "x-manga-id": key, "x-manga-language": lang },
 				}),
-				"test",
+				subject,
 				{ DB, BETA_ORIGIN: "https://preview.invalid" },
 				{},
 			);
@@ -53,9 +54,18 @@ test("public MangaDex lookup constrains paths, filters translations and limits r
 				url.startsWith("https://api.mangadex.org/manga/" + id),
 			),
 		);
-		for (let i = 0; i < 5; i++)
+		for (let i = 0; i < 17; i++)
 			assert.equal((await (await check(id, "id")).json()).issue, "blocked");
-		assert.equal((await check(id, "en")).status, 429);
+		const limited = await check(id, "en");
+		assert.equal(limited.status, 429);
+		assert(Number(limited.headers.get("retry-after")) > 0);
+		for (let i = 0; i < 6; i++)
+			assert.equal(
+				(await (await check(id, "en", "other")).json()).issue,
+				"blocked",
+			);
+		assert.equal((await check(id, "en", "other")).status, 429);
+		assert.equal(calls.length, 26);
 	} finally {
 		DB.db.close();
 	}

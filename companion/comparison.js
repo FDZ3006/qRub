@@ -36,7 +36,8 @@ export async function compareDex(source, read) {
 					latestUrl: item.latestUrl,
 				};
 		}
-	} catch {
+	} catch (error) {
+		if (error?.message === "rate") report.retryAfter = error.retryAfter || "60";
 		report.partial = true;
 	}
 	return { ...report, checked: new Date().toISOString() };

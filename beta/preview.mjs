@@ -27,8 +27,15 @@ export function preview() {
 				language = req.headers["x-manga-language"];
 			res.setHeader("content-type", "application/json");
 			if (!validDex(dex, language)) return res.writeHead(400).end("{}");
-			if (Date.now() < nextCheck) return res.writeHead(429).end("{}");
-			nextCheck = Date.now() + 10000;
+			if (Date.now() < nextCheck)
+				return res
+					.writeHead(429, {
+						"Retry-After": String(
+							Math.ceil((nextCheck - Date.now()) / 1000) || 1,
+						),
+					})
+					.end("{}");
+			nextCheck = Date.now() + 3400;
 			try {
 				const result = await compareDex({ dex, language }, (url) =>
 					read(url, true, {
@@ -38,6 +45,8 @@ export function preview() {
 				);
 				res.end(JSON.stringify(result));
 			} catch (e) {
+				if (e.message === "rate")
+					res.setHeader("Retry-After", e.retryAfter || "60");
 				res
 					.writeHead(e.message === "rate" ? 429 : 502)
 					.end(JSON.stringify({ issue: "unavailable" }));

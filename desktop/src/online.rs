@@ -79,6 +79,29 @@ fn handle(h: *mut c_void) -> Result<Handle> {
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
+fn classify(code: u32) -> &'static str {
+    match code {
+        ERROR_WINHTTP_TIMEOUT => "timeout",
+        ERROR_WINHTTP_NAME_NOT_RESOLVED => "dns",
+        ERROR_WINHTTP_SECURE_CHANNEL_ERROR
+        | ERROR_WINHTTP_SECURE_FAILURE
+        | ERROR_WINHTTP_SECURE_INVALID_CA
+        | ERROR_WINHTTP_SECURE_INVALID_CERT
+        | ERROR_WINHTTP_SECURE_CERT_DATE_INVALID
+        | ERROR_WINHTTP_SECURE_CERT_CN_INVALID
+        | ERROR_WINHTTP_SECURE_CERT_REVOKED
+        | ERROR_WINHTTP_SECURE_CERT_REV_FAILED
+        | ERROR_WINHTTP_SECURE_CERT_WRONG_USAGE => "tls",
+        _ => "network",
+    }
+}
+fn failure(stage: &str) -> &'static str {
+    let code = std::io::Error::last_os_error()
+        .raw_os_error()
+        .unwrap_or_default() as u32;
+    eprintln!("Public request failed at {stage} (WinHTTP {code})");
+    classify(code)
+}
 pub fn get(raw: String, image: bool) -> Result<String> {
     let (host, path) = target(&raw, image)?;
     // SAFETY: synchronous handles live through the last read. Buffers passed to
@@ -91,6 +114,27 @@ pub fn get(raw: String, image: bool) -> Result<String> {
             null(),
             0,
         ))?;
+        // Some Windows defaults omit TLS 1.3. Keep certificate checks intact.
+        let protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+        if WinHttpSetOption(
+            session.0,
+            WINHTTP_OPTION_SECURE_PROTOCOLS,
+            (&protocols as *const u32).cast(),
+            4,
+        ) == 0
+        {
+            // Older systems may reject the newer flag. Never enable legacy protocols.
+            let tls12 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+            if WinHttpSetOption(
+                session.0,
+                WINHTTP_OPTION_SECURE_PROTOCOLS,
+                (&tls12 as *const u32).cast(),
+                4,
+            ) == 0
+            {
+                return Err("tls");
+            }
+        }
         if WinHttpSetTimeouts(session.0, 5000, 5000, 5000, 8500) == 0 {
             return Err(ERR);
         }
@@ -112,10 +156,14 @@ pub fn get(raw: String, image: bool) -> Result<String> {
             (&disable as *const u32).cast(),
             4,
         ) == 0
-            || WinHttpSendRequest(req.0, null(), 0, null(), 0, 0, 0) == 0
-            || WinHttpReceiveResponse(req.0, null_mut()) == 0
         {
-            return Err(ERR);
+            return Err(failure("options"));
+        }
+        if WinHttpSendRequest(req.0, null(), 0, null(), 0, 0, 0) == 0 {
+            return Err(failure("send"));
+        }
+        if WinHttpReceiveResponse(req.0, null_mut()) == 0 {
+            return Err(failure("receive"));
         }
         let mut code = 0u32;
         let mut len = 4;
@@ -130,7 +178,11 @@ pub fn get(raw: String, image: bool) -> Result<String> {
         {
             return Err(ERR);
         }
+        if code != 200 {
+            eprintln!("Public request returned HTTP {code}");
+        }
         match code {
+            300..=399 => return Err("redirect"),
             200 => (),
             429 => return Err("rate"),
             403 => return Err("blocked"),
@@ -142,10 +194,11 @@ pub fn get(raw: String, image: bool) -> Result<String> {
         let start = std::time::Instant::now();
         loop {
             let mut n = 0;
-            if WinHttpReadData(req.0, buf.as_mut_ptr().cast(), buf.len() as u32, &mut n) == 0
-                || start.elapsed().as_secs() > 15
-            {
-                return Err(ERR);
+            if WinHttpReadData(req.0, buf.as_mut_ptr().cast(), buf.len() as u32, &mut n) == 0 {
+                return Err(failure("read"));
+            }
+            if start.elapsed().as_secs() > 15 {
+                return Err("timeout");
             }
             if n == 0 {
                 break;
@@ -167,6 +220,14 @@ pub fn get(raw: String, image: bool) -> Result<String> {
             String::from_utf8(out).map_err(|_| ERR)
         }
     }
+}
+#[test]
+fn transport_errors() {
+    assert_eq!(classify(12157), "tls");
+    assert_eq!(classify(12175), "tls");
+    assert_eq!(classify(12002), "timeout");
+    assert_eq!(classify(12007), "dns");
+    assert_eq!(classify(12029), "network");
 }
 #[test]
 fn public_only() {

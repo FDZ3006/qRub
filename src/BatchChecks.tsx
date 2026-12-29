@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { desktop } from "./runtime.ts";
+import { checkQueue, retryDelay, type Progress } from "./checkQueue.ts";
+import { desktop, profile } from "./runtime.ts";
 import {
 	dexId,
+	cachedReport,
+	checkKey,
+	checkError,
 	eligible,
 	langs,
 	lookup,
@@ -33,6 +37,7 @@ export function summary(data: Report, t: T) {
 }
 type Item = { row: Row; lang: string; data?: Report; error?: string };
 export function BatchChecks({
+	retain,
 	all,
 	shown,
 	t,
@@ -40,6 +45,7 @@ export function BatchChecks({
 	review,
 	record,
 }: {
+	retain: () => void;
 	all: Row[];
 	shown: Row[];
 	t: T;
@@ -61,15 +67,35 @@ export function BatchChecks({
 	const [busy, wait] = useState(false);
 	const [staging, stageBusy] = useState(false);
 	const [message, say] = useState("");
+	const limits = useRef({ until: 0 });
 	const ref = useRef<AbortController | null>(null);
-	useEffect(() => () => ref.current?.abort(), []);
+	const [remaining, resume] = useState<Row[]>([]);
+	const [progress, display] = useState<Progress>();
+	const [finished, finish] = useState(0);
+	useEffect(() => {
+		const abort = () => ref.current?.abort();
+		const events = ["qrub-locked", "qrub-signout", "offline", "pagehide"];
+		for (const event of events) window.addEventListener(event, abort);
+		return () => {
+			abort();
+			for (const event of events) window.removeEventListener(event, abort);
+		};
+	}, []);
 	const unique = (list: Row[]) =>
 		Array.from(new Map(list.map((r) => [sourceKey(r), r])).values());
 	const supported = (r: Row) => eligible(r.source.url, lang);
 	const available = unique(all).filter(supported);
 	const filtered = unique(shown).filter(supported);
-	const failure = items.filter((x) => x.error);
-	const ready = items.filter((x) => x.data?.latest || x.data?.cover);
+	const current = new Map(available.map((row) => [sourceKey(row), row]));
+	const visible = items.flatMap((item) => {
+		const row = current.get(sourceKey(item.row));
+		return row ? [{ ...item, row }] : [];
+	});
+	const unresolved = remaining.filter((row) => current.has(sourceKey(row)));
+	const failure = visible.filter((x) => x.error);
+	const ready = visible.filter(
+		(x): x is Item & { data: Report } => !!(x.data?.latest || x.data?.cover),
+	);
 	const seen = new Set<string>();
 	const proposals = ready.filter(
 		({ row }) => !seen.has(row.book.id) && seen.add(row.book.id),
@@ -78,60 +104,63 @@ export function BatchChecks({
 		plan(list);
 		say("");
 	}
-	async function start() {
+	async function start(list = pending) {
+		if (ref.current || busy) return;
 		const controller = new AbortController();
 		ref.current = controller;
-		const { signal } = controller;
-		const targets = pending;
+		const owner = profile;
+		const targets = list.filter((r) => current.has(sourceKey(r)));
 		const keys = new Set(targets.map(sourceKey));
-		const done = items.filter((x) => !keys.has(sourceKey(x.row)));
-		set([...done]);
+		const deferred = unresolved.filter((row) => !keys.has(sourceKey(row)));
+		const completed = new Map(
+			visible.map((item) => [sourceKey(item.row), item]),
+		);
+		retain();
 		wait(true);
 		say("");
-		for (const [i, row] of targets.entries()) {
-			if (i)
-				await new Promise<void>((resolve) => {
-					const finish = () => {
-						clearTimeout(timer);
-						signal.removeEventListener("abort", finish);
-						resolve();
-					};
-					const timer = setTimeout(finish, desktop ? 1800 : 10200);
-					signal.addEventListener("abort", finish);
-				});
-			if (signal.aborted) break;
-			say(i + 1 + " / " + targets.length + " · " + row.book.title);
-			try {
-				const data = await lookup(row.source.url, lang, signal);
-				if (signal.aborted) break;
-				record(row, lang, data);
-				done.push({ row, lang, data });
-			} catch (e) {
-				if (signal.aborted) break;
-				const error = e instanceof Error ? e.message : String(e);
-				done.push({ row, lang, error });
-				if (error === "rate" || error === "session") {
-					done.push(
-						...targets
-							.slice(i + 1)
-							.map((r) => ({ row: r, lang, error: t("Paused", "Ditunda") })),
-					);
-					break;
-				}
-			}
-			set([...done]);
-		}
-		set([...done]);
-		wait(false);
 		plan([]);
-		say(
-			signal.aborted
-				? t(
-						"Stopped. Completed checks kept.",
-						"Dihentikan. Hasil selesai tetap tersedia.",
-					)
-				: "",
-		);
+		resume([]);
+		finish(0);
+		try {
+			const result = await checkQueue<Row, Report>(targets, {
+				signal: controller.signal,
+				valid: () =>
+					profile === owner && !document.documentElement.dataset.paused,
+				spacing: desktop ? 1800 : 3450,
+				key: (r) => checkKey(r.source.url, lang, generation),
+				title: (r) => r.book.title,
+				cached: (r) => cachedReport(r.source.url, lang, generation),
+				lookup: async (r) => {
+					if (!navigator.onLine) throw Error("offline");
+					return lookup(r.source.url, lang, generation, controller.signal);
+				},
+				limits: limits.current,
+				cooldown: (data) => (data.retryAfter ? retryDelay(data.retryAfter) : 0),
+				progress: display,
+				report: (row, report) => {
+					if ("data" in report) record(row, lang, report.data);
+					completed.set(sourceKey(row), { row, lang, ...report });
+					set([...completed.values()]);
+				},
+			});
+			finish(targets.length - result.remaining.length);
+			resume([...result.remaining, ...deferred]);
+			if (result.reason)
+				say(
+					!navigator.onLine
+						? checkError("offline", t)
+						: result.reason === "stopped"
+							? t(
+									"Stopped. Completed checks kept.",
+									"Dihentikan. Hasil selesai tetap tersedia.",
+								)
+							: checkError(result.reason, t),
+				);
+		} finally {
+			ref.current = null;
+			display(undefined);
+			wait(false);
+		}
 	}
 	async function stage() {
 		stageBusy(true);
@@ -139,7 +168,7 @@ export function BatchChecks({
 		try {
 			await stageReports(
 				generation,
-				proposals.slice(0, 200).map((x) => prepare(x.row, x.lang, x.data!)),
+				proposals.slice(0, 200).map((x) => prepare(x.row, x.lang, x.data)),
 			);
 			review();
 		} catch {
@@ -159,6 +188,11 @@ export function BatchChecks({
 			<summary>
 				{t("Check sources", "Periksa sumber")} · {available.length} /{" "}
 				{unique(all).length}
+				{busy && !staging
+					? " · " + t("Checking…", "Memeriksa…")
+					: finished > 0
+						? " · " + finished + " " + t("checked", "diperiksa")
+						: ""}
 			</summary>
 			<p>
 				{desktop
@@ -190,6 +224,8 @@ export function BatchChecks({
 							plan([]);
 							select([]);
 							set([]);
+							resume([]);
+							finish(0);
 							say("");
 						}}
 					>
@@ -238,8 +274,10 @@ export function BatchChecks({
 									)
 								}
 							/>
-							{r.book.title} · {new URL(r.source.url).hostname}{" "}
-							{r.source.edition}
+							{r.book.title} ·{" "}
+							{Array.from(
+								new Set([new URL(r.source.url).hostname, r.source.edition]),
+							).join(" · ")}
 						</label>
 					))}
 				</div>
@@ -257,24 +295,56 @@ export function BatchChecks({
 									),
 								),
 							].join(", ")}{" "}
-							· {desktop ? "~2 s" : "~10 s"} / {t("source", "sumber")}
+							·{" "}
+							{t(
+								"Keep this tab open. You can visit other pages in qRub.",
+								"Biarkan tab ini terbuka. Kamu bisa membuka halaman lain di qRub.",
+							)}
 						</small>
-						<button type="button" className="primary" onClick={start}>
+						<button type="button" className="primary" onClick={() => start()}>
 							{t("Start checks", "Mulai periksa")}
 						</button>
 					</div>
 				)}
 			</fieldset>
-			<div role="status">{message}</div>
+			<div role="status">
+				{message}
+				{progress && (
+					<div className="checkProgress">
+						<progress
+							max={progress.total}
+							value={progress.completed}
+							aria-label={t("Checks completed", "Selesai")}
+						/>
+						<strong>
+							{progress.completed}/{progress.total} · ~{progress.seconds}{" "}
+							{t("s left", "dtk lagi")}
+						</strong>
+						<span>
+							{progress.reason === "rate"
+								? t(
+										"Waiting for rate limit reset…",
+										"Menunggu batas permintaan direset…",
+									)
+								: progress.title}
+						</span>
+					</div>
+				)}
+			</div>
+			{!busy && unresolved.length > 0 && (
+				<button type="button" onClick={() => start(unresolved)}>
+					{t("Resume checks", "Lanjutkan pemeriksaan")} ({unresolved.length})
+				</button>
+			)}
 			{busy && !staging && (
 				<button type="button" onClick={() => ref.current?.abort()}>
 					{t("Cancel checks", "Batalkan pemeriksaan")}
 				</button>
 			)}
-			{!!items.length && (
+			{!!visible.length && (
 				<>
 					<div className="row">
-						{items.length} {t("results", "hasil")} · {failure.length}{" "}
+						{visible.length} {t("results", "hasil")} · {failure.length}{" "}
 						{t("failed or paused", "gagal atau ditunda")}
 						{!!failure.length && (
 							<button
@@ -304,23 +374,26 @@ export function BatchChecks({
 						</small>
 					)}
 					<div className="batchList">
-						{items.map(({ row: r, data: d, error }) => (
+						{visible.map(({ row: r, data: d, error }) => (
 							<p key={sourceKey(r)}>
-								{r.book.title} ·{" "}
-								{error ||
-									(d?.latest
-										? ((!r.language || r.language === lang) &&
-											r.latest === d.latest
-												? t("Unchanged", "Tetap")
-												: !r.latest || Number(d.latest) > Number(r.latest)
-													? t("New", "Baru")
-													: t("Reported", "Dilaporkan")) +
-											" · " +
-											lang.toUpperCase() +
-											" Ch. " +
-											d.latest
-										: t("No numbered chapter", "Tanpa nomor bab"))}{" "}
-								{d && summary(d, t)}
+								<strong>{r.book.title}</strong>
+								<span>
+									{error
+										? checkError(error, t)
+										: d?.latest
+											? ((!r.language || r.language === lang) &&
+												r.latest === d.latest
+													? t("Unchanged", "Tetap")
+													: !r.latest || Number(d.latest) > Number(r.latest)
+														? t("New", "Baru")
+														: t("Reported", "Dilaporkan")) +
+												" · " +
+												lang.toUpperCase() +
+												" Ch. " +
+												d.latest
+											: t("No numbered chapter", "Tanpa nomor bab")}{" "}
+								</span>
+								<small>{d && summary(d, t)}</small>
 							</p>
 						))}
 					</div>

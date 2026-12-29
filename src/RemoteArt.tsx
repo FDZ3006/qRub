@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { nativeRead } from "./sourceChecks.ts";
+import { nativeRead, checkError } from "./sourceChecks.ts";
 export function RemoteArt({
 	url,
 	upload,
@@ -56,13 +56,8 @@ export function RemoteArt({
 					say("");
 					try {
 						await upload(await nativeRead(url, true));
-					} catch {
-						say(
-							t(
-								"Download failed. Try a direct image link or upload a file.",
-								"Unduhan gagal. Coba tautan gambar langsung atau unggah file.",
-							),
-						);
+					} catch (error) {
+						say(checkError(error instanceof Error ? error.message : "", t));
 					} finally {
 						wait(false);
 					}

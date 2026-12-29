@@ -141,3 +141,139 @@ test("selective snapshot with 5,000 synthetic sources fits both wire limits", as
 		Buffer.from(snapshot.body, "base64").length,
 	);
 });
+
+test("portable progress review requires matching IDs, editions and explicit choices", async () => {
+	const { progressChanges, mergeProgress } = await import(
+		"../src/sync/progress.ts"
+	);
+	const { seed } = await import("./sync-fixture.mts");
+	const original = seed(8, 1).state;
+	const file = structuredClone(original);
+	for (const b of file.books) {
+		b.position = "19.5";
+		b.notes = "private";
+		b.favorite = true;
+	}
+	const [a, b, c, d, e, f, g, h] = file.books;
+	b.scope = "other";
+	c.sources[0].url = "https://example.com/other";
+	d.certainty = "review";
+	e.position = "0";
+	f.archived = true;
+	g.id = "different";
+	assert.deepEqual(
+		progressChanges(original, file).map((r) => r.id),
+		[a.id, h.id],
+	);
+	assert.throws(() => mergeProgress(original, file, [a.id, b.id]), /conflict/);
+	assert.throws(() => mergeProgress(original, file, [a.id, a.id]), /conflict/);
+	for (const certainty of ["review", "estimated", "unknown"]) {
+		const uncertain = structuredClone(original);
+		uncertain.books[0].certainty = certainty;
+		assert.throws(() => mergeProgress(uncertain, file, [a.id]), /conflict/);
+	}
+	const before = structuredClone(original);
+	mergeProgress(original, file, [a.id]);
+	assert.equal(original.books[0].position, "19.5");
+	assert.equal(original.books[0].notes, before.books[0].notes);
+	assert.equal(original.books[0].favorite, false);
+	assert.deepEqual(original.books.slice(1), before.books.slice(1));
+	assert.equal(original.history.length, before.history.length + 1);
+	assert.deepEqual(
+		progressChanges(original, file).map((r) => r.id),
+		[h.id],
+	);
+});
+
+test("SQLite journal replays the same approved write after restart and lost acknowledgement", async () => {
+	const { DatabaseSync } = await import("node:sqlite");
+	const { mkdtempSync, rmSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { join } = await import("node:path");
+	const dir = mkdtempSync(join(tmpdir(), "qrub-queue-"));
+	const path = join(dir, "test.sqlite");
+	let db = new DatabaseSync(path);
+	try {
+		db.exec(
+			"CREATE TABLE queue (pending TEXT); INSERT INTO queue VALUES (NULL)",
+		);
+		const journal = {
+			owner: base,
+			read: () => db.prepare("SELECT pending FROM queue").get().pending,
+			replace: (before, after) =>
+				db
+					.prepare("UPDATE queue SET pending = ? WHERE pending IS ?")
+					.run(after, before).changes === 1,
+		};
+		const q = new OfflineQueue(journal);
+		q.enqueue(base, local);
+		const stale = new OfflineQueue(journal);
+		const review = q.review(base);
+		const receipt = new Map();
+		let revision = 1;
+		const server = async (req) => {
+			if (receipt.has(req.id)) {
+				assert.deepEqual(req, receipt.get(req.id));
+				return req.id;
+			}
+			assert.equal(req.proposal.revision, revision);
+			revision++;
+			receipt.set(req.id, req);
+			throw Error("lost");
+		};
+		await assert.rejects(q.retry(base, server), /unapproved/);
+		await assert.rejects(
+			q.flush(base, review, async () => {}, server),
+			/lost/,
+		);
+		await assert.rejects(
+			stale.flush(base, review, async () => {}, server),
+			/stale/,
+		);
+		db.close();
+		db = new DatabaseSync(path);
+		assert.throws(
+			() =>
+				new OfflineQueue({ ...journal, owner: { ...base, account: "other" } }),
+			/identity/,
+		);
+		const resumed = new OfflineQueue(journal);
+		const newer = { ...base, revision };
+		await assert.rejects(
+			resumed.flush(newer, resumed.review(newer), async () => {}, server),
+			/receipt/,
+		);
+		await assert.rejects(
+			resumed.retry({ ...base, profile: "other" }, server),
+			/identity/,
+		);
+		await assert.rejects(
+			resumed.retry(base, async () => "different"),
+			/ack/,
+		);
+		assert(journal.read());
+		resumed.disconnect();
+		await assert.rejects(resumed.retry(base, server), /disconnected/);
+		await new OfflineQueue(journal).retry(base, server);
+		assert.equal(revision, 2);
+		assert.equal(journal.read(), null);
+		await assert.rejects(q.retry(base, server), /stale/);
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true });
+	}
+});
+
+test("disconnect during backup never sends the proposal", async () => {
+	const q = new OfflineQueue();
+	q.enqueue(base, local);
+	await assert.rejects(
+		q.flush(
+			base,
+			q.review(base),
+			async () => q.disconnect(),
+			async () => assert.fail(),
+		),
+		/disconnected/,
+	);
+});
