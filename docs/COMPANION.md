@@ -2,6 +2,10 @@
 
 This is an unpacked Manifest V3 test build. Use an isolated test profile. The standalone library belongs to that browser profile. Keep it independent of anyone else's web server.
 
+## Transfer to Windows Desktop Alpha
+
+In Standalone, choose **Settings → Export backup**. Open **Settings → Companion → Import Companion** in [Desktop](DESKTOP.md). Select the JSON file and review sources, editions and positions before saving. Desktop leaves the extension and its queue untouched. Web transfers and pairing are separate.
+
 ## Update the Web extension
 
 Open Companion on a signed-in qRub Web tab, then check **Settings → Companion → Check for updates**. The authenticated session supplies the current release number during routine checks. The popup remembers notices dismissed for that version. A missing installed version means the extension has not identified itself on this tab. For 0.9.0, start the first upgrade from Web Settings.

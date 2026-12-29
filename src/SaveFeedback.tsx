@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { desktop } from "./runtime.ts";
+import { exportFile } from "./Desktop.tsx";
 import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { saveProblem } from "./saveErrors.ts";
@@ -36,6 +39,7 @@ export function SaveFeedback({
 	review: () => void;
 	children: ReactNode;
 }) {
+	const [failed, failure] = useState(false);
 	const mustReview = !retry || error === "conflict" || error === "refresh";
 	return (
 		<div className="feedback" role="status">
@@ -61,13 +65,19 @@ export function SaveFeedback({
 							)}
 							<button
 								type="button"
-								onClick={() => download(draft, `qrub-edit-${Date.now()}.json`)}
+								onClick={() => {
+									const name = `qrub-edit-${Date.now()}.json`;
+									if (!desktop) return download(draft, name);
+									failure(false);
+									exportFile(draft, name).catch(() => failure(true));
+								}}
 							>
 								{t(
 									"Download edit (manual recovery)",
 									"Unduh edit (pemulihan manual)",
 								)}
 							</button>
+							{desktop && failed && saveProblem("exportFile", t)}
 						</>
 					)}
 					<button type="button" onClick={mustReview ? review : retry}>

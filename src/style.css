@@ -2342,3 +2342,27 @@ dialog .feedback {
 		display: none;
 	}
 }
+
+/* Reserve room for the profile shortcut and search field in Desktop. */
+@media (min-width: 1230px) and (max-width: 1499px) {
+	.top[data-desktop] nav button span {
+		display: none;
+	}
+}
+@media (min-width: 861px) and (max-width: 1120px) {
+	.top[data-desktop] {
+		gap: 2px;
+	}
+	.top[data-desktop] nav {
+		gap: 1px;
+	}
+}
+@media (min-width: 1500px) and (max-width: 1699px) {
+	.top[data-desktop] nav {
+		gap: 2px;
+	}
+	.top[data-desktop] nav button {
+		padding-inline: 5px;
+		font-size: 13px;
+	}
+}

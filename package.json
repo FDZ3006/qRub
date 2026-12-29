@@ -13,6 +13,7 @@
 		"recover": "node server/recovery.ts",
 		"companion": "node companion/build.mjs",
 		"extension-test": "node tests/companion.mts && node tests/collection.mts",
+		"desktop": "vite build --mode desktop --outDir dist/desktop",
 		"beta": "node beta/build.mjs",
 		"preview": "node beta/preview.mjs",
 		"beta-test": "node tests/beta.mts",

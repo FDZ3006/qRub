@@ -22,7 +22,7 @@ Hi, I'm Fajar (FDZ3006), a bioinformatics undergraduate at IPB University. Most 
 
 In my free time, I enjoy reading manhwa, manga, and manhua. Over time, I've accumulated quite a few bookmarks across different websites, along with dozens of browser tabs that I intentionally leave open to keep track of what I'm reading. I wanted to organize everything in one place and have my own backup in case I ever lost access to any of those sites.
 
-I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. This repository documents the private release candidate.
+I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. This repository documents the private Web release and Windows Desktop Alpha.
 
 ![The qRub sample library in dark mode with three fictional series, reading status filters, and Quick save](docs/library.png)
 
@@ -31,9 +31,10 @@ I initially developed qRub for personal use and later wanted to share it with a 
 | Edition | What you need | Where your library lives |
 | --- | --- | --- |
 | [Local](#try-it-locally) | Node.js 24 and the release ZIP. No account needed. | In the browser profile you use at `localhost:4287`. |
+| [Desktop Alpha](docs/DESKTOP.md) | Windows x64, WebView2 and the private Desktop prerelease ZIP. | Separate SQLite profiles under Windows Local AppData. |
 | [Hosted](#start-reading) | A browser and a Google account. No installation. | In this browser until you [turn on sync](#use-your-library-on-another-device). |
 
-Both editions open links on the original reading sites. qRub saves your reading records. A backup cannot restore chapters if a site disappears. The [Companion extension](#import-with-companion) is optional.
+All editions open links on the original reading sites. qRub saves your reading records. A backup cannot restore chapters if a site disappears. The [Companion extension](#import-with-companion) is optional.
 
 The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and room for 20 accounts including the host. **Registration is closed. Existing readers can sign in.**
 

@@ -1,5 +1,7 @@
+import * as native from "./Desktop.tsx";
 import type { browserStore } from "./browserStore.ts";
-export const beta = import.meta.env.MODE === "beta";
+export const desktop = import.meta.env.MODE === "desktop";
+export const beta = desktop || import.meta.env.MODE === "beta";
 export const demo = beta && location.pathname === "/demo";
 export let localPreview = false;
 export let entityMode = false;
@@ -145,6 +147,24 @@ export async function start() {
 		lock();
 		throw Error("unavailable");
 	});
+	if (desktop) {
+		profile = await native.setupDesktop();
+		localPreview = true;
+		verifySession = async () => {};
+		media = runtime.media;
+		run = runtime.browserStore(
+			profile,
+			false,
+			verifySession,
+			undefined,
+			undefined,
+			false,
+			() => false,
+			native.access,
+			native.newProfile,
+		);
+		return;
+	}
 	await authorize();
 	window.addEventListener("storage", (e) => {
 		if (e.key === "qrub-logout" || e.key === null) lock();

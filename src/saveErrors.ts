@@ -13,6 +13,31 @@ export function failureCode(error: unknown) {
 
 export function saveProblem(code: string, t: Translate) {
 	switch (code) {
+		case "desktopStorage":
+			return t(
+				"Check disk space and file permissions, then retry.",
+				"Periksa ruang disk dan izin file, lalu coba lagi.",
+			);
+		case "missingProfile":
+			return t(
+				"Profile database missing. Choose a backup or another profile.",
+				"Database profil tidak ditemukan. Pilih backup atau profil lain.",
+			);
+		case "damaged":
+			return t(
+				"Integrity check failed. Choose another backup or profile.",
+				"Pemeriksaan integritas gagal. Pilih backup atau profil lain.",
+			);
+		case "newSchema":
+			return t(
+				"Unsupported version. Check the app version before opening this profile.",
+				"Versi tidak didukung. Periksa versi aplikasi sebelum membuka profil ini.",
+			);
+		case "exportFile":
+			return t(
+				"Choose a new filename. Existing files cannot be overwritten.",
+				"Pilih nama file baru. File lama tidak bisa ditimpa.",
+			);
 		case "queueFull":
 			return t(
 				"This edit was not queued. Resolve the previous change first.",

@@ -9,7 +9,7 @@ import {
 	size,
 	type Library,
 } from "./browserLibrary.ts";
-import { access } from "./indexedLibrary.ts";
+import { access as browserAccess } from "./indexedLibrary.ts";
 export { media } from "./browserLibrary.ts";
 import { assets } from "./portable.ts";
 import { check, initial, validate } from "./state.ts";
@@ -27,6 +27,8 @@ export function browserStore(
 	lock?: () => void,
 	entityMode = false,
 	canQueue = () => false,
+	access = browserAccess,
+	fork?: (data: Library) => Promise<void>,
 ) {
 	let preview: { token: string; expires: number; data: Library } | undefined;
 	const sync = subject && entityMode ? entities(subject, lock) : undefined;
@@ -335,9 +337,14 @@ export function browserStore(
 					preview.token === msg.token &&
 					msg.confirm === true &&
 					Date.now() < preview.expires &&
-					!review.pending(),
+					(fork || !review.pending()),
 				"conflict",
 			);
+			if (fork) {
+				await fork(preview.data);
+				preview = undefined;
+				return {};
+			}
 			Object.assign(data, preview.data);
 			preview = undefined;
 			result = {};

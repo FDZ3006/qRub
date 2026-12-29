@@ -1,6 +1,6 @@
 # Current editions
 
-Start with [the reader guide](../README.md). The local archive uses IndexedDB. The hosted edition adds Google authentication and optional D1 sync. The [Companion guide](COMPANION.md) covers individual reader grants. Use the [architecture map](architecture/README.md) to identify the active library and the [roadmap](ROADMAP.md) for proposed changes. The remaining notes describe earlier local SQLite builds.
+Start with [the reader guide](../README.md). The local archive uses IndexedDB. The hosted edition adds Google authentication and optional D1 sync. The [Companion guide](COMPANION.md) covers individual reader grants. Use the [architecture map](architecture/README.md) to identify the active library and the [roadmap](ROADMAP.md) for proposed changes. The [Windows Alpha](DESKTOP.md) embeds React in WebView2 with separate SQLite profiles. See [native verification](development/desktop-alpha.md). The remaining notes describe earlier local SQLite builds.
 
 # Historical SQLite release status
 

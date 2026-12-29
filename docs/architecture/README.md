@@ -8,6 +8,7 @@ Start by identifying the edition, origin, browser profile, account and demo flag
 | Hosted, browser only | IndexedDB keyed by the session subject and library or demo suffix | [Browser store](../../src/browserStore.ts) |
 | Legacy snapshot sync | The signed-in owner's revisioned D1 snapshot. Local copy stays independent. | [Transport](../../src/cloud.ts), [Worker](../../beta/worker.mjs), [storage handler](../../beta/library.mjs) |
 | Hosted per-series sync and isolated preview | Session-bound series revisions, compact history and device outbox. [ADR 003](../decisions/003-entity-authority.md) | [Client](../../src/sync/client.ts), [Worker](../../beta/entities.mjs), [rollout and recovery](../maintenance/entity-rollout.md) |
+| [Desktop Alpha](../DESKTOP.md) | One SQLite document per Windows app profile, revision checked in an immediate transaction | [Native boundary](../../desktop/src/main.rs), [database](../../desktop/src/store.rs), [UI adapter](../../src/Desktop.tsx) |
 | Companion Standalone | Extension storage in the current browser profile | [Extension worker](../../companion/worker.js), [reader](../../companion/reader.js) |
 | Personal SQLite on localhost:4286 | Local SQLite file and asset table. Pairing targets this edition only. | [HTTP server](../../server/http.ts), [store](../../server/state.ts), [bridge](../../server/bridge.ts) |
 

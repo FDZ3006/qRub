@@ -1,3 +1,4 @@
+import { DesktopProfiles, DesktopNotice, exportFile } from "./Desktop.tsx";
 import { z } from "zod";
 import { CompanionVersion } from "./CompanionVersion.tsx";
 import { Updates } from "./Updates.tsx";
@@ -30,6 +31,7 @@ import {
 import { OnlineCovers } from "./OnlineCovers.tsx";
 import {
 	beta,
+	desktop,
 	media,
 	run,
 	start,
@@ -650,7 +652,7 @@ function App() {
 		t("About", "Tentang"),
 		"Companion",
 		...(beta && !demo && (entityMode || localPreview)
-			? [t("Data & Privacy", "Data & Privasi")]
+			? [desktop ? "Desktop" : t("Data & Privacy", "Data & Privasi")]
 			: []),
 	];
 	function row(title: string, hint: string, control: ReactNode) {
@@ -691,7 +693,7 @@ function App() {
 		const ticket = ++version.current;
 		const next: Data = await request();
 		if (ticket === version.current) {
-			if (beta)
+			if (beta && !desktop)
 				installPolicy(
 					next.books,
 					"qrub-covers:" + profile + ":" + next.generation + ":",
@@ -781,7 +783,7 @@ function App() {
 		? "qrub-covers:" + profile + ":" + data?.generation + ":"
 		: "asura-covers:" + data?.generation;
 	const pendingCovers =
-		beta && !demo && (page === "Home" || page === "Library")
+		beta && !desktop && !demo && (page === "Home" || page === "Library")
 			? [...domains(books, location.origin).keys()].filter(
 					(h) => !localStorage.getItem(coverKey + permissionName(h)),
 				)
@@ -905,10 +907,18 @@ function App() {
 		};
 	});
 	const hosted = {
-		hosts: beta && !demo ? activeHosts(coverKey) : new Set<string>(),
-		asura: beta && !demo && localStorage.getItem(coverKey + "asura") === "yes",
+		hosts:
+			beta && !demo && !desktop ? activeHosts(coverKey) : new Set<string>(),
+		asura:
+			beta &&
+			!demo &&
+			!desktop &&
+			localStorage.getItem(coverKey + "asura") === "yes",
 		library:
-			beta && !demo && localStorage.getItem(coverKey + "library") === "yes",
+			beta &&
+			!desktop &&
+			!demo &&
+			localStorage.getItem(coverKey + "library") === "yes",
 	};
 	const [attempt, retryCovers] = useState(0);
 	useEffect(() => {
@@ -941,7 +951,14 @@ function App() {
 		if (!days.has(day)) days.set(day, []);
 		days.get(day)?.push(h);
 	}
-	const coverPanel = beta ? (
+	const coverPanel = desktop ? (
+		<p>
+			{t(
+				"Only uploaded covers are shown offline. Online references stay as text.",
+				"Hanya sampul unggahan yang tampil secara luring. Referensi daring tersimpan sebagai teks.",
+			)}
+		</p>
+	) : beta ? (
 		demo ? null : (
 			<OnlineCovers
 				key={coverKey}
@@ -1134,6 +1151,11 @@ function App() {
 			accepted = true;
 			retain(undefined);
 			if (msg.action === "export") {
+				if (desktop) {
+					if (await exportFile(out.text, out.name))
+						say(t("File saved", "File disimpan"));
+					return;
+				}
 				download(out.text, out.name, msg.value === "csv");
 				say(t("Download requested · ", "Unduhan diminta · ") + out.name);
 				return;
@@ -1212,7 +1234,7 @@ function App() {
 					),
 				});
 			}
-			warn(accepted && beta ? "refresh" : code);
+			warn(accepted && beta && msg.action !== "export" ? "refresh" : code);
 			if (code === "queueFull" && navigator.onLine)
 				void refresh().catch(() => {});
 		} finally {
@@ -1770,7 +1792,7 @@ function App() {
 					(drawer ? " drawer" : "")
 				}
 			>
-				<header className="top">
+				<header className="top" data-desktop={desktop || undefined}>
 					<button
 						type="button"
 						aria-label="Menu"
@@ -1874,7 +1896,7 @@ function App() {
 										</button>
 									))}
 							</div>
-							{beta && (
+							{beta && !desktop && (
 								<div className="shelfActions">
 									{!demo && (
 										<button
@@ -1952,6 +1974,17 @@ function App() {
 					>
 						{idn ? "ID" : "EN"}
 					</button>
+					{desktop && (
+						<button
+							type="button"
+							onClick={() => {
+								navigate("Settings");
+								choose(7);
+							}}
+						>
+							Desktop
+						</button>
+					)}
 					{beta && !localPreview && (
 						<>
 							<button
@@ -2035,6 +2068,7 @@ function App() {
 					)}
 				</header>
 				<main>
+					{desktop && <DesktopNotice t={t} />}
 					{offline && entityMode && data?.syncMode === "account" && (
 						<div className="sampleNotice" role="status">
 							{t(
@@ -2063,7 +2097,13 @@ function App() {
 						</div>
 					)}
 					{!data || !restored ? (
-						<p>{!error && t("Loading…", "Memuat…")}</p>
+						desktop && error ? (
+							<section className="settings">
+								<DesktopProfiles id={profile} t={t} />
+							</section>
+						) : (
+							<p>{!error && t("Loading…", "Memuat…")}</p>
+						)
 					) : page === "Updates" ? (
 						<Updates
 							reports={reports}
@@ -2434,7 +2474,15 @@ function App() {
 											)}
 										</>
 									)}
+									{category === 7 && desktop && (
+										<DesktopProfiles
+											id={profile}
+											t={t}
+											importFile={() => choose(4)}
+										/>
+									)}
 									{category === 7 &&
+										!desktop &&
 										beta &&
 										!demo &&
 										(entityMode || localPreview) && (
@@ -2708,10 +2756,15 @@ function App() {
 											</div>
 											{data.syncMode !== "account" && (
 												<label>
-													{t(
-														"Preview full replacement from JSON",
-														"Pratinjau penggantian seluruh koleksi dari JSON",
-													)}
+													{desktop
+														? t(
+																"Preview JSON in a new profile",
+																"Pratinjau JSON di profil baru",
+															)
+														: t(
+																"Preview full replacement from JSON",
+																"Pratinjau penggantian seluruh koleksi dari JSON",
+															)}
 													<input
 														type="file"
 														accept=".json"
@@ -2724,45 +2777,48 @@ function App() {
 													/>
 												</label>
 											)}
-											{beta && !entityMode && data.syncMode !== "account" && (
-												<details>
-													<summary>
-														{t(
-															"Clear this browser library",
-															"Kosongkan koleksi browser ini",
-														)}
-													</summary>
-													<p>
-														{t(
-															"Download a backup first. This removes this profile's collection, uploads and pending imports.",
-															"Unduh backup dahulu. Koleksi, unggahan, dan antrean impor profil ini akan dihapus.",
-														)}
-													</p>
-													<button
-														type="button"
-														onClick={() => {
-															if (
-																prompt(
-																	t(
-																		"Type CLEAR to permanently empty this library.",
-																		"Ketik CLEAR untuk menghapus koleksi ini secara permanen.",
-																	),
-																) === "CLEAR"
-															)
-																save(
-																	{
-																		action: "erase",
-																		revision: data.storageRevision,
-																	},
-																	undefined,
-																	() => location.reload(),
-																);
-														}}
-													>
-														{t("Clear library", "Hapus koleksi")}
-													</button>
-												</details>
-											)}
+											{beta &&
+												!desktop &&
+												!entityMode &&
+												data.syncMode !== "account" && (
+													<details>
+														<summary>
+															{t(
+																"Clear this browser library",
+																"Kosongkan koleksi browser ini",
+															)}
+														</summary>
+														<p>
+															{t(
+																"Download a backup first. This removes this profile's collection, uploads and pending imports.",
+																"Unduh backup dahulu. Koleksi, unggahan, dan antrean impor profil ini akan dihapus.",
+															)}
+														</p>
+														<button
+															type="button"
+															onClick={() => {
+																if (
+																	prompt(
+																		t(
+																			"Type CLEAR to permanently empty this library.",
+																			"Ketik CLEAR untuk menghapus koleksi ini secara permanen.",
+																		),
+																	) === "CLEAR"
+																)
+																	save(
+																		{
+																			action: "erase",
+																			revision: data.storageRevision,
+																		},
+																		undefined,
+																		() => location.reload(),
+																	);
+															}}
+														>
+															{t("Clear library", "Hapus koleksi")}
+														</button>
+													</details>
+												)}
 										</>
 									)}
 									{beta && category === 6 && (
@@ -2783,16 +2839,27 @@ function App() {
 													</a>
 												</div>
 											)}
-											<small>
-												{t("Transfer code", "Kode transfer")} ·{" "}
-												{profile.slice(0, 10)}
-											</small>
-											<p>
-												{t(
-													"Save selected pages in Standalone, open this tab and choose Send to qRub in the extension. Review before saving. No automatic sync.",
-													"Simpan pilihan di Mandiri, buka tab ini lalu pilih Kirim ke qRub di ekstensi. Tinjau sebelum menyimpan. Tanpa sinkronisasi otomatis.",
-												)}
-											</p>
+											{desktop ? (
+												<p>
+													{t(
+														"Export Standalone JSON from Companion, then choose the file here. Review each selection before saving. No pairing or automatic sync.",
+														"Ekspor JSON Mandiri dari Companion, lalu pilih file di sini. Tinjau pilihan sebelum menyimpan. Tanpa pemasangan atau sinkronisasi otomatis.",
+													)}
+												</p>
+											) : (
+												<>
+													<small>
+														{t("Transfer code", "Kode transfer")} ·{" "}
+														{profile.slice(0, 10)}
+													</small>
+													<p>
+														{t(
+															"Save selected pages in Standalone, open this tab and choose Send to qRub in the extension. Review before saving. No automatic sync.",
+															"Simpan pilihan di Mandiri, buka tab ini lalu pilih Kirim ke qRub di ekstensi. Tinjau sebelum menyimpan. Tanpa sinkronisasi otomatis.",
+														)}
+													</p>
+												</>
+											)}
 											<button type="button" onClick={() => open("intake")}>
 												{t("Import Companion", "Impor Companion")}
 											</button>
@@ -2805,7 +2872,9 @@ function App() {
 												<>
 													<p>
 														{beta
-															? t("Web", "Web")
+															? desktop
+																? "Desktop Alpha 0.1.0-alpha.1"
+																: t("Web", "Web")
 															: t(
 																	"Personal candidate",
 																	"Kandidat personal",
@@ -2977,6 +3046,7 @@ function App() {
 									</div>
 								))}
 							{beta &&
+								!desktop &&
 								!demo &&
 								(home || page === "Library") &&
 								((!localStorage.getItem(coverKey + "asura") &&
@@ -3357,7 +3427,12 @@ function App() {
 											: modal === "filter"
 												? "Filter"
 												: modal === "replace"
-													? t("Replace entire library", "Ganti seluruh koleksi")
+													? desktop
+														? t("Preview import", "Pratinjau impor")
+														: t(
+																"Replace entire library",
+																"Ganti seluruh koleksi",
+															)
 													: t("Quick save", "Simpan cepat")
 						}
 					>
@@ -3553,15 +3628,20 @@ function App() {
 						{modal === "replace" && preview && (
 							<>
 								<p>
-									{beta
+									{desktop
 										? t(
-												"This will replace this browser library. Download a portable backup first. There is no automatic rollback.",
-												"Seluruh koleksi browser ini akan diganti. Unduh backup portabel dahulu. Tidak ada pemulihan otomatis.",
+												"Open this backup in a new profile. The current profile stays unchanged.",
+												"Buka backup di profil baru. Profil saat ini tetap utuh.",
 											)
-										: t(
-												"All current entries will be replaced. A safety snapshot is created first. Online lookup turns off.",
-												"Seluruh isi koleksi akan diganti setelah snapshot dibuat. Pencarian online dinonaktifkan.",
-											)}
+										: beta
+											? t(
+													"This will replace this browser library. Download a portable backup first. There is no automatic rollback.",
+													"Seluruh koleksi browser ini akan diganti. Unduh backup portabel dahulu. Tidak ada pemulihan otomatis.",
+												)
+											: t(
+													"All current entries will be replaced. A safety snapshot is created first. Online lookup turns off.",
+													"Seluruh isi koleksi akan diganti setelah snapshot dibuat. Pencarian online dinonaktifkan.",
+												)}
 								</p>
 								<p>
 									{preview.current} → {preview.incoming} · {preview.overlap}{" "}
@@ -3591,7 +3671,9 @@ function App() {
 											)
 										}
 									>
-										{t("Replace everything", "Ganti semuanya")}
+										{desktop
+											? t("Open in new profile", "Buka di profil baru")
+											: t("Replace everything", "Ganti semuanya")}
 									</button>
 								</div>
 							</>
@@ -4335,15 +4417,20 @@ function App() {
 											/>
 										</label>
 										<small>
-											{beta
+											{desktop
 												? t(
-														"Enable supported sources in Settings → Covers. Other links stay as text.",
-														"Aktifkan sumber yang didukung di Pengaturan → Sampul. Tautan lain tetap berupa teks.",
+														"References stay as text. Upload an image to display it.",
+														"Referensi tetap berupa teks. Unggah gambar untuk menampilkannya.",
 													)
-												: t(
-														"Supported references need online permission. Upload a file for offline access.",
-														"Referensi yang didukung perlu izin online. Unggah file untuk akses offline.",
-													)}
+												: beta
+													? t(
+															"Enable supported sources in Settings → Covers. Other links stay as text.",
+															"Aktifkan sumber yang didukung di Pengaturan → Sampul. Tautan lain tetap berupa teks.",
+														)
+													: t(
+															"Supported references need online permission. Upload a file for offline access.",
+															"Referensi yang didukung perlu izin online. Unggah file untuk akses offline.",
+														)}
 										</small>
 										<div className="row">
 											<button
@@ -4430,6 +4517,10 @@ if (root) {
 	if (beta)
 		start()
 			.then(mount)
-			.catch(() => {});
+			.catch(() => {
+				if (desktop)
+					root.textContent =
+						"Could not open Desktop. Restart qRub. / Desktop gagal dibuka. Buka ulang qRub.";
+			});
 	else mount();
 }

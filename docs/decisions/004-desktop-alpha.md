@@ -1,6 +1,6 @@
 # 004 · Windows Desktop Alpha
 
-**Proposed for High #3.** Keep Web 1.0 and Companion usable on their own. Approve the framework and build host before implementation. This record adds no runtime, dependency, installer, account connection or migration.
+**Accepted for High #3.** The private [Windows Alpha](../DESKTOP.md) uses Tauri 2, Rust and SQLite. The [build and verification notes](../development/desktop-alpha.md) record the native Windows GNU build, limitations and measurements. The initial audit below explains the decision.
 
 ## What the pilot proves
 

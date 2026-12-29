@@ -1,3 +1,4 @@
+import { desktop } from "./runtime.ts";
 import { MangaCheck } from "./MangaCheck.tsx";
 import { type ReactNode, useMemo, useState } from "react";
 import { ArrowUpRight, Check } from "lucide-react";
@@ -106,10 +107,15 @@ export function Updates({
 					)}
 				</summary>
 				<p>
-					{t(
-						"Keep this page open. In Companion, choose Updates, then Show web sources. Pick a series and check it. Send the result for review, then open Home to save. For background checks, follow a series in Standalone.",
-						"Biarkan halaman ini terbuka. Di Companion, pilih Pembaruan lalu Tampilkan sumber web. Pilih seri dan periksa. Kirim untuk ditinjau lalu buka Beranda untuk menyimpan. Untuk pemeriksaan berkala, ikuti seri di Mandiri.",
-					)}
+					{desktop
+						? t(
+								"Check a series in Companion Standalone. Export JSON, then import the file here for review.",
+								"Periksa seri di Companion Mandiri. Ekspor JSON, lalu impor file di sini untuk ditinjau.",
+							)
+						: t(
+								"Keep this page open. In Companion, choose Updates, then Show web sources. Pick a series and check it. Send the result for review, then open Home to save. For background checks, follow a series in Standalone.",
+								"Biarkan halaman ini terbuka. Di Companion, pilih Pembaruan lalu Tampilkan sumber web. Pilih seri dan periksa. Kirim untuk ditinjau lalu buka Beranda untuk menyimpan. Untuk pemeriksaan berkala, ikuti seri di Mandiri.",
+							)}
 				</p>
 			</details>
 			<div className="row">
@@ -265,14 +271,16 @@ export function Updates({
 									)}
 								</button>
 							)}
-							<MangaCheck
-								book={r.book}
-								source={r.source}
-								language={r.language}
-								t={t}
-								review={review}
-								generation={generation}
-							/>
+							{!desktop && (
+								<MangaCheck
+									book={r.book}
+									source={r.source}
+									language={r.language}
+									t={t}
+									review={review}
+									generation={generation}
+								/>
+							)}
 						</div>
 					</div>
 				);

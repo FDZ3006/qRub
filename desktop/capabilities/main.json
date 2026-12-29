@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Only the bundled qRub window uses the local application commands.",
+  "windows": ["main"],
+  "permissions": ["allow-desktop"]
+}

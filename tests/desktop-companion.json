@@ -1,0 +1,18 @@
+{
+	"format": "qrub-1",
+	"profile": "local",
+	"books": [
+		{
+			"id": "pilot1",
+			"via": "page",
+			"title": "Lantern Bay",
+			"url": "https://reader.example/series/lantern-bay",
+			"links": ["https://reader.example/series/lantern-bay"],
+			"anchors": [],
+			"manual": true,
+			"position": "12"
+		}
+	],
+	"inbox": [],
+	"queue": []
+}
