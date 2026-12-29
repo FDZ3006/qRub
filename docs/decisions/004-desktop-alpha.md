@@ -1,6 +1,6 @@
 # 004 · Windows Desktop Alpha
 
-**Accepted for High #3.** The private [Windows Alpha](../DESKTOP.md) uses Tauri 2, Rust and SQLite. The [build and verification notes](../development/desktop-alpha.md) record the native Windows GNU build, limitations and measurements. The initial audit below explains the decision.
+**Accepted for High #3.** The [Windows Alpha](../DESKTOP.md) uses Tauri 2, Rust and SQLite. The [build and verification notes](../development/desktop-alpha.md) record the native Windows GNU build, limitations and measurements. The initial audit below explains the decision.
 
 ## What the pilot proves
 

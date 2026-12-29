@@ -10,11 +10,16 @@
 </p>
 
 <p align="center">
-  <strong><a href="#try-it-locally">Run locally</a></strong> ·
+  <strong><a href="https://github.com/FDZ3006/qRub/releases/download/desktop-v0.1.0-alpha.1/qRub-Desktop-0.1.0-alpha.1-windows-x64.zip">Windows x64 Alpha</a></strong> ·
   <strong><a href="https://qrub-beta.fajardz3006.workers.dev/">Open qRub online</a></strong> ·
-  <a href="https://github.com/FDZ3006/qRub/issues/new/choose">Send feedback</a> ·
+  <a href="#import-with-companion">Companion</a> ·
+  <a href="#try-it-locally">Run locally</a> ·
   <a href="CONTRIBUTING.md">Developer guide</a>
 </p>
+
+**First visit?** Open qRub online, sign in with Google and choose **Quick save**. Paste a series link or type a title. Open the saved series to record your chapter. You can start without installing anything.
+
+**Prefer offline use?** Extract the Windows ZIP and open **qRub.exe** with **WebView2Loader.dll** beside it. This unsigned [Alpha](docs/DESKTOP.md) stores a separate collection on your PC. It supports local cover uploads and JSON transfers. Choose Web for account sync and online covers.
 
 ## A bit of background
 
@@ -22,7 +27,7 @@ Hi, I'm Fajar (FDZ3006), a bioinformatics undergraduate at IPB University. Most 
 
 In my free time, I enjoy reading manhwa, manga, and manhua. Over time, I've accumulated quite a few bookmarks across different websites, along with dozens of browser tabs that I intentionally leave open to keep track of what I'm reading. I wanted to organize everything in one place and have my own backup in case I ever lost access to any of those sites.
 
-I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. This repository documents the private Web release and Windows Desktop Alpha.
+I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits.
 
 ![The qRub sample library in dark mode with three fictional series, reading status filters, and Quick save](docs/library.png)
 
@@ -31,12 +36,12 @@ I initially developed qRub for personal use and later wanted to share it with a 
 | Edition | What you need | Where your library lives |
 | --- | --- | --- |
 | [Local](#try-it-locally) | Node.js 24 and the release ZIP. No account needed. | In the browser profile you use at `localhost:4287`. |
-| [Desktop Alpha](docs/DESKTOP.md) | Windows x64, WebView2 and the private Desktop prerelease ZIP. | Separate SQLite profiles under Windows Local AppData. |
+| [Desktop Alpha](docs/DESKTOP.md) | Windows x64, WebView2 and the [Desktop ZIP](https://github.com/FDZ3006/qRub/releases/download/desktop-v0.1.0-alpha.1/qRub-Desktop-0.1.0-alpha.1-windows-x64.zip). | Separate SQLite profiles under Windows Local AppData. |
 | [Hosted](#start-reading) | A browser and a Google account. No installation. | In this browser until you [turn on sync](#use-your-library-on-another-device). |
 
 All editions open links on the original reading sites. qRub saves your reading records. A backup cannot restore chapters if a site disappears. The [Companion extension](#import-with-companion) is optional.
 
-The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and room for 20 accounts including the host. **Registration is closed. Existing readers can sign in.**
+The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and room for 20 accounts including the host. **Google sign-up is available while places last.** Desktop and the local edition work without an account.
 
 ## Try it locally
 
@@ -89,7 +94,9 @@ Sync is optional. The host can read data on Cloudflare including titles, URLs, p
 For an upgrade, back up Standalone and replace files in the same active folder, then click **Reload**. [Check the installed version](https://qrub-beta.fajardz3006.workers.dev/#companion) by opening Companion on the hosted tab. Choose the extension that matches your destination. Keep existing paired installations in their own profile.
 
 - **Local** · [Download Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Companion-0.9.2-local.zip) and open [your local library](http://localhost:4287/) while the preview is running.
-- **Hosted** · Sign in to [qRub online](https://qrub-beta.fajardz3006.workers.dev/) and choose **Settings → Companion → Download Companion** in the same desktop browser profile.
+- **Hosted** · [Download Companion for Web](https://github.com/FDZ3006/qRub/releases/download/v1.0.0/qRub-Companion-0.9.2-web.zip) or sign in to [qRub online](https://qrub-beta.fajardz3006.workers.dev/) and choose **Settings → Companion → Download Companion** in the same desktop browser profile.
+
+**Desktop Alpha** can import a Standalone JSON backup from either extension package. Use **Companion → Settings → Export backup**, then **Desktop → Settings → Companion → Import Companion**. The tab transfer below is for browser libraries.
 
 1. Extract the ZIP into a permanent folder. Open `chrome://extensions` in Chrome or `opera://extensions` in Opera GX, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin qRub Companion.
 2. Stay in **Standalone**. Open a permitted bookmarks page, click Companion in the toolbar and choose **Import this page**. Repeat for each page, then check **Import → Confirm import**. If the site layout is unsupported, use **Quick save** in the web app instead.
@@ -125,7 +132,7 @@ Ikiru and MangaFire have synthetic layout tests. Site changes, account views and
 
 ## Feedback and development
 
-[Report a bug or suggest a change](https://github.com/FDZ3006/qRub/issues/new/choose). Give the browser version, local or hosted edition, steps and expected result. Use fictional titles. Issues are visible to repository members. Report security problems [privately](SECURITY.md).
+[Report a bug or suggest a change](https://github.com/FDZ3006/qRub/issues/new/choose). Give the browser version, local or hosted edition, steps and expected result. Use fictional titles. Issues are public. Report security problems [privately](SECURITY.md).
 
 - [Build, test and contribute](CONTRIBUTING.md) · [Release notes](CHANGELOG.md) · [Brand assets](docs/brand/README.md)
 - [Companion](docs/COMPANION.md) · [Hosted deployment](docs/BETA.md)

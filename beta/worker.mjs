@@ -77,8 +77,9 @@ export default {
 	},
 	async fetch(request, env) {
 		const url = new URL(request.url);
-		const closed = env.REGISTRATION !== "open";
-		const headers = closed
+		const hideFromSearch =
+			env.REGISTRATION !== "open" || env.INDEXING !== "open";
+		const headers = hideFromSearch
 			? { ...baseHeaders, "x-robots-tag": "noindex, nofollow" }
 			: baseHeaders;
 		let stage = "access";
@@ -88,9 +89,9 @@ export default {
 		try {
 			if (request.method === "GET" && env.AUTH_MODE === "google") {
 				// Allow crawlers to see the noindex header on previously published pages.
-				if (closed && url.pathname === "/sitemap.xml")
+				if (hideFromSearch && url.pathname === "/sitemap.xml")
 					return new Response(null, { status: 404, headers });
-				if (closed && url.pathname === "/robots.txt")
+				if (hideFromSearch && url.pathname === "/robots.txt")
 					return new Response(
 						"User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /entities\nDisallow: /session\nDisallow: /library\n",
 						{

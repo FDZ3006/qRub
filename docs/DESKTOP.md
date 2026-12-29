@@ -1,6 +1,6 @@
 # qRub Desktop Alpha 0.1.0-alpha.1
 
-Private Windows x64 preview. Use a sample library first. Keep the original library and an independent portable backup. The app, snapshots and exported documents are unencrypted. Profiles separate collections within a Windows account. Anyone with access to its files can read them.
+Windows x64 preview. Use a sample library first. Keep the original library and an independent portable backup. The app, snapshots and exported documents are unencrypted. Profiles separate collections within a Windows account. Anyone with access to its files can read them.
 
 ## Start
 

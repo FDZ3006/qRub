@@ -234,6 +234,13 @@ test("Google links an existing owner once, preserves 55 records and isolates sel
 	assert.equal((await call("/sitemap.xml")).status, 404);
 	assert.doesNotMatch(await (await call("/robots.txt")).text(), /Sitemap:/);
 	env.REGISTRATION = "open";
+	assert.equal(
+		(await call("/")).headers.get("x-robots-tag"),
+		"noindex, nofollow",
+	);
+	assert.equal((await call("/sitemap.xml")).status, 404);
+	assert.doesNotMatch(await (await call("/robots.txt")).text(), /Sitemap:/);
+	env.INDEXING = "open";
 	assert.equal((await call("/")).headers.has("x-robots-tag"), false);
 	assert.equal((await call("/sitemap.xml")).status, 200);
 	const direct = await login();
