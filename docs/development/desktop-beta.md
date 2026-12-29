@@ -1,6 +1,6 @@
 # Desktop Beta and Web Updates candidates
 
-These are local candidates for reader verification. Public versions stay separate. See the [Windows guide](../DESKTOP-BETA.md) for migration and recovery.
+Desktop Beta remains a local candidate. Web 1.1.0 and Companion 0.9.3 ship separately. See the [Windows guide](../DESKTOP-BETA.md) for migration and recovery.
 
 ## Storage and rollout
 

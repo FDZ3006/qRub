@@ -1,5 +1,13 @@
 # Changelog
 
+## Web 1.1.0 and Companion 0.9.3
+
+- In **Updates → Check sources**, check all eligible MangaDex titles, a selection or the filtered list. Cancel to keep completed reports or retry just the failures. Review up to 200 titles at a time before saving.
+- Compare your preferred translation with the highest numbered chapter observed in a limited sample of other languages for the same MangaDex title. The comparison leaves your reading position and Smart Collections unchanged.
+- Companion 0.9.3 can check several supported series from one site in a single review. Keep the popup open while it runs.
+
+No database migration or reimport is required. Companion 0.9.2 still works for existing transfers. Opera GX remains unverified.
+
 ## Desktop 0.1.0-alpha.1
 
 Private portable Windows x64 build with WebView2, offline edits, independent SQLite profiles, local uploads, verified rotating backups and new-profile restore. Import portable JSON or review a Companion Standalone backup. Read the [Desktop guide](docs/DESKTOP.md) before testing. Keep an independent backup. Web 1.0.0 and Companion 0.9.2 remain unchanged.
