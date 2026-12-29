@@ -10,4 +10,4 @@ The preview saves data in the browser. Anyone with that profile can open it. Kee
 
 [Send feedback](https://github.com/FDZ3006/qRub/issues/new/choose) with your browser, steps and a fictional example. Never include your library, account, tokens or private URLs. See [security reporting](https://github.com/FDZ3006/qRub/security/policy) for sensitive issues.
 
-This build is provided for personal testing and feedback. No general open-source license has been selected. Third-party notices are in the licenses folder.
+The qRub software is available under the [PolyForm Noncommercial License 1.0.0](https://github.com/FDZ3006/qRub/blob/main/LICENSE). See the [redistribution notice](https://github.com/FDZ3006/qRub#license). Third-party notices are in the licenses folder.

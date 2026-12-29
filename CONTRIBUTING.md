@@ -42,4 +42,6 @@ node beta/package-local.mjs
 
 For Chromium, follow [browser setup](docs/DEVELOPMENT_SETUP.md). Run `npm run smoke` and `npm run browser`. Extension tests require a full Chromium executable in `QRUB_TEST_CHROME`. Run `npm run extension-test`, `npm run beta-test` and `node tests/personal.mts` with port 4296 free. Building the SQLite client clears build/companion, so rebuild Companion afterwards.
 
-For a code proposal, use a small branch with English documentation, a regression test and a summary of checks and limitations. Explain any permission, storage or cost changes. Only submit work you are authorized to share. The repository has no general open-source license. Discuss reuse with the maintainer first.
+For a code proposal, use a small branch with English documentation, a regression test and a summary of checks and limitations. Explain any permission, storage or cost changes. Only submit work you are authorized to share. By submitting code, you agree to make your contribution available under the [PolyForm Noncommercial License 1.0.0](LICENSE). Identify any third-party material and include its license and notices.
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md). For interface changes, check keyboard navigation and visible focus, then describe any remaining [accessibility barriers](ACCESSIBILITY.md).

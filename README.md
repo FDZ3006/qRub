@@ -27,7 +27,11 @@ I originally built qRub for myself and eventually decided to share it. It's a pe
 
 If you find it useful too, I'd love to hear what you think.
 
+---
+
 ![My qRub Web library in dark mode with Smart collections pinned, covers from multiple reading sites and chapter progress on each card](docs/screenshots/web-library.png)
+
+<p align="center"><sub>My personal library in qRub Web.</sub></p>
 
 ## Choose how to start
 
@@ -115,4 +119,14 @@ Only this setup uses [Companion for localhost](https://github.com/FDZ3006/qRub/r
 
 [Development guide](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Brand](docs/brand/README.md)
 
-The repository is public. No general open-source license has been selected. Third-party libraries and icons retain their licenses. The Web screenshot shows my own library. The cover art belongs to its respective creators and rights holders. The Windows screenshots use fictional titles and sample covers.
+[Code of conduct](CODE_OF_CONDUCT.md) · [Accessibility and reporting barriers](ACCESSIBILITY.md)
+
+## License
+
+qRub is a source-available personal project. You can use, modify and share the software for noncommercial purposes under the [PolyForm Noncommercial License 1.0.0](LICENSE). For uses outside the license, including selling qRub, ask for permission first.
+
+When sharing a copy, include the license text or its [official URL](https://polyformproject.org/licenses/noncommercial/1.0.0) and pass along the following line unchanged.
+
+Required Notice: Copyright 2026 Zafran (https://github.com/FDZ3006/qRub)
+
+Please identify forks as unofficial. See the [brand guide](docs/brand/README.md). Third-party libraries and icons keep their own licenses. Cover art in the Web screenshot belongs to its respective rights holders. The Windows screenshots use fictional titles and sample covers.

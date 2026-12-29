@@ -6,6 +6,8 @@
 
 **qRub** stands for **Quick Reading Hub**. Keep the lowercase q and uppercase R in product names, links to the [repository](https://github.com/FDZ3006/qRub), and release descriptions. Preserve existing filenames, export keys, and URLs exactly as published.
 
+When sharing a fork, make it clear who maintains it. Use a distinct name and icon so readers can tell it apart from the official app. You can describe it as “based on qRub” and link to the original project. The [software license](../../LICENSE) does not imply endorsement.
+
 Describe qRub as a **personal bookmark manager for manhwa, manga, and manhua**. A useful first example is saving a series from one site and finding the right chapter again after closing the tab. The reading site hosts the chapters. qRub keeps the links and your reading records.
 
 | Surface | Label | What to show |
