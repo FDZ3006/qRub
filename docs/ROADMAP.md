@@ -24,11 +24,11 @@ Show which device and synced copies are affected, offer an optional export, requ
 
 ## Web 1.1 Stable
 
-Web 1.1.0 and Companion 0.9.3 are the stable baseline. Google signup is capped at 20 accounts and public pages stay out of search. See [release notes](../CHANGELOG.md) and [verified coverage](development/series-updates.md). Focus reader feedback on batch chapter checks and translation comparisons. Automate repeat regressions and reserve a full user walkthrough for final release readiness. Reader validation passed for the sidebar, Quick save context, saved WEBTOON PNG covers, Mgeko reports and the extension upgrade. Opera GX remains unverified. Preserve the database and existing browser profiles.
+Web 1.1.1 and Companion 0.9.3 are the stable baseline. Google signup is capped at 20 accounts and public pages stay out of search. See [release notes](../CHANGELOG.md) and [verified coverage](development/series-updates.md). Focus reader feedback on batch chapter checks and translation comparisons. Automate repeat regressions and reserve a full user walkthrough for final release readiness. Reader validation passed for the sidebar, Quick save context, saved WEBTOON PNG covers, Mgeko reports and the extension upgrade. Opera GX remains unverified. Preserve the database and existing browser profiles.
 
-### Check all candidate
+### Check all in Web 1.1.1
 
-The [candidate queue](development/desktop-beta.md#check-all-candidate) reuses fresh reports immediately, shares duplicate lookups and retains results across navigation in the same tab. Verify pacing on the hosted site after a separately authorized rollout. Keep the shared request caps and inspect throttling across accounts.
+The [queue](development/desktop-beta.md#check-all-candidate) reuses fresh reports immediately, shares duplicate lookups and retains results across navigation in the same tab. Verify pacing with a real collection on the hosted site. Keep the shared request caps and inspect throttling across accounts.
 
 ## Optional Windows desktop
 

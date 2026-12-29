@@ -1,5 +1,13 @@
 # Changelog
 
+## Web 1.1.1
+
+- **Check all** uses recent reports first and checks duplicate MangaDex links once per language. A progress indicator estimates the time left.
+- Visit other pages in the same qRub tab while checks run. Keep the tab open and avoid reloading. **Cancel checks** keeps finished reports. **Resume checks** continues the remaining work. Rate limits can pause the queue.
+- Review results before saving. A chapter report leaves your reading position unchanged.
+
+Existing libraries need no migration or reimport. Companion 0.9.3 is unchanged and optional for MangaDex. The included extension downloads are the original 0.9.3 packages. Opera GX remains unverified.
+
 ## Web 1.1.0 and Companion 0.9.3
 
 - In **Updates → Check sources**, check all eligible MangaDex titles, a selection or the filtered list. Cancel to keep completed reports or retry just the failures. Review up to 200 titles at a time before saving.
