@@ -434,3 +434,83 @@ test("MangaDex thumbnail delivery restricts origin, size, redirects and shared b
 	assert.equal((await call()).status, 429);
 	env.DB.db.close();
 });
+
+test("WEBTOON uses only bounded public JPEG paths with same-origin authorization", async (t) => {
+	const { hostedThumbnail } = await import("../src/coverLinks.ts");
+	const { mangaCover } = await import("../beta/mangadex.mjs");
+	const { fixtureDB } = await import("./d1.mjs");
+	const env = { BETA_ORIGIN: "https://example.test", DB: fixtureDB() };
+	const ref =
+		"https://webtoon-phinf.pstatic.net/20260223_218/1771854540000abcd_JPEG/Thumb_Poster.jpg";
+	const path = hostedThumbnail(ref);
+	assert.equal(path, "/webtoon-cover/" + new URL(ref).pathname.slice(1));
+	for (const bad of [
+		ref + "?secret=xx",
+		ref.replace("net", "net.evil"),
+		ref.replace("jpg", "svg"),
+		ref.replace("Thumb", "%2F"),
+	])
+		assert.equal(hostedThumbnail(bad), bad);
+	const mock = t.mock.method(
+		globalThis,
+		"fetch",
+		async (url: string, opts: RequestInit) => {
+			assert.equal(url, ref + "?type=q90");
+			assert.equal(
+				new Headers(opts.headers).get("referer"),
+				"https://www.webtoons.com/",
+			);
+			assert.equal(new Headers(opts.headers).has("cookie"), false);
+			assert.equal(opts.redirect, "manual");
+			return new Response(new Uint8Array([255, 216, 255, 1]), {
+				headers: { "content-type": "image/jpeg" },
+			});
+		},
+	);
+	for (const [suffix, site, status] of [
+		["?url=secret", "same-origin", 403],
+		["", "cross-site", 403],
+		["", "same-origin", 200],
+	] as const) {
+		const res = await mangaCover(
+			new Request(env.BETA_ORIGIN + path + suffix, {
+				headers: {
+					"sec-fetch-site": site,
+					"sec-fetch-dest": "image",
+					cookie: "secret",
+				},
+			}),
+			"reader",
+			env,
+			{},
+		);
+		assert.equal(res.status, status);
+	}
+	assert.equal(mock.mock.callCount(), 1);
+	env.DB.db.close();
+});
+
+test("corrections retain integer, certainty and edition boundaries", async () => {
+	const { blank, step, previousStep } = await import("../src/domain.ts");
+	const b = blank("test", "River");
+	b.scope = b.latestScope = "English";
+	b.position = "60";
+	b.latest = "61";
+	b.certainty = "confirmed";
+	assert.equal(step(b), "61");
+	b.position = "61";
+	assert.equal(step(b), null);
+	assert.equal(previousStep(b), "60");
+	for (const label of ["0", "60.5", "Bonus", null]) {
+		b.position = label;
+		assert.equal(previousStep(b), null);
+	}
+	b.position = "60";
+	b.latestScope = "Other";
+	assert.equal(previousStep(b), null);
+	assert.equal(step(b), null);
+	b.latestScope = b.scope;
+	b.certainty = "review";
+	assert.equal(previousStep(b), null);
+	assert.equal(step(b), null);
+});

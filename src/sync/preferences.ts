@@ -5,7 +5,7 @@ const unique = (items: string[]) => new Set(items).size === items.length;
 // Browser permissions and source grants must never travel with appearance settings.
 export const appearance = z.strictObject({
 	lang: z.enum(["en", "id"]),
-	theme: z.enum(["system", "light", "dark"]),
+	theme: z.enum(["system", "light", "dark", "oled"]),
 	motion: z.enum(["off", "subtle", "expressive"]),
 	view: z.enum(["Gallery", "Cards", "List"]),
 	layout: z.strictObject({

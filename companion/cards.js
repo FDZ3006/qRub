@@ -470,7 +470,24 @@ export function readCards(expected, fragment) {
 		if (["mgeko.cc", "flamecomics.xyz", "demonicscans.org"].includes(host)) {
 			const link = new URL(href);
 			const slug = series.pathname.split("/")[2];
-			const chapter = label.match(
+			const releaseLabel =
+				host === "mgeko.cc"
+					? [
+							a.getAttribute("title"),
+							a.getAttribute("aria-label"),
+							...Array.from(a.querySelectorAll("span,strong,b"), text),
+							label,
+						]
+							.find(
+								(v) =>
+									v &&
+									/^(?:latest\s+)?ch(?:apter)?\.?\s*\d/i.test(v.trim()) &&
+									!/unread|last read|start|resume|continue/i.test(v),
+							)
+							?.trim()
+							.replace(/^latest\s+/i, "") || ""
+					: label;
+			const chapter = releaseLabel.match(
 				/^(?:chapter|ch\.?)\s*(\d{1,6}(?:\.\d{1,4})?)(?![\d.]|[-–]\d)(?:\s|$)/i,
 			)?.[1];
 			if (
@@ -482,13 +499,17 @@ export function readCards(expected, fragment) {
 				const img = a.querySelector("img");
 				const cover = address(img.dataset.src || img.getAttribute("src"), true);
 				if (!row.cover && cover) row.cover = cover;
-				continue;
+				if (!chapter) continue;
 			}
 			if (!chapter || /resume|continue|start reading|last read/i.test(label))
 				continue;
 			if (
 				host === "mgeko.cc" &&
-				!path.startsWith("/reader/en/" + slug + "-chapter-" + chapter + "-")
+				!["-eng", "-eng-li"].some(
+					(suffix) =>
+						path.replace(/\/$/, "") ===
+						"/reader/en/" + slug + "-chapter-" + chapter + suffix,
+				)
 			)
 				continue;
 			if (host === "flamecomics.xyz" && !path.startsWith(series.pathname + "/"))

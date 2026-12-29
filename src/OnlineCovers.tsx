@@ -24,10 +24,19 @@ export function OnlineCovers({
 	asura: boolean;
 	hosts: Set<string>;
 	library: boolean;
-	toggle: (source: string, on: boolean) => void;
+	toggle: (changes: Record<string, boolean>) => void;
 	apply: (id: string, url: string) => void;
 	compact?: boolean;
 }) {
+	const [changes, stage] = useState<Record<string, boolean>>({});
+	function change(key: string, initial: boolean) {
+		if (compact) return toggle({ [key]: !initial });
+		const copy = { ...changes };
+		if (key in copy) delete copy[key];
+		else copy[key] = !initial;
+		stage(copy);
+	}
+	const countChanges = Object.keys(changes).length;
 	const controller = useRef<AbortController | null>(null);
 	const [running, setRunning] = useState(false);
 	const [selected, select] = useState<string[]>([]);
@@ -89,14 +98,43 @@ export function OnlineCovers({
 			<h3>{t("Online covers", "Sampul online")}</h3>
 			<p>
 				{t(
-					"Cover permissions stay on this device. Enable trusted sites separately in each browser or desktop profile. qRub loads supported MangaDex thumbnails by public ID and caches them for up to an hour. Other images load directly. Hosts see your IP and image paths and may receive cookies. Changes reload this tab.",
-					"Izin sampul hanya untuk perangkat ini. Aktifkan situs tepercaya di tiap browser atau profil desktop secara terpisah. qRub memuat sampul MangaDex yang didukung lewat ID publik dan menyimpannya hingga satu jam. Gambar lain dimuat langsung. Situs melihat IP dan lokasi gambar serta mungkin menerima cookie. Tab akan dimuat ulang.",
+					"Cover permissions stay on this device. Enable trusted sites separately in each browser or desktop profile. qRub loads supported MangaDex and WEBTOON thumbnails by public ID or image path and caches them for up to an hour. Other images load directly. Hosts see your IP and image paths and may receive cookies. Changes reload this tab.",
+					"Izin sampul hanya untuk perangkat ini. Aktifkan situs tepercaya di tiap browser atau profil desktop secara terpisah. qRub memuat sampul MangaDex dan WEBTOON yang didukung lewat ID atau alamat gambar publik dan menyimpannya hingga satu jam. Gambar lain dimuat langsung. Situs melihat IP dan lokasi gambar serta mungkin menerima cookie. Tab akan dimuat ulang.",
 				)}
 			</p>
+			{countChanges > 0 && (
+				<div className="row coverApply">
+					<span role="status">
+						{countChanges} {t("pending", "tertunda")}
+					</span>
+					<button
+						type="button"
+						className="primary"
+						onClick={() => toggle(changes)}
+					>
+						{t("Apply changes", "Terapkan perubahan")}
+					</button>
+					<button type="button" onClick={() => stage({})}>
+						{t("Cancel", "Batal")}
+					</button>
+				</div>
+			)}
 			{Array.from(domains(books, location.origin), ([host, n]) => (
-				<section key={host} className="coverChoice">
+				<section
+					key={host}
+					data-pending={host in changes}
+					className="coverChoice"
+				>
 					<div style={{ overflowWrap: "anywhere", minWidth: 0 }}>
 						<strong>{host}</strong>
+						{host === "webtoon-phinf.pstatic.net" && (
+							<small>
+								{t(
+									"Allow qRub to request public WEBTOON thumbnails for these saved links.",
+									"Izinkan qRub memuat thumbnail publik WEBTOON untuk tautan tersimpan ini.",
+								)}
+							</small>
+						)}
 						<small>
 							{n}{" "}
 							{t(n === 1 ? "saved link" : "saved links", "tautan tersimpan")}
@@ -105,15 +143,17 @@ export function OnlineCovers({
 					<button
 						type="button"
 						aria-label={
-							(hosts.has(host)
+							((changes[host] ?? hosts.has(host))
 								? t("Turn off", "Matikan")
 								: t("Allow", "Izinkan")) +
 							" " +
 							host
 						}
-						onClick={() => toggle(host, !hosts.has(host))}
+						onClick={() => change(host, hosts.has(host))}
 					>
-						{hosts.has(host) ? t("Turn off", "Matikan") : t("Allow", "Izinkan")}
+						{(changes[host] ?? hosts.has(host))
+							? t("Turn off", "Matikan")
+							: t("Allow", "Izinkan")}
 					</button>
 				</section>
 			))}
@@ -125,8 +165,8 @@ export function OnlineCovers({
 							{count} {t("saved links", "tautan tersimpan")}
 						</small>
 					</div>
-					<button type="button" onClick={() => toggle("asura", !asura)}>
-						{asura
+					<button type="button" onClick={() => change("asura", asura)}>
+						{(changes.asura ?? asura)
 							? t("Turn off cdn.asurascans.com", "Matikan cdn.asurascans.com")
 							: t("Allow cdn.asurascans.com", "Izinkan cdn.asurascans.com")}
 					</button>
@@ -152,13 +192,13 @@ export function OnlineCovers({
 								)}
 							</small>
 						</div>
-						<button type="button" onClick={() => toggle("library", !library)}>
-							{library
+						<button type="button" onClick={() => change("library", library)}>
+							{(changes.library ?? library)
 								? t("Turn off Open Library", "Matikan Open Library")
 								: t("Load Open Library covers", "Muat sampul Open Library")}
 						</button>
 					</section>
-					{library && (
+					{library && changes.library !== false && (
 						<details>
 							<summary>
 								{t("Find missing covers", "Cari sampul yang belum ada")} ·{" "}

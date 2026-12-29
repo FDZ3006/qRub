@@ -45,8 +45,8 @@ test("slice", async ({ page }) => {
 	await page.getByText("Urungkan").click();
 	await expect(field).toHaveValue("0");
 	await page.reload();
-	await page.getByRole("searchbox").fill("test-alias-0");
-	await page.locator(".book").first().click();
+	await expect(field).toBeVisible();
+	await expect(page.getByRole("searchbox")).toHaveValue("test-alias-0");
 	await expect(field).toHaveValue("0");
 });
 test("visual matrix", async ({ browser }) => {
@@ -80,10 +80,12 @@ test("visual matrix", async ({ browser }) => {
 				await route.fulfill({ json: data });
 			});
 		await page.goto(origin);
+		if (kind === "list") await page.locator("nav button").nth(1).click();
 		await page.locator(".book").first().waitFor();
 		expect(
 			await page
 				.locator(".grid")
+				.first()
 				.evaluate(
 					(el) => getComputedStyle(el).gridTemplateColumns.split(" ").length,
 				),
@@ -290,7 +292,7 @@ test("keyboard and image upload", async ({ page }) => {
 	await expect(dialog.getByText("Tersimpan")).toBeVisible();
 	await expect(dialog.locator(".jacket img")).toBeVisible();
 	await page.reload();
-	await input.fill("test-alias-12");
+	await expect(dialog.locator(".artState")).toBeVisible();
 	await expect(page.locator(".book img").first()).toBeVisible();
 });
 test("populated and offline local art, review restore without network", async ({
@@ -308,6 +310,7 @@ test("populated and offline local art, review restore without network", async ({
 	});
 	await page.setViewportSize({ width: 1366, height: 768 });
 	await page.goto(origin);
+	await page.locator("nav button").nth(1).click();
 	await expect(page.locator(".grid img")).toHaveCount(20);
 	await page.waitForTimeout(200);
 	await shot(page, "populated");
@@ -351,8 +354,12 @@ test("motion, side panel, filters and layout persistence", async ({ page }) => {
 	await page.addInitScript(() => {
 		localStorage.lang = "en";
 	});
+	await page.addInitScript(() => {
+		localStorage.motion = "expressive";
+	});
 	await page.goto(origin);
-	const grid = page.locator(".grid");
+	await page.locator("nav button").nth(1).click();
+	const grid = page.locator(".grid").first();
 	const columns = () =>
 		grid.evaluate(
 			(el) => getComputedStyle(el).gridTemplateColumns.split(" ").length,
@@ -396,6 +403,8 @@ test("motion, side panel, filters and layout persistence", async ({ page }) => {
 		.uncheck();
 	await page.getByLabel("Library Up").click();
 	await page.reload();
+	await expect(page.locator(".categories")).toBeVisible();
+	await page.locator("nav button").first().click();
 	await grid.waitFor();
 	expect(await columns()).toBe(4);
 	await expect(page.getByRole("heading", { name: "Favorites" })).toHaveCount(0);
@@ -550,13 +559,9 @@ test("zero and many favorites, no implicit provider access", async ({
 	await expect(page.locator(".shelf")).toHaveCount(1);
 	count = 12;
 	await page.reload();
-	await expect(page.locator(".shelf").first().locator(".strip")).toHaveCount(4);
-	await page
-		.locator(".shelf")
-		.first()
-		.getByLabel("Buka atau tutup rak")
-		.click();
-	await expect(page.locator(".shelf").first().locator(".strip")).toHaveCount(0);
+	await expect(page.locator(".shelf").last().locator(".strip")).toHaveCount(4);
+	await page.locator(".shelf").last().getByLabel("Buka atau tutup rak").click();
+	await expect(page.locator(".shelf").last().locator(".strip")).toHaveCount(0);
 	await page.getByRole("button", { name: "Pengaturan", exact: true }).click();
 	await page.locator(".categories button").nth(3).click();
 	await expect(page.getByText(/Permintaan online dinonaktifkan/)).toBeVisible();
@@ -692,6 +697,7 @@ test("whole-library search, filters, sort, keyboard paging and scroll restoratio
 			]);
 		});
 	await page.goto(origin);
+	await page.locator("nav button").nth(1).click();
 	await page.locator(".grid").waitFor();
 	const before = await api();
 	const grid = page.locator(".grid"),
@@ -1040,5 +1046,44 @@ test("views and quick status keep the selected page and dialog anchor", async ({
 	await page.locator(".categories button").nth(2).click();
 	await page.getByRole("radio", { name: "2", exact: true }).check();
 	await page.reload();
+	await page.locator("nav button").first().click();
 	await expect(page.locator(".shelf").last().locator("article")).toHaveCount(2);
+});
+
+test("RC2 direct progress, edit, undo and reversible Quick save", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		localStorage.lang = "en";
+	});
+	await page.goto(origin);
+	const click = (name: string) =>
+		page.getByRole("button", { name, exact: true }).first().click();
+	await click("Library");
+	await page.keyboard.press("/");
+	const input = page.getByRole("searchbox");
+	await expect(input).toBeFocused();
+	await input.fill("test-alias-60");
+	const n = page.locator("article .number").first();
+	await expect(n).toHaveText(/60$/);
+	await page.locator("article .step").last().dblclick();
+	await expect(n).toHaveText(/61$/);
+	await click("Undo");
+	await expect(n).toHaveText(/60$/);
+	await page.reload();
+	await expect(input).toHaveValue("test-alias-60");
+	await page.locator("article .step").first().click();
+	await expect(n).toHaveText(/59$/);
+	await page.locator("article .pos").first().click();
+	await expect(page.locator("#position-input")).toBeFocused();
+	await page.keyboard.press("Escape");
+	await click("Quick save");
+	await page.getByLabel("Title", { exact: true }).fill("RC2 archive check");
+	await click("Save");
+	await click("Undo · Archive");
+	await click("Archive");
+	await input.fill("RC2 archive check");
+	await expect(page.locator("article .book").first()).toHaveAccessibleName(
+		"RC2 archive check",
+	);
 });

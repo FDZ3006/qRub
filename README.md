@@ -5,7 +5,7 @@
 <h1 align="center">Quick Reading Hub</h1>
 
 <p align="center">
-  A personal bookmark manager for manhwa, manga, and manhua.<br>
+  A personal reading library for bookmarks across sites.<br>
   Save links across sites, remember your chapter, and keep your own backup.
 </p>
 
@@ -22,7 +22,7 @@ Hi, I'm Fajar (FDZ3006), a bioinformatics undergraduate at IPB University. Most 
 
 In my free time, I enjoy reading manhwa, manga, and manhua. Over time, I've accumulated quite a few bookmarks across different websites, along with dozens of browser tabs that I intentionally leave open to keep track of what I'm reading. I wanted to organize everything in one place and have my own backup in case I ever lost access to any of those sites.
 
-I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. I eventually decided to make the project public and document it here in case anyone else finds it useful.
+I initially developed qRub for personal use and later wanted to share it with a friend who has similar reading habits. This repository documents the private release candidate.
 
 ![The qRub sample library in dark mode with three fictional series, reading status filters, and Quick save](docs/library.png)
 
@@ -35,11 +35,11 @@ I initially developed qRub for personal use and later wanted to share it with a 
 
 Both editions open links on the original reading sites. qRub saves your reading records. A backup cannot restore chapters if a site disappears. The [Companion extension](#import-with-companion) is optional.
 
-The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and room for 20 accounts including the host. **You can try qRub locally and send feedback even when registration is full.**
+The shared site runs on the free tiers of Cloudflare Workers and [D1](https://developers.cloudflare.com/d1/platform/pricing/). It has daily usage limits and room for 20 accounts including the host. **Registration is closed. Existing readers can sign in.**
 
 ## Try it locally
 
-1. Install [Node.js 24 LTS](https://nodejs.org/) and download [qRub-Local-1.0.0-rc.1.zip](https://github.com/FDZ3006/qRub/releases/download/v1.0.0-rc.1/qRub-Local-1.0.0-rc.1.zip). GitHub's **Code → Download ZIP** contains source files that require a build.
+1. Install [Node.js 24 LTS](https://nodejs.org/) and download [qRub-Local-1.0.0-rc.2.zip](https://github.com/FDZ3006/qRub/releases/download/v1.0.0-rc.2/qRub-Local-1.0.0-rc.2.zip). GitHub's **Code → Download ZIP** contains source files that require a build.
 2. Extract the release ZIP. Open a terminal in the folder containing `beta`, `dist`, and `src`. Run `node beta/preview.mjs` and leave the terminal open. No npm install is required.
 3. Explore [three sample titles](http://localhost:4287/demo), then open [your own library](http://localhost:4287/) to [save your first series](#save-your-first-series). Keep the server on loopback.
 4. Press Ctrl+C to stop. Next time, run the same command and use the same browser profile and address. Copying the extracted folder alone will not back up your library.
@@ -48,14 +48,14 @@ The shared site runs on the free tiers of Cloudflare Workers and [D1](https://de
 
 [Open qRub online](https://qrub-beta.fajardz3006.workers.dev/) · [Quick guide](https://qrub-beta.fajardz3006.workers.dev/guide)
 
-1. Choose **Continue with Google** in a regular browser profile on your own device. The first sign-in creates an empty library if a spot is available. No separate qRub password or invitation is required. Confirm which account you chose using the account icon at the top right.
-2. Choose **☰ → Try demo** to explore sample titles and **My library** to return. Use **ID** in the top bar for Indonesian.
+1. Choose **Continue with Google** in a regular browser profile on your own device. Use an existing authorized account. Confirm which account you chose using the account icon at the top right.
+2. Choose **☰ → Try demo** to explore sample titles and **My library** to return. The language button shows the current language. Click it to switch between English and Indonesian.
 3. [Save your first series](#save-your-first-series) outside the demo. When finished, choose **Account → Sign out**. Browser data stays on the device. If the session locks, reconnect and reload.
 
 ## Save your first series
 
 1. In your own library, choose **Quick save**, enter a title and its reading link, then **Save**.
-2. Open the title, enter your chapter under **Progress**, and save. Reload and search for the title to check your progress. Opening a link never marks a chapter complete.
+2. Select **Set progress** on the card, enter your chapter and save. Use **−** and **+** for single steps when available. Reload and search for the title to check your progress. Opening a link never marks a chapter complete.
 3. Choose **Settings → Import & export → Portable JSON**. Keep the downloaded `qrub-portable-….json` private. This unencrypted backup includes uploaded covers but excludes remote image files and Companion scroll positions. Export before clearing site data or switching browsers.
 
 **Already have a list?** Open **Quick save → Import titles or bookmarks**. Paste up to 200 titles or URLs, one per line, and choose **Preview**. You can also select a browser bookmark HTML file with up to 200 entries (2 MB maximum). Check the entries and choose **Import selected**. For a collection on a reading site, try [Companion](#import-with-companion).
@@ -64,8 +64,8 @@ The shared site runs on the free tiers of Cloudflare Workers and [D1](https://de
 
 ### Show covers from your reading sites
 
-1. Open **Settings → Covers** after saving a series. Look for **Online covers** and the image hostname. Sites often use a separate CDN. If you recognize it and have permission to display the images, select **Allow** for that specific host, such as **Allow cdn.ikiru.app**. The tab reloads.
-2. Check **Home**. The browser requests saved images as cards come into view. The host receives your IP address and image path and may receive cookies. Each permission applies to that host in this browser, profile and library. Return to **Covers** to turn it off.
+1. Open **Settings → Covers** after saving a series. Look for **Online covers** and the image hostname. Sites often use a separate CDN. If you recognize it and have permission to display the images, select **Allow** for that specific host, such as **Allow cdn.ikiru.app**. Select any other trusted hosts and choose **Apply changes** once. The tab returns to Covers.
+2. Check **Library**. The browser requests saved images as cards come into view. Direct requests expose your IP address and image path to the host and may include cookies. For supported MangaDex and WEBTOON thumbnails the hosted app uses a public identifier or thumbnail path and may cache the image for up to an hour. Review the new WEBTOON permission even if you previously enabled direct loading. Each permission applies to that host in this browser, profile and library. Return to **Covers** to turn it off.
 3. No image? Open the title's **Cover** tab and check for an HTTPS image URL. Missing links, unsupported formats, expired addresses and sites that block embedding can leave a title card. Upload a permitted file, or for titles without links enable **Load Open Library covers → Find missing covers**. Choose which titles to send, then review suggestions.
 
 A browser bookmark file often contains only titles and links. For better results open a collection page with visible book cards, use Companion on that tab and review the selections. Try one page first. Ratings like 6.0/10 are not chapters. A latest chapter hint does not mark it as read. The importer can miss items in dynamic lists. Review the count before saving.
@@ -85,9 +85,9 @@ Sync is optional. The host can read data on Cloudflare including titles, URLs, p
 
 ## Import with Companion
 
-Choose the extension that matches your destination. Keep existing paired installations in their own profile.
+For an upgrade, back up Standalone and replace files in the same active folder, then click **Reload**. [Check the installed version](https://qrub-beta.fajardz3006.workers.dev/#companion) by opening Companion on the hosted tab. Choose the extension that matches your destination. Keep existing paired installations in their own profile.
 
-- **Local** · [Download Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.0.0-rc.1/qRub-Companion-0.9.0-local.zip) and open [your local library](http://localhost:4287/) while the preview is running.
+- **Local** · [Download Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.0.0-rc.2/qRub-Companion-0.9.1-local.zip) and open [your local library](http://localhost:4287/) while the preview is running.
 - **Hosted** · Sign in to [qRub online](https://qrub-beta.fajardz3006.workers.dev/) and choose **Settings → Companion → Download Companion** in the same desktop browser profile.
 
 1. Extract the ZIP into a permanent folder. Open `chrome://extensions` in Chrome or `opera://extensions` in Opera GX, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin qRub Companion.
@@ -124,7 +124,7 @@ Ikiru and MangaFire have synthetic layout tests. Site changes, account views and
 
 ## Feedback and development
 
-[Report a bug or suggest a change](https://github.com/FDZ3006/qRub/issues/new/choose). Give the browser version, local or hosted edition, steps and expected result. Use fictional titles. Issues are public. Report security problems [privately](SECURITY.md).
+[Report a bug or suggest a change](https://github.com/FDZ3006/qRub/issues/new/choose). Give the browser version, local or hosted edition, steps and expected result. Use fictional titles. Issues are visible to repository members. Report security problems [privately](SECURITY.md).
 
 - [Build, test and contribute](CONTRIBUTING.md) · [Release notes](CHANGELOG.md) · [Brand assets](docs/brand/README.md)
 - [Companion](docs/COMPANION.md) · [Hosted deployment](docs/BETA.md)
@@ -132,4 +132,4 @@ Ikiru and MangaFire have synthetic layout tests. Site changes, account views and
 
 ## Project status
 
-Source is public for review, personal testing and feedback. No general open-source license has been selected. Third-party libraries and Lucide icons retain their licenses. The local archive includes their notices. No provider artwork ships with qRub.
+This repository and its releases are private. No general open-source license has been selected. Third-party libraries and Lucide icons retain their licenses. The local archive includes their notices. No provider artwork ships with qRub.

@@ -1,3 +1,4 @@
+import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { saveProblem } from "./saveErrors.ts";
 
@@ -39,7 +40,10 @@ export function SaveFeedback({
 	return (
 		<div className="feedback" role="status">
 			{pending ? (
-				t("Saving…", "Menyimpan…")
+				<div className="saving">
+					<LoaderCircle />
+					{t("Saving…", "Menyimpan…")}
+				</div>
 			) : error ? (
 				<div className="error">
 					{!browser && error === "offline"
@@ -57,9 +61,7 @@ export function SaveFeedback({
 							)}
 							<button
 								type="button"
-								onClick={() =>
-									download(draft, `qrub-edit-${Date.now()}.json`)
-								}
+								onClick={() => download(draft, `qrub-edit-${Date.now()}.json`)}
 							>
 								{t(
 									"Download edit (manual recovery)",

@@ -55,12 +55,16 @@ export async function mangaCheck(request, subject, env, headers) {
 export async function mangaCover(request, subject, env, headers) {
 	const url = new URL(request.url);
 	const denied = (status) => new Response(null, { status, headers });
+	const poster =
+		/^\/webtoon-cover\/(\d{8}_\d{1,4}\/[a-zA-Z0-9]{10,30}_JPEG\/[\w.-]{1,160}\.jpe?g)$/i.exec(
+			url.pathname,
+		);
 	const match =
 		/^\/dex-cover\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpg|jpeg|png|webp)\.256\.jpg)$/i.exec(
 			url.pathname,
 		);
 	if (
-		!match ||
+		(!match && !poster) ||
 		url.search ||
 		request.method !== "GET" ||
 		request.headers.get("sec-fetch-site") !== "same-origin" ||
@@ -68,9 +72,7 @@ export async function mangaCover(request, subject, env, headers) {
 	)
 		return denied(403);
 	const cache = globalThis.caches?.default;
-	const key = new Request(
-		env.BETA_ORIGIN + "/_thumb/" + match[1] + "/" + match[2],
-	);
+	const key = new Request(env.BETA_ORIGIN + "/_thumb" + url.pathname);
 	const image = (body) =>
 		new Response(body, {
 			headers: {
@@ -89,11 +91,14 @@ export async function mangaCover(request, subject, env, headers) {
 		return denied(429);
 	try {
 		const res = await fetch(
-			"https://uploads.mangadex.org/covers/" + match[1] + "/" + match[2],
+			poster
+				? "https://webtoon-phinf.pstatic.net/" + poster[1] + "?type=q90"
+				: "https://uploads.mangadex.org/covers/" + match[1] + "/" + match[2],
 			{
 				redirect: "manual",
 				headers: {
 					Accept: "image/jpeg",
+					...(poster ? { Referer: "https://www.webtoons.com/" } : {}),
 					"User-Agent": "qRub/1.0 (+https://github.com/FDZ3006/qRub)",
 				},
 				signal: AbortSignal.timeout(8000),

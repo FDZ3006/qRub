@@ -12,6 +12,7 @@ export let run: ReturnType<typeof browserStore>;
 export let verifySession: () => Promise<void>;
 export let media = (id: string) => "/media/" + id;
 export function notifyLogout() {
+	window.dispatchEvent(new Event("qrub-signout"));
 	localStorage.setItem("qrub-logout", crypto.randomUUID());
 }
 export async function start() {
@@ -97,6 +98,13 @@ export async function start() {
 			)
 				throw Error();
 			resume();
+			const latest = res.headers.get("x-qrub-companion");
+			if (!demo && latest && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(latest)) {
+				const d = document.documentElement.dataset;
+				d.companionLatest = latest;
+				d.companionChecked = String(Date.now());
+				document.dispatchEvent(new Event("qrub-version"));
+			}
 			enabled = sync === true;
 			entityMode = entities === true;
 			verifiedTag = typeof verified === "string" ? verified : "";

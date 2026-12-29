@@ -1,7 +1,7 @@
 import { sourceFor } from "./providers.js";
 import { selection } from "./updates.js";
 import { chooseDeletion } from "./deleteDialog.js";
-import { betaTab, reviewTarget, sendSelection } from "./beta.js";
+import { betaTab, reviewTarget, sendSelection, updateInfo } from "./beta.js";
 import {
 	safeCandidate,
 	sourceChoices,
@@ -1702,7 +1702,7 @@ async function render(next = section) {
 	history.replaceState(null, "", "#" + section);
 	window.scrollTo(0, 0);
 	document.documentElement.lang = state.lang;
-	$("#language").textContent = t("ID", "EN");
+	$("#language").textContent = t("EN", "ID");
 	$("#language").onclick = () =>
 		update("lang", { lang: t("id", "en") }).catch(fail);
 	main.replaceChildren();
@@ -1801,3 +1801,30 @@ try {
 } catch (e) {
 	fail(e);
 }
+
+if (tab && !tab.incognito)
+	updateInfo(tab)
+		.then((info) => {
+			if (!info) return;
+			const box = document.createElement("section");
+			box.className = "capture";
+			const heading = group(box);
+			node(
+				heading,
+				"strong",
+				t("Update available", "Pembaruan tersedia") +
+					" · " +
+					info.installed +
+					" → " +
+					info.latest,
+			);
+			button(heading, t("Dismiss", "Tutup"), async () => {
+				await chrome.storage.local.set({ dismissedVersion: info.latest });
+				box.remove();
+			});
+			const controls = group(box);
+			link(controls, t("Download Web ZIP", "Unduh ZIP Web"), info.download);
+			link(controls, t("Release notes", "Catatan rilis"), info.notes);
+			main.before(box);
+		})
+		.catch(() => {});

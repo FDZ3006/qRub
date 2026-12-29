@@ -115,9 +115,14 @@ export function domains(books: Book[], self: string) {
 	return counts;
 }
 
-// Only public MangaDex cover identifiers can enter the hosted thumbnail route.
+// Only public WEBTOON thumbnail paths and MangaDex cover identifiers can enter the hosted thumbnail route.
 // The caller must already hold permission for the saved reference's host.
 export function hostedThumbnail(ref: string) {
+	const poster =
+		/^https:\/\/webtoon-phinf\.pstatic\.net\/(\d{8}_\d{1,4}\/[a-zA-Z0-9]{10,30}_JPEG\/[\w.-]{1,160}\.jpe?g)$/i.exec(
+			ref,
+		);
+	if (poster) return "/webtoon-cover/" + poster[1];
 	const match =
 		/^https:\/\/(?:uploads\.)?mangadex\.org\/covers\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpg|jpeg|png|webp))(?:\.(?:256|512)\.jpg)?$/i.exec(
 			ref,

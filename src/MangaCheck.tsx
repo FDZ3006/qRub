@@ -185,58 +185,61 @@ export function MangaCheck({
 		}
 	}
 	return (
-		<div className="dexCheck">
-			<select
-				aria-label={t("Chapter language", "Bahasa bab")}
-				disabled={busy}
-				value={lang}
-				onChange={(e) => {
-					choose(e.target.value);
-					set(undefined);
-					say("");
-				}}
-			>
-				{Object.entries({
-					en: "English",
-					id: "Indonesia",
-					es: "Español",
-					"pt-br": "Português",
-					fr: "Français",
-					ja: "日本語",
-					ko: "한국어",
-					zh: "中文",
-				}).map(([value, label]) => (
-					<option key={value} value={value}>
-						{label}
-					</option>
-				))}
-			</select>
-			<button
-				type="button"
-				className="soft"
-				data-dex-check=""
-				disabled={busy}
-				onClick={check}
-			>
-				{t("Check MangaDex", "Periksa MangaDex")}
-			</button>
-			{result && (result.latest || result.cover) && (
+		<details className="dexCheck">
+			<summary>{t("Check MangaDex", "Periksa MangaDex")}</summary>
+			<div className="row">
+				<select
+					aria-label={t("Chapter language", "Bahasa bab")}
+					disabled={busy}
+					value={lang}
+					onChange={(e) => {
+						choose(e.target.value);
+						set(undefined);
+						say("");
+					}}
+				>
+					{Object.entries({
+						en: "English",
+						id: "Indonesia",
+						es: "Español",
+						"pt-br": "Português",
+						fr: "Français",
+						ja: "日本語",
+						ko: "한국어",
+						zh: "中文",
+					}).map(([value, label]) => (
+						<option key={value} value={value}>
+							{label}
+						</option>
+					))}
+				</select>
 				<button
 					type="button"
-					className="primary"
+					className="soft"
+					data-dex-check=""
 					disabled={busy}
-					onClick={stage}
+					onClick={check}
 				>
-					{t("Review update", "Tinjau pembaruan")}
+					{t("Check MangaDex", "Periksa MangaDex")}
 				</button>
-			)}
-			<small role="status">
-				{message ||
-					t(
-						"Send the public title ID and language to MangaDex through qRub.",
-						"Kirim ID judul publik dan bahasa ke MangaDex lewat qRub.",
-					)}
-			</small>
-		</div>
+				{result && (result.latest || result.cover) && (
+					<button
+						type="button"
+						className="primary"
+						disabled={busy}
+						onClick={stage}
+					>
+						{t("Review update", "Tinjau pembaruan")}
+					</button>
+				)}
+				<small role="status">
+					{message ||
+						t(
+							"Send the public title ID and language to MangaDex through qRub.",
+							"Kirim ID judul publik dan bahasa ke MangaDex lewat qRub.",
+						)}
+				</small>
+			</div>
+		</details>
 	);
 }

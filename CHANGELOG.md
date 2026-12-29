@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-rc.2
+
+qRub Web RC2 pairs with Companion 0.9.1 for private acceptance. Registration remains closed.
+
+- Return to daily reading on Home and manage the entire collection in Library. Pin smart collections on wide screens, search with **/** and choose the OLED theme in Appearance.
+- Adjust reliable chapter numbers directly on cards. Select the number for a correction. Activity offers Undo for eligible changes. Undoing an untouched Quick save moves the title to Archive.
+- Compare progress with reported chapters by source in Updates. Mark seen affects the notification on this device only. Companion handles additional Mgeko chapter labels without treating unread counts as chapters.
+- Reload the same tab to resume the current view. Apply multiple cover permissions at once. For supported WEBTOON thumbnails, review and enable the host again in Settings → Covers. The hosted service now receives the public thumbnail path with permission. Availability varies by provider.
+- Check Companion in Settings. Open the extension on the signed-in tab to report its installed version. Version 0.9.0 requires one manual upgrade before notices are available.
+
+Choose **web** for the hosted site or **local** for the Node.js 24 loopback package. Back up Standalone, extract the matching ZIP into the current extension folder and click **Reload** in the browser extension manager. Keep the extension installed. For a fresh install use **Load unpacked** on a permanent folder. SHA256SUMS covers all three release archives.
+
 ## 1.0.0-rc.1
 
 This pre-release pairs qRub Web with Companion 0.9.0. Choose the **web** extension for the hosted site or **local** for the loopback package. Preserve your extension folder and back up Standalone before replacing files and reloading. A separate folder can create an independent extension profile.

@@ -61,7 +61,9 @@ try {
 		html.innerHTML = `
         <article><a href="https://www.mgeko.cc/reader/en/sun-chapter-1-eng-li/"><img src="https://img.example/sun.jpg">Sun · Ch. 1</a><a href="https://www.mgeko.cc/manga/sun/">Sun</a>
         <a href="https://www.mgeko.cc/reader/en/sun-chapter-17-eng-li/">Ch. 17</a>
-        <a href="https://www.mgeko.cc/reader/en/sun-chapter-18-5-eng-li/">Ch. 18-5</a></article>
+        <a href="https://www.mgeko.cc/reader/en/sun-chapter-18-5-eng-li/">Ch. 18-5</a><a href="https://www.mgeko.cc/reader/en/sun-chapter-132-eng-li/">Ch. 132</a>
+<a href="https://www.mgeko.cc/reader/en/sun-chapter-133-eng-li/"><span>Ch. 133</span><span>132 unread</span></a>
+<a href="https://www.mgeko.cc/reader/en/sun-chapter-999-eng-li/">Ch. 999 unread</a></article>
         <li><a href="https://www.webtoons.com/en/action/moon/list?title_no=123&amp;token=private"><img alt="cover"><span>UP</span><strong class="subj">Moon</strong><em>Name Updated</em></a></li>
         <a href="https://www.webtoons.com/en/action/moon/viewer?title_no=123&amp;episode_no=2"><img>#2</a>
         <a href="https://www.royalroad.com/ads"><img alt="Banner ad"></a>
@@ -79,7 +81,7 @@ try {
 		["Sun", "Moon", "River", "Sky", "Lake", "Wind", "Blue"],
 	);
 	assert.equal(globalCards[0].cover, "https://img.example/sun.jpg");
-	assert.equal(globalCards[0].latest, "17");
+	assert.equal(globalCards[0].latest, "133");
 	assert.equal(
 		globalCards[1].url,
 		"https://www.webtoons.com/en/action/moon/list?title_no=123",

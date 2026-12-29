@@ -220,6 +220,39 @@ try {
 	await ui.reload();
 	await ui.getByRole("button", { name: "Select all" }).click();
 	await shot(ui, "selection");
+	if (release) {
+		await web.waitForFunction(
+			() => document.documentElement.dataset.companionInstalled === "0.9.1",
+		);
+		await web.locator("nav button").last().click();
+		await web.locator(".categories button").nth(6).click();
+		await web.getByText("Installed · 0.9.1", { exact: true }).waitFor();
+		await web.getByText("Latest · 0.9.1", { exact: true }).waitFor();
+		const checked = await web.evaluate(
+			() => document.documentElement.dataset.companionChecked,
+		);
+		await button("Check for updates").click();
+		await web.waitForFunction(
+			(previous) =>
+				document.documentElement.dataset.companionChecked !== previous,
+			checked,
+		);
+		await web
+			.getByText(/Up to date/)
+			.first()
+			.waitFor();
+		await web.locator("nav button").first().click();
+		await web.evaluate(() => {
+			document.documentElement.dataset.companionLatest = "0.10.0";
+		});
+		await ui.reload();
+		await ui.getByText(/Update available/).waitFor();
+		await ui.getByRole("button", { name: "Dismiss", exact: true }).click();
+		await ui.reload();
+		await ui.getByText("Select all", { exact: true }).first().waitFor();
+		assert.equal(await ui.getByText(/Update available/).count(), 0);
+		await ui.getByRole("button", { name: "Select all" }).click();
+	}
 	await ui.getByRole("button", { name: "Send for review · 55" }).click();
 	await ui.getByText(/Sent · Awaiting review/).waitFor();
 	await button("Review").click();
@@ -255,21 +288,36 @@ try {
 	assert.equal(covers.length, 0);
 	await web.getByRole("button", { name: /^Allow cover sources · / }).click();
 	coverAllowed = true;
+	const apply = async () => {
+		await Promise.all([
+			web.waitForEvent("load"),
+			button("Apply changes").click(),
+		]);
+		await web.getByRole("heading", { name: "Online covers" }).waitFor();
+	};
 	await button("Allow cdn.asurascans.com").click();
-	await web.getByText("Home", { exact: true }).first().click();
+	await button("Allow art.example.org").click();
+	await web.getByText(/^2 pending$/i).waitFor();
+	await button("Turn off art.example.org").click();
+	assert.equal(covers.length, 0);
+	await apply();
+	await button("Library").click();
 	await checkImage(savedLink);
 	assert.ok(covers.length);
 	await web.locator("nav button").last().click();
 	await web.locator(".categories button").nth(3).click();
 	await button("Turn off cdn.asurascans.com").click();
+	await apply();
 	coverAllowed = false;
-	await web.getByText("Home", { exact: true }).first().click();
+	await button("Library").click();
 	assert.equal(await web.locator('img[src="' + savedLink + '"]').count(), 0);
 	await web.getByRole("button", { name: /^Allow cover sources · / }).click();
 	await web.setViewportSize({ width: 390, height: 844 });
 	await shot(web, "cover-settings");
 	otherAllowed = true;
 	await button("Allow art.example.org").click();
+	await apply();
+	await web.locator("footer button").nth(1).click();
 	await checkImage(otherLink);
 	assert.ok(covers.includes(otherLink));
 	await web.reload();
@@ -283,6 +331,8 @@ try {
 	assert.equal((await blocked).failure()?.errorText, "csp");
 	await web.getByRole("button", { name: /^Allow cover sources · / }).click();
 	await button("Turn off art.example.org").click();
+	await apply();
+	await web.locator("footer button").nth(1).click();
 	otherAllowed = false;
 	await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
 	assert.equal(await web.locator('img[src="' + otherLink + '"]').count(), 0);
@@ -292,6 +342,18 @@ try {
 	await web.reload();
 	await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
 	await assert.rejects(send);
+	await button("Updates").click();
+	const query = web.getByPlaceholder("Title or site");
+	await query.fill("Mountain 19");
+	await button("Unseen").click();
+	await web.reload();
+	await query.waitFor();
+	assert.equal(await query.inputValue(), "Mountain 19");
+	assert.equal(await button("Unseen").getAttribute("aria-pressed"), "true");
+	await button("Mark seen").click();
+	await web.locator(".releaseLine").first().waitFor({ state: "hidden" });
+	await button("All sources").click();
+	await web.locator(".releaseLine").first().waitFor();
 	const settings = async (p) => {
 		await p.locator("nav button").last().click();
 		await p.locator(".categories button").nth(4).click();
@@ -360,6 +422,7 @@ try {
 	await web.evaluate(() => window.dispatchEvent(new Event("focus")));
 	await web.getByText(/Session locked/).waitFor();
 	await web.reload();
+	await button("Library").click();
 	await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
 	if (release) {
 		assert.equal(await web.getByText(/Private beta/).count(), 0);
@@ -367,6 +430,7 @@ try {
 		await shot(web, "sync-settings");
 		web.once("dialog", (d) => d.accept());
 		await button("Turn on sync").click();
+		await button("Library").click();
 		await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
 		await settings(web);
 		await web
@@ -376,10 +440,12 @@ try {
 		const synced = await download(web);
 		assert.deepEqual(synced, pkg);
 		await button("Use browser copy").click();
+		await button("Library").click();
 		await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
 		await settings(web);
 		assert.deepEqual(await download(web), pkg);
 		await button("Open synced library").click();
+		await button("Library").click();
 		await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
 		await button("Quick save").click();
 		await web.getByLabel("Title", { exact: true }).fill("Online sample");
@@ -417,6 +483,7 @@ try {
 			const phone = await second.newPage();
 			phone.setDefaultTimeout(5000);
 			await phone.goto(origin);
+			await phone.locator("footer button").nth(1).click();
 			await phone
 				.getByText("Blue Mountain 0", { exact: true })
 				.first()
@@ -451,6 +518,7 @@ try {
 			.first()
 			.waitFor();
 		await web.reload();
+		await web.getByPlaceholder("Search titles").fill("Online sample");
 		await web.getByText("Online sample", { exact: true }).first().waitFor();
 		await settings(web);
 		const remaining = await download(web);
@@ -458,6 +526,7 @@ try {
 		assert.equal(Object.keys(remaining.assets).length, 0);
 		console.log("PASS filtered deletion across pages and cloud readback");
 		await web.reload();
+		await button("Library").click();
 		await web.getByText("Online sample", { exact: true }).first().click();
 		await button("Delete permanently").click();
 		await button("Delete permanently (1)").click();
@@ -473,6 +542,7 @@ try {
 		await web.getByText("Remove synced library").click();
 		web.once("dialog", (d) => d.accept("DELETE"));
 		await button("Delete online copy").click();
+		await button("Library").click();
 		await web.getByText("Blue Mountain 0", { exact: true }).first().waitFor();
 		await settings(web);
 		assert.deepEqual(await download(web), pkg);

@@ -1,3 +1,4 @@
+import manifest from "../companion/manifest.json" with { type: "json" };
 import { mangaCheck, mangaCover } from "./mangadex.mjs";
 import { brandFiles } from "../src/branding.ts";
 import { authenticate, within } from "./auth.mjs";
@@ -151,7 +152,10 @@ export default {
 					)
 				: await identity(request, env);
 			if (user instanceof Response) return user;
-			if (url.pathname.startsWith("/dex-cover/"))
+			if (
+				url.pathname.startsWith("/dex-cover/") ||
+				url.pathname.startsWith("/webtoon-cover/")
+			)
 				return user.entities
 					? await mangaCover(request, user.subject, env, headers)
 					: denied;
@@ -215,7 +219,7 @@ export default {
 						verified: user.verified,
 						sync: !!env.DB,
 					},
-					{ headers },
+					{ headers: { ...headers, "x-qrub-companion": manifest.version } },
 				);
 			const companion = url.pathname === "/qRub-Companion.zip";
 			if (url.pathname === "/demo") url.pathname = "/";

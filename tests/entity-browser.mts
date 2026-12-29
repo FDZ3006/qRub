@@ -109,7 +109,7 @@ try {
 		.first()
 		.waitFor();
 	await b.reload();
-	await button(b, "Glass Moon 3").click();
+	await b.getByRole("dialog", { name: "Glass Moon 3" }).waitFor();
 	assert.equal(await b.getByLabel("Current position").inputValue(), "73");
 	await b.keyboard.press("Escape");
 	await a.reload();
@@ -137,6 +137,7 @@ try {
 		if (r.url().endsWith("/entities") && r.status() === 409) rejected++;
 	});
 	await queuePosition(b, "74");
+	await button(a, "Library").click();
 	await button(a, "Glass Moon 3").click();
 	await a.getByLabel("Current position").fill("75");
 	await button(a, "Save 75").click();
@@ -153,6 +154,7 @@ try {
 		button(b, "Keep my position").click(),
 	]);
 	await button(b, "Quick save").waitFor();
+	if (await b.locator("dialog[open]").count()) await b.keyboard.press("Escape");
 	await a.reload();
 	await button(a, "Glass Moon 3").click();
 	assert.equal(await a.getByLabel("Current position").inputValue(), "74");
@@ -203,6 +205,7 @@ try {
 	await a.locator("nav button").last().click();
 	await a.locator(".categories button").nth(4).click();
 	await button(a, "Turn on sync").click();
+	await button(a, "Library").click();
 	await a.getByText("New browser copy", { exact: true }).first().waitFor();
 	await a.getByText("First title", { exact: true }).first().waitFor();
 	assert.equal(await a.getByPlaceholder("Search titles").inputValue(), "");

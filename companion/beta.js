@@ -91,3 +91,48 @@ export async function sendSelection(tab, target, books) {
 	});
 	if (reply?.result !== true) throw Error("conflict");
 }
+
+// The existing authenticated web session supplies release metadata. No background
+// browsing, account identifiers, or extension host grants are required.
+export function newer(latest, installed) {
+	return (
+		typeof latest === "string" &&
+		/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(latest) &&
+		latest.localeCompare(installed, "en", { numeric: true }) > 0
+	);
+}
+export async function updateInfo(tab) {
+	if (!origin.startsWith("https://")) return;
+	const installed = chrome.runtime.getManifest().version;
+	const cached = await chrome.storage.local.get([
+		"webVersion",
+		"dismissedVersion",
+	]);
+	let latest = cached.webVersion;
+	if (betaTab(tab)) {
+		const [shot] = await chrome.scripting.executeScript({
+			target: { tabId: tab.id },
+			args: [origin, installed],
+			func: (web, version) => {
+				const d = document.documentElement.dataset;
+				if (location.href !== web + "/" || !d.qrub || !d.companionLatest)
+					return;
+				d.companionInstalled = version;
+				document.dispatchEvent(new Event("qrub-version"));
+				return d.companionLatest;
+			},
+		});
+		if (shot?.result && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(shot.result)) {
+			latest = shot.result;
+			if (latest !== cached.webVersion)
+				await chrome.storage.local.set({ webVersion: latest });
+		}
+	}
+	if (newer(latest, installed) && cached.dismissedVersion !== latest)
+		return {
+			installed,
+			latest,
+			download: origin + "/qRub-Companion.zip",
+			notes: origin + "/#companion",
+		};
+}

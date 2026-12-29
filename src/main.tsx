@@ -1,13 +1,30 @@
+import { z } from "zod";
+import { CompanionVersion } from "./CompanionVersion.tsx";
 import { Updates } from "./Updates.tsx";
-import { Bell } from "lucide-react";
+import {
+	Bell,
+	BookOpen,
+	BookCheck,
+	BookMarked,
+	Bookmark,
+	LibraryBig,
+	Layers,
+	Pin,
+	Minus,
+} from "lucide-react";
 import { appearance } from "./sync/preferences.ts";
 import { DataPrivacy, QueueNotice } from "./DataPrivacy.tsx";
 import { download, SaveFeedback } from "./SaveFeedback.tsx";
 import { failureCode } from "./saveErrors.ts";
 import { chooseDeletion } from "./deleteDialog.ts";
 import { createContext, useContext } from "react";
-import { installPolicy, activeHosts } from "./imagePolicy.ts";
-import { knownCover, coverHost, domains, hostedThumbnail } from "./coverLinks.ts";
+import { installPolicy, activeHosts, permissionName } from "./imagePolicy.ts";
+import {
+	knownCover,
+	coverHost,
+	domains,
+	hostedThumbnail,
+} from "./coverLinks.ts";
 import { OnlineCovers } from "./OnlineCovers.tsx";
 import {
 	beta,
@@ -63,6 +80,7 @@ import {
 } from "lucide-react";
 import {
 	shelf,
+	previousStep,
 	positionType,
 	positionTypes,
 	estimate,
@@ -209,11 +227,13 @@ const HostedCovers = createContext({
 	hosts: new Set<string>(),
 });
 function Cover({
+	feature = false,
 	b,
 	mode,
 	image,
 	status,
 }: {
+	feature?: boolean;
 	b: Item;
 	mode: string;
 	image?: number;
@@ -288,27 +308,38 @@ function Cover({
 	const fragment =
 		words.length > 3 ? [words[0], ...words.slice(-2)].join(" ") : title;
 	return (
-		<div
-			ref={jacket.element}
-			className={"jacket tone" + (hash % 8)}
-			aria-hidden="true"
-			data-state={state}
-		>
-			{(!url || loaded !== url || broken === url) && (
-				<strong>{fragment}</strong>
-			)}
-			{dex && <Thumbnail key={b.cover.ref} id={b.id} status={status} />}
-			{url && broken !== url && (
+		<>
+			{feature && loaded && url === loaded && (
 				<img
-					src={entityMode ? hostedThumbnail(url) : url}
-					referrerPolicy="no-referrer"
+					aria-hidden="true"
 					alt=""
-					loading={status ? "eager" : "lazy"}
-					onLoad={() => ready(url)}
-					onError={() => fail(url)}
+					className="panorama"
+					referrerPolicy="no-referrer"
+					src={entityMode ? hostedThumbnail(url) : url}
 				/>
 			)}
-		</div>
+			<div
+				ref={jacket.element}
+				className={"jacket tone" + (hash % 8)}
+				aria-hidden="true"
+				data-state={state}
+			>
+				{(!url || loaded !== url || broken === url) && (
+					<strong>{fragment}</strong>
+				)}
+				{dex && <Thumbnail key={b.cover.ref} id={b.id} status={status} />}
+				{url && broken !== url && (
+					<img
+						src={entityMode ? hostedThumbnail(url) : url}
+						referrerPolicy="no-referrer"
+						alt=""
+						loading={status ? "eager" : "lazy"}
+						onLoad={() => ready(url)}
+						onError={() => fail(url)}
+					/>
+				)}
+			</div>
+		</>
 	);
 }
 function Dialog({
@@ -368,6 +399,33 @@ const emptyFilters = {
 	favorite: false,
 	unknown: false,
 };
+const viewState = z.object({
+	reports: z.object({
+		query: z.string(),
+		filter: z.enum(["all", "unknown", "ahead", "unseen"]),
+	}),
+	scope: z.string(),
+	logout: z.string().nullable(),
+	page: z.string(),
+	category: z.number().int().min(0).max(7),
+	q: z.string(),
+	filters: z.object({
+		status: z.string(),
+		category: z.string(),
+		hide: z.boolean(),
+		publication: z.string(),
+		source: z.string(),
+		legacy: z.string(),
+		favorite: z.boolean(),
+		unknown: z.boolean(),
+	}),
+	sort: z.string(),
+	paging: z.object({ key: z.string(), number: z.number().int().positive() }),
+	detail: z.string(),
+	tab: z.string(),
+	scroll: z.number(),
+	top: z.number(),
+});
 const pages = [
 	"Home",
 	"Library",
@@ -394,7 +452,7 @@ const sorts = [
 	"Latest update",
 ];
 const defaultLayout = {
-	order: ["Favorites", "Continue reading", "Library"],
+	order: ["Continue reading", "Library", "Favorites"],
 	hidden: [] as string[],
 	density: "Balanced",
 	wide: false,
@@ -462,6 +520,22 @@ function App() {
 						: ""),
 		),
 		[drawer, menu] = useState(false);
+	const [pinned, pin] = useState(localStorage.shelfPin === "yes");
+	const [room, resize] = useState(
+		() => matchMedia("(min-width: 1440px)").matches,
+	);
+	useEffect(() => {
+		const media = matchMedia("(min-width: 1440px)");
+		const change = () => resize(media.matches);
+		media.addEventListener("change", change);
+		return () => media.removeEventListener("change", change);
+	}, []);
+	const fixed = pinned && room;
+	function togglePin(on: boolean) {
+		localStorage.shelfPin = on ? "yes" : "no";
+		pin(on);
+		menu(false);
+	}
 	const motion = preference || "expressive";
 	const setMotion = useCallback((value: string) => {
 		localStorage.motion = value;
@@ -489,6 +563,7 @@ function App() {
 		}>();
 	const [reference, setRef] = useState(""),
 		[tab, section] = useState("progress");
+	const stepLock = useRef(0);
 	const accountPanel = useRef<HTMLDivElement>(null);
 	const guard = useRef(false),
 		version = useRef(0),
@@ -706,21 +781,127 @@ function App() {
 	const pendingCovers =
 		beta && !demo && (page === "Home" || page === "Library")
 			? [...domains(books, location.origin).keys()].filter(
-					(h) => !localStorage.getItem(coverKey + h),
+					(h) => !localStorage.getItem(coverKey + permissionName(h)),
 				)
 			: [];
+	// Only restore a reload of this history entry after identity and library verification.
+	const [reports, setReports] = useState({ query: "", filter: "all" });
+	const [restored, finishRestore] = useState(false);
+	const [paging, setPaging] = useState({ key: "", number: 1 });
+	const browseKey = JSON.stringify([page, q, filters, sort]);
 	useEffect(() => {
-		if (
-			beta &&
-			!demo &&
-			data &&
-			sessionStorage.getItem("qrub-open-covers") === coverKey
-		) {
-			sessionStorage.removeItem("qrub-open-covers");
-			go("Settings");
-			choose(3);
+		setPaging((old) =>
+			old.key === browseKey ? old : { key: browseKey, number: 1 },
+		);
+	}, [browseKey]);
+	const locked = useRef(false);
+	useEffect(() => {
+		const clearView = () => {
+			locked.current = true;
+			sessionStorage.removeItem("qrubView");
+		};
+		window.addEventListener("qrub-locked", clearView);
+		window.addEventListener("qrub-signout", clearView);
+		return () => {
+			window.removeEventListener("qrub-locked", clearView);
+			window.removeEventListener("qrub-signout", clearView);
+		};
+	}, []);
+	useEffect(() => {
+		if (!data || restored) return;
+		finishRestore(true);
+		const snapshot = sessionStorage.getItem("qrubView");
+		sessionStorage.removeItem("qrubView");
+		let state: z.infer<typeof viewState> | undefined;
+		try {
+			state = viewState.safeParse(JSON.parse(snapshot || "null")).data;
+		} catch {
+			return;
 		}
-	}, [data, coverKey]);
+		if (beta && !demo && !localPreview && location.hash === "#companion") {
+			window.history.replaceState(null, "", "/");
+			go("Settings");
+			choose(6);
+			return;
+		}
+		if (
+			location.search ||
+			(
+				performance.getEntriesByType(
+					"navigation",
+				)[0] as PerformanceNavigationTiming
+			)?.type !== "reload" ||
+			state?.scope !== scope ||
+			state.logout !== localStorage.getItem("qrub-logout")
+		)
+			return;
+		go(state.page);
+		setReports(state.reports);
+		choose(state.category);
+		search(state.q);
+		filter(state.filters);
+		order(state.sort);
+		setPaging(state.paging);
+		const book = data.books.find((x) => x.id === state.detail);
+		if (book && !data.queueIssue) detail(book, state.tab);
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				window.scrollTo(0, state.scroll);
+				const panel = document.querySelector("dialog");
+				if (panel) panel.scrollTop = state.top;
+			}),
+		);
+	});
+	useEffect(() => {
+		function remember() {
+			if (!data || locked.current) return;
+			try {
+				sessionStorage.setItem(
+					"qrubView",
+					JSON.stringify({
+						scope,
+						reports,
+						logout: localStorage.getItem("qrub-logout"),
+						page,
+						category,
+						q,
+						filters,
+						sort,
+						paging,
+						detail: modal === "detail" ? id : "",
+						tab,
+						scroll: scrollY,
+						top: document.querySelector("dialog")?.scrollTop || 0,
+					}),
+				);
+			} catch {
+				/* Storage is optional. */
+			}
+		}
+		function shortcut(e: KeyboardEvent) {
+			if (
+				e.key !== "/" ||
+				e.ctrlKey ||
+				e.metaKey ||
+				e.altKey ||
+				e.isComposing ||
+				e.defaultPrevented ||
+				modal ||
+				document.querySelector("dialog[open]") ||
+				(e.target instanceof Element &&
+					e.target.closest("input,select,textarea,[contenteditable]"))
+			)
+				return;
+			e.preventDefault();
+			document.querySelector<HTMLInputElement>(".search input")?.focus();
+		}
+		window.addEventListener("pagehide", remember);
+		window.addEventListener("keydown", shortcut);
+		return () => {
+			window.removeEventListener("pagehide", remember);
+			window.removeEventListener("keydown", shortcut);
+		};
+	});
 	const hosted = {
 		hosts: beta && !demo ? activeHosts(coverKey) : new Set<string>(),
 		asura: beta && !demo && localStorage.getItem(coverKey + "asura") === "yes",
@@ -746,7 +927,18 @@ function App() {
 		localStorage.setItem(coverKey, allow ? "yes" : "no");
 		retryCovers((n) => n + 1);
 	}
-	const selected = books.find((b) => b.id === id);
+	const byId = new Map(books.map((b) => [b.id, b]));
+	const selected = byId.get(id);
+	const lastEvent = new Map<string, Event>();
+	const days = new Map<string, Event[]>();
+	const dateFormat = new Intl.DateTimeFormat(lang, { dateStyle: "long" });
+	for (const h of history) {
+		if (!lastEvent.has(h.book)) lastEvent.set(h.book, h);
+		if (page !== "Activity" || !h.time || !byId.has(h.book)) continue;
+		const day = dateFormat.format(h.time);
+		if (!days.has(day)) days.set(day, []);
+		days.get(day)?.push(h);
+	}
 	const coverPanel = beta ? (
 		demo ? null : (
 			<OnlineCovers
@@ -755,10 +947,12 @@ function App() {
 				t={t}
 				{...hosted}
 				compact={page !== "Settings" || modal === "detail"}
-				toggle={(source, on) => {
-					localStorage.setItem(coverKey + source, on ? "yes" : "no");
-					if (source === "library" && on)
-						sessionStorage.setItem("qrub-open-covers", coverKey);
+				toggle={(changes) => {
+					for (const [source, on] of Object.entries(changes))
+						localStorage.setItem(
+							coverKey + permissionName(source),
+							on ? "yes" : "no",
+						);
 					location.reload();
 				}}
 				apply={(id, value) => {
@@ -827,7 +1021,70 @@ function App() {
 		say("");
 		offer("");
 	}
+	const originCover = useRef<HTMLElement | null>(null);
+	const moveCover = useCallback(
+		(from: HTMLElement | null, to: HTMLElement | null) => {
+			if (
+				!from?.isConnected ||
+				!to?.isConnected ||
+				motion !== "expressive" ||
+				matchMedia("(prefers-reduced-motion: reduce)").matches ||
+				!to.animate ||
+				from.dataset.state !== "ready" ||
+				to.dataset.state !== "ready"
+			)
+				return;
+			const a = from.getBoundingClientRect(),
+				z = to.getBoundingClientRect();
+			if (
+				!a.width ||
+				!z.width ||
+				a.bottom <= 0 ||
+				z.bottom <= 0 ||
+				a.top >= innerHeight ||
+				z.top >= innerHeight ||
+				Math.abs(a.x - z.x) > 1000
+			)
+				return;
+			for (const animation of to.getAnimations()) animation.cancel();
+			to.animate(
+				[
+					{
+						transformOrigin: "0 0",
+						transform:
+							"translate(" +
+							(a.x - z.x) +
+							"px," +
+							(a.y - z.y) +
+							"px) scale(" +
+							a.width / z.width +
+							")",
+						opacity: 0.65,
+					},
+					{ transformOrigin: "0 0", transform: "none", opacity: 1 },
+				],
+				{ duration: 220, easing: "cubic-bezier(.2,.7,.25,1)" },
+			);
+		},
+		[motion],
+	);
+	useEffect(() => {
+		if (modal !== "detail" || !originCover.current) return;
+		const frame = requestAnimationFrame(() =>
+			moveCover(
+				originCover.current,
+				document.querySelector("dialog .summary .jacket"),
+			),
+		);
+		return () => cancelAnimationFrame(frame);
+	}, [modal, moveCover]);
 	function close() {
+		if (modal === "detail")
+			moveCover(
+				document.querySelector("dialog .summary .jacket"),
+				originCover.current,
+			);
+		originCover.current = null;
 		retain(undefined);
 		show("");
 		warn("");
@@ -895,8 +1152,39 @@ function App() {
 				write(current);
 				setRef(current?.cover.ref ?? "");
 			}
-			say(out.name ?? t("Saved", "Tersimpan"));
-			offer(out.undo ?? "");
+			const patch = msg.patch as Partial<Item> | undefined;
+			const description =
+				patch && "position" in patch
+					? (b?.position || "—") + " → " + (patch.position || "—")
+					: patch && "favorite" in patch
+						? patch.favorite
+							? t("Added to favorites", "Ditambahkan ke favorit")
+							: t("Removed from favorites", "Dihapus dari favorit")
+						: msg.action === "add"
+							? t("Added to library", "Ditambahkan ke koleksi")
+							: msg.action === "undo"
+								? t("Undone", "Diurungkan")
+								: patch?.archived
+									? t("Archived", "Diarsipkan")
+									: msg.action === "cover"
+										? t("Cover", "Sampul")
+										: "";
+			const subject =
+				b?.title ?? next.books.find((item) => item.id === out.selected)?.title;
+			say(
+				out.name ??
+					[t("Saved", "Tersimpan"), description, subject?.slice(0, 60)]
+						.filter(Boolean)
+						.join(" · "),
+			);
+			const event = next.history.find(
+				(h) => h.book === (b?.id ?? out.selected),
+			);
+			offer(
+				msg.action === "add" && event?.kind === "add"
+					? event.id
+					: (out.undo ?? ""),
+			);
 		} catch (e) {
 			const code = failureCode(e);
 			// Only retry a rejected write against the revision it was based on.
@@ -932,7 +1220,21 @@ function App() {
 	}
 	const edit = (b: Item, patch: Msg, complete = false) =>
 		save({ action: "edit", patch, complete }, b);
+	function canArchive(h: Event) {
+		const item = byId.get(h.book);
+		return (
+			h.kind === "add" &&
+			item?.revision === 1 &&
+			!item.archived &&
+			lastEvent.get(h.book)?.id === h.id
+		);
+	}
 	function revert(h?: Event) {
+		if (h?.kind === "add") {
+			const item = byId.get(h.book);
+			if (item && canArchive(h)) void edit(item, { archived: true });
+			return;
+		}
 		if (h)
 			save(
 				{ action: "undo", event: h.id },
@@ -946,6 +1248,7 @@ function App() {
 	function navigate(p: string) {
 		showOptions("");
 		go(p);
+		setPaging({ key: "", number: 1 });
 		clear();
 		menu(false);
 		window.scrollTo(0, 0);
@@ -965,6 +1268,25 @@ function App() {
 					(!b.favorite || layout.hidden.includes("Favorites")),
 			);
 	const favorites = active.filter((b) => b.favorite);
+	const newReleases = home
+		? active
+				.filter((b) => (gap(b) ?? 0) > 0)
+				.sort((a, b) => (b.observed || "").localeCompare(a.observed || ""))
+		: [];
+	// Import events have no timestamp. Creation order is preserved in history.
+	const additions = new Map(
+		home
+			? history
+					.filter((h) => h.kind === "add" || h.kind === "import")
+					.map((h, i) => [h.book, i])
+			: [],
+	);
+	const newest = home
+		? [...active].sort(
+				(a, b) =>
+					(additions.get(a.id) ?? Infinity) - (additions.get(b.id) ?? Infinity),
+			)
+		: [];
 	const shared =
 		favorites.length === 1 &&
 		continued.length === 1 &&
@@ -1050,7 +1372,7 @@ function App() {
 		const s = b.sources.find((s) => s.id === b.preferred);
 		return s ? new URL(s.url).hostname : "";
 	}
-	function resume(b: Item, wide = false) {
+	function resume(b: Item, wide = false, small = false) {
 		const s = target(b);
 		const reading =
 			s &&
@@ -1074,6 +1396,7 @@ function App() {
 					: t("Open series", "Buka seri");
 		return s ? (
 			<a
+				aria-label={label}
 				className={wide ? "resume wide" : "resume"}
 				href={s.url}
 				target="_blank"
@@ -1081,7 +1404,7 @@ function App() {
 				title={label + " · " + new URL(s.url).hostname}
 				onClick={() => save({ action: "opened", source: s.id }, b)}
 			>
-				{label}
+				{small ? <span className="resumeText">{label}</span> : label}
 				<ArrowUpRight />
 			</a>
 		) : (
@@ -1108,7 +1431,21 @@ function App() {
 					b.position
 			: t(kind);
 	}
-	function card(b: Item, strip = false) {
+	function card(b: Item, strip = false, rail = "collection", feature = false) {
+		const next = step(b),
+			prev = previousStep(b);
+		const token = rail + ":" + b.id;
+		const adjust = (n: string | null) => {
+			if (
+				n !== null &&
+				!guard.current &&
+				performance.now() >= stepLock.current
+			) {
+				stepLock.current = performance.now() + 350;
+				void progress(b, n);
+			}
+		};
+
 		const sites = [
 			...new Set(b.sources.map((source) => new URL(source.url).hostname)),
 		];
@@ -1132,10 +1469,13 @@ function App() {
 					className="book"
 					title={displayTitle(b)}
 					aria-label={displayTitle(b)}
-					onClick={() => detail(b)}
+					onClick={(e) => {
+						originCover.current = e.currentTarget.querySelector(".jacket");
+						detail(b);
+					}}
 				>
 					<div className="slot">
-						<Cover b={b} mode={mode} />
+						<Cover b={b} mode={mode} feature={feature} />
 					</div>
 					<span className="caption">
 						<b>{displayTitle(b)}</b>
@@ -1148,13 +1488,36 @@ function App() {
 					</span>
 				</button>
 				<div className="actions">
+					{!b.archived && (prev || next) && (
+						<button
+							type="button"
+							className="step"
+							disabled={pending || !prev}
+							aria-label={
+								t("Decrease chapter", "Kurangi bab") + " · " + (prev ?? "—")
+							}
+							onClick={() => adjust(prev)}
+						>
+							<Minus />
+						</button>
+					)}
 					<button
 						type="button"
 						aria-label={t("Edit position", "Ubah posisi") + " · " + position(b)}
 						className="pos"
-						onClick={() => detail(b)}
+						title={t("Edit position", "Ubah posisi")}
+						onClick={() => {
+							detail(b);
+							requestAnimationFrame(() =>
+								document
+									.querySelector<HTMLInputElement>("dialog #position-input")
+									?.select(),
+							);
+						}}
 					>
-						{position(b)}
+						<span key={b.position} className="number">
+							{b.position ? position(b) : t("Set progress", "Atur progres")}
+						</span>
 						{b.position &&
 							b.scope &&
 							b.scope === b.latestScope &&
@@ -1162,7 +1525,21 @@ function App() {
 							b.latest !== "0" &&
 							!b.stale && <em> / {b.latest}</em>}
 					</button>
-					{resume(b, strip)}
+					{!b.archived && (prev || next) && (
+						<button
+							type="button"
+							className="step"
+							disabled={pending || !next}
+							aria-label={
+								t("Increase chapter", "Tambah bab") + " · " + (next ?? "—")
+							}
+							onClick={() => adjust(next)}
+						>
+							<Plus />
+						</button>
+					)}
+					{resume(b, strip, !feature)}
+					{!b.position && <small className="untracked">{position(b)}</small>}
 					{latest && (
 						<a
 							href={latest.url}
@@ -1174,7 +1551,7 @@ function App() {
 						</a>
 					)}
 				</div>
-				{!strip && layoutMode !== "Gallery" && (
+				{!strip && rail === "collection" && layoutMode !== "Gallery" && (
 					<div className="readingMeta">
 						<small>
 							{t(b.status)}
@@ -1209,13 +1586,13 @@ function App() {
 					<button
 						type="button"
 						aria-label={t("Cover and source options", "Opsi sampul dan sumber")}
-						aria-expanded={options === b.id}
-						onClick={() => showOptions(options === b.id ? "" : b.id)}
+						aria-expanded={options === token}
+						onClick={() => showOptions(options === token ? "" : token)}
 					>
 						<Ellipsis />
 					</button>
 				</div>
-				{!strip && options === b.id && (
+				{!strip && options === token && (
 					<div className="bookOptions">
 						{["source", "cover", "edit"].map((v) => (
 							<button key={v} type="button" onClick={() => detail(b, v)}>
@@ -1228,6 +1605,11 @@ function App() {
 		);
 	}
 
+	const undoEvent = history.find((h) => h.id === undo);
+	const undoLabel = (h: Event) =>
+		h.kind === "add"
+			? t("Undo · Archive", "Urungkan · Arsipkan")
+			: t("Undo", "Urungkan");
 	const feedback = (
 		<SaveFeedback
 			pending={pending}
@@ -1257,13 +1639,10 @@ function App() {
 				<div>
 					<Check />
 					{toast}
-					{undo && (
-						<button
-							type="button"
-							onClick={() => revert(history.find((h) => h.id === undo))}
-						>
+					{undoEvent && (undoEvent.kind !== "add" || canArchive(undoEvent)) && (
+						<button type="button" onClick={() => revert(undoEvent)}>
 							<Undo2 />
-							{t("Undo", "Urungkan")}
+							{undoLabel(undoEvent)}
 						</button>
 					)}
 				</div>
@@ -1271,26 +1650,44 @@ function App() {
 		</SaveFeedback>
 	);
 	function line(h: Event) {
-		const b = books.find((v) => v.id === h.book);
+		const b = byId.get(h.book);
 		if (!b) return null;
 		return (
-			<div className="line" key={h.id}>
+			<div className="line logEntry" key={h.id}>
 				<button type="button" onClick={() => detail(b)}>
-					{b.title}
+					<Cover b={b} mode={mode} />
+					<span>{b.title}</span>
 				</button>
 				<span>
-					{t(h.kind)}{" "}
-					{h.from !== h.to && (h.from ?? "?") + " → " + (h.to ?? "?")}
+					{h.kind === "add"
+						? t("Added to library", "Ditambahkan ke koleksi")
+						: t(h.kind)}{" "}
+					{h.kind !== "add" &&
+						h.from !== h.to &&
+						(h.from || h.to) &&
+						(h.from || "—") + " → " + (h.to || "—")}
 					<small>
 						{h.time
-							? new Date(h.time).toLocaleString(lang)
+							? new Date(h.time).toLocaleString(lang, {
+									dateStyle: "medium",
+									timeStyle: "short",
+								})
 							: t("Imported", "Diimpor")}
 					</small>
 				</span>
-				{!h.undone && !["import", "add", "undo", "cover"].includes(h.kind) && (
-					<button type="button" onClick={() => revert(h)}>
-						{t("Undo", "Urungkan")}
-					</button>
+				{h.undone ? (
+					<small>{t("Undone", "Diurungkan")}</small>
+				) : (
+					(canArchive(h) ||
+						(!["import", "add", "undo", "cover"].includes(h.kind) &&
+							(!entityMode ||
+								data?.syncMode !== "account" ||
+								lastEvent.get(h.book)?.id === h.id))) && (
+						<button type="button" onClick={() => revert(h)}>
+							<Undo2 />
+							{undoLabel(h)}
+						</button>
+					)
 				)}
 			</div>
 		);
@@ -1362,6 +1759,8 @@ function App() {
 			permission={consent === "yes" ? data?.generation + ":" + attempt : ""}
 		>
 			<div
+				data-motion={motion}
+				data-pin={fixed}
 				className={
 					"app " +
 					layout.density +
@@ -1369,215 +1768,270 @@ function App() {
 					(drawer ? " drawer" : "")
 				}
 			>
-				<main>
-					<header className="top">
-						<button
-							type="button"
-							aria-label="Menu"
-							aria-expanded={drawer}
-							onClick={() => menu(!drawer)}
-						>
-							<Menu />
-						</button>
-						<button
-							type="button"
-							className="brand"
-							onClick={() => navigate("Home")}
-						>
-							<img src="/qrub.svg" alt="qRub" width="83" height="35" />
-						</button>
-						<nav>
-							{pages.map((v, i) => {
-								const Icon = icons[i];
+				<header className="top">
+					<button
+						type="button"
+						aria-label="Menu"
+						aria-expanded={fixed || drawer}
+						title={t("Smart collections", "Koleksi pintar")}
+						onClick={() => (fixed ? togglePin(false) : menu(!drawer))}
+					>
+						<Menu />
+					</button>
+					<button
+						type="button"
+						className="brand"
+						onClick={() => navigate("Home")}
+					>
+						<img src="/qrub.svg" alt="qRub" width="83" height="35" />
+					</button>
+					<nav>
+						{pages.map((v, i) => {
+							const Icon = icons[i];
+							return (
+								<button
+									type="button"
+									key={v}
+									title={t(v)}
+									aria-label={t(v)}
+									className={page === v ? "active" : ""}
+									onClick={() => navigate(v)}
+								>
+									<Icon />
+									<span>{t(v)}</span>
+								</button>
+							);
+						})}
+					</nav>
+					{(drawer || fixed) && (
+						<aside>
+							<div className="heading">
+								<h3>{t("Smart collections", "Koleksi pintar")}</h3>
+								{room && (
+									<button
+										type="button"
+										aria-label={
+											fixed ? t("Unpin", "Lepas") : t("Pin", "Sematkan")
+										}
+										aria-pressed={fixed}
+										onClick={() => togglePin(!fixed)}
+									>
+										<Pin />
+									</button>
+								)}
+							</div>
+							<small>
+								{t(
+									"Grouped by chapters left in the same edition.",
+									"Menurut sisa bab dalam edisi yang sama.",
+								)}
+							</small>
+							{shelves.map((v, i) => {
+								const Icon = [
+									BookCheck,
+									BookMarked,
+									BookOpen,
+									Layers,
+									LibraryBig,
+									Bookmark,
+								][i];
 								return (
 									<button
 										type="button"
 										key={v}
-										title={t(v)}
-										aria-label={t(v)}
 										className={page === v ? "active" : ""}
 										onClick={() => navigate(v)}
 									>
 										<Icon />
-										<span>{t(v)}</span>
+										<span>
+											{t(v)}
+											<small>
+												{
+													[
+														"0",
+														"1–10",
+														"11–49",
+														"50–99",
+														"100+",
+														t("Needs confirmation", "Perlu dikonfirmasi"),
+													][i]
+												}
+											</small>
+										</span>
+										<b>{active.filter((b) => shelf(b) === v).length}</b>
 									</button>
 								);
 							})}
-						</nav>
-						{drawer && (
-							<aside>
-								<h3>{t("Smart collections", "Koleksi pintar")}</h3>
-								{[
-									...shelves,
-									...(beta && !demo ? ["Updates"] : []),
-									"Activity",
-									"Archive",
-									"Settings",
-								].map((v) => (
-									<button type="button" key={v} onClick={() => navigate(v)}>
-										{t(v)}
-										{shelves.some((x) => x === v) && (
-											<small>
-												{active.filter((b) => shelf(b) === v).length}
-											</small>
-										)}
-									</button>
-								))}
-								{beta && (
-									<>
-										<hr />
-										{!demo && (
-											<button
-												type="button"
-												onClick={() => {
-													navigate("Settings");
-													choose(4);
-												}}
-											>
-												{t("Storage & sync", "Penyimpanan & sinkronisasi")}
-											</button>
-										)}
-										<a href={demo ? "/" : "/demo"}>
-											{demo
-												? t("My library", "Koleksi saya")
-												: t("Try demo", "Coba demo")}
-										</a>
-									</>
-								)}
-							</aside>
-						)}
-						{!beta && data?.candidate && (
-							<small className="demo">{t("Candidate", "Kandidat")}</small>
-						)}
-						{data?.demo && <small className="demo">Demo</small>}
-
-						<label className="search">
-							<Search />
-							<input
-								type="search"
-								aria-label={t("Search", "Cari")}
-								placeholder={t("Search titles", "Cari judul")}
-								value={q}
-								onChange={(e) => {
-									search(e.target.value);
-									if (["Activity", "Settings", "Updates"].includes(page))
-										go("Library");
-									menu(false);
-								}}
-							/>
-						</label>
-						<button
-							type="button"
-							className="primary"
-							onClick={add}
-							aria-label={t("Quick save", "Simpan cepat")}
-							disabled={!data}
-						>
-							<Plus />
-							<span>{t("Quick save", "Simpan cepat")}</span>
-						</button>
-						<button
-							type="button"
-							className="locale"
-							aria-label={
-								idn ? "Switch to English" : "Ganti ke Bahasa Indonesia"
-							}
-							onClick={() => language(idn ? "en" : "id")}
-						>
-							{idn ? "EN" : "ID"}
-						</button>
-						{beta && !localPreview && (
-							<>
-								<button
-									type="button"
-									className="accountTrigger"
-									aria-label={t("Account", "Akun")}
-									title={t("Account", "Akun")}
-									popoverTarget="accountPanel"
-									onClick={() => menu(false)}
-								>
-									{accountEmail ? (
-										accountEmail.charAt(0).toUpperCase()
-									) : (
-										<CircleUserRound />
-									)}
-								</button>
-								<div
-									popover="auto"
-									id="accountPanel"
-									ref={accountPanel}
-									role="dialog"
-									aria-label={t("Account", "Akun")}
-								>
-									<div className="accountIdentity">
-										<strong>
-											{accountEmail.split("@")[0] ||
-												(authMode === "google"
-													? t("Google account", "Akun Google")
-													: t("Account", "Akun"))}
-										</strong>
-										{accountEmail && <small>{accountEmail}</small>}
-									</div>
-									{!demo && data?.syncMode && (
+							<div className="mobilePages">
+								{pages
+									.slice(3)
+									.filter((v) => v !== pages[5])
+									.map((v) => (
+										<button key={v} type="button" onClick={() => navigate(v)}>
+											{t(v)}
+										</button>
+									))}
+							</div>
+							{beta && (
+								<>
+									<hr />
+									{!demo && (
 										<button
 											type="button"
 											onClick={() => {
-												accountPanel.current?.hidePopover();
 												navigate("Settings");
 												choose(4);
 											}}
 										>
-											<RefreshCw />
-											{data.syncMode === "account"
-												? t("Cloud sync on", "Sinkronisasi aktif")
-												: t("Storage & sync", "Penyimpanan & sinkronisasi")}
+											{t("Storage & sync", "Penyimpanan & sinkronisasi")}
 										</button>
 									)}
+									<a href={demo ? "/" : "/demo"}>
+										{demo
+											? t("My library", "Koleksi saya")
+											: t("Try demo", "Coba demo")}
+									</a>
+								</>
+							)}
+						</aside>
+					)}
+					{!beta && data?.candidate && (
+						<small className="demo">{t("Candidate", "Kandidat")}</small>
+					)}
+					{data?.demo && <small className="demo">Demo</small>}
+
+					<div className="search">
+						<Search />
+						<input
+							type="search"
+							aria-label={t("Search", "Cari")}
+							placeholder={t("Search titles", "Cari judul")}
+							value={q}
+							onChange={(e) => {
+								search(e.target.value);
+								if (["Home", "Activity", "Settings", "Updates"].includes(page))
+									go("Library");
+								menu(false);
+							}}
+						/>
+						{q ? (
+							<button
+								type="button"
+								aria-label={t("Clear search", "Hapus pencarian")}
+								onClick={() => {
+									search("");
+									document
+										.querySelector<HTMLInputElement>(".search input")
+										?.focus();
+								}}
+							>
+								<X />
+							</button>
+						) : (
+							<kbd>/</kbd>
+						)}
+					</div>
+					<button
+						type="button"
+						className="primary"
+						onClick={add}
+						aria-label={t("Quick save", "Simpan cepat")}
+						disabled={!data}
+					>
+						<Plus />
+						<span>{t("Quick save", "Simpan cepat")}</span>
+					</button>
+					<button
+						type="button"
+						className="locale"
+						aria-label={idn ? "Switch to English" : "Ganti ke Bahasa Indonesia"}
+						onClick={() => language(idn ? "en" : "id")}
+					>
+						{idn ? "ID" : "EN"}
+					</button>
+					{beta && !localPreview && (
+						<>
+							<button
+								type="button"
+								className="accountTrigger"
+								aria-label={t("Account", "Akun")}
+								title={t("Account", "Akun")}
+								popoverTarget="accountPanel"
+								onClick={() => menu(false)}
+							>
+								{accountEmail ? (
+									accountEmail.charAt(0).toUpperCase()
+								) : (
+									<CircleUserRound />
+								)}
+							</button>
+							<div
+								popover="auto"
+								id="accountPanel"
+								ref={accountPanel}
+								role="dialog"
+								aria-label={t("Account", "Akun")}
+							>
+								<div className="accountIdentity">
+									<strong>
+										{accountEmail.split("@")[0] ||
+											(authMode === "google"
+												? t("Google account", "Akun Google")
+												: t("Account", "Akun"))}
+									</strong>
+									{accountEmail && <small>{accountEmail}</small>}
+								</div>
+								{!demo && data?.syncMode && (
 									<button
 										type="button"
 										onClick={() => {
 											accountPanel.current?.hidePopover();
 											navigate("Settings");
-											choose(0);
+											choose(4);
 										}}
 									>
-										<Settings />
-										{t("Settings")}
+										<RefreshCw />
+										{data.syncMode === "account"
+											? t("Cloud sync on", "Sinkronisasi aktif")
+											: t("Storage & sync", "Penyimpanan & sinkronisasi")}
 									</button>
-									{!demo && authMode === "link" && (
-										<form method="post" action="/auth/link">
-											<button type="submit">
-												{t("Link Google account", "Hubungkan akun Google")}
-											</button>
-										</form>
-									)}
-									{authMode === "google" && (
-										<a href="/guide" target="_blank" rel="noreferrer">
-											{t("Getting started", "Panduan awal")}
-										</a>
-									)}
-									{authMode === "google" && (
-										<form
-											onSubmit={notifyLogout}
-											method="post"
-											action="/auth/logout"
-										>
-											<button type="submit">
-												<LogOut />
-												{t("Sign out", "Keluar")}
-											</button>
-										</form>
-									)}
-									{!localPreview && authMode !== "google" && (
-										<a onClick={notifyLogout} href="/cdn-cgi/access/logout">
+								)}
+
+								{!demo && authMode === "link" && (
+									<form method="post" action="/auth/link">
+										<button type="submit">
+											{t("Link Google account", "Hubungkan akun Google")}
+										</button>
+									</form>
+								)}
+								{authMode === "google" && (
+									<a href="/guide" target="_blank" rel="noreferrer">
+										{t("Getting started", "Panduan awal")}
+									</a>
+								)}
+								{authMode === "google" && (
+									<form
+										onSubmit={notifyLogout}
+										method="post"
+										action="/auth/logout"
+									>
+										<button type="submit">
 											<LogOut />
 											{t("Sign out", "Keluar")}
-										</a>
-									)}
-								</div>
-							</>
-						)}
-					</header>
+										</button>
+									</form>
+								)}
+								{!localPreview && authMode !== "google" && (
+									<a onClick={notifyLogout} href="/cdn-cgi/access/logout">
+										<LogOut />
+										{t("Sign out", "Keluar")}
+									</a>
+								)}
+							</div>
+						</>
+					)}
+				</header>
+				<main>
 					{offline && entityMode && data?.syncMode === "account" && (
 						<div className="sampleNotice" role="status">
 							{t(
@@ -1605,10 +2059,13 @@ function App() {
 							<a href="/">{t("My library", "Koleksi saya")}</a>
 						</div>
 					)}
-					{!data ? (
+					{!data || !restored ? (
 						<p>{!error && t("Loading…", "Memuat…")}</p>
 					) : page === "Updates" ? (
 						<Updates
+							reports={reports}
+							update={setReports}
+							cover={(b) => <Cover b={byId.get(b.id) as Item} mode={mode} />}
 							review={() => open("intake")}
 							generation={data.generation}
 							key={scope}
@@ -1623,7 +2080,12 @@ function App() {
 					) : page === "Activity" ? (
 						<>
 							<h1>{t(page)}</h1>
-							{history.filter((h) => h.time).map(line)}
+							{Array.from(days, ([day, entries]) => (
+								<section key={day} className="logDay">
+									<h3>{day}</h3>
+									{entries.map(line)}
+								</section>
+							))}
 							{!history.some((h) => h.time) &&
 								t("No activity yet", "Belum ada aktivitas")}
 						</>
@@ -1692,11 +2154,12 @@ function App() {
 												segments(
 													"Theme",
 													theme,
-													["system", "light", "dark"],
+													["system", "light", "dark", "oled"],
 													[
 														t("System", "Sistem"),
 														t("Light", "Terang"),
 														t("Dark", "Gelap"),
+														"OLED",
 													],
 													paint,
 												),
@@ -2304,6 +2767,7 @@ function App() {
 											<h2>qRub Companion</h2>
 											{!localPreview && (
 												<div>
+													<CompanionVersion t={t} />
 													<a
 														href="/qRub-Companion.zip"
 														download
@@ -2352,8 +2816,8 @@ function App() {
 													</button>
 													<p>
 														{t(
-															"Pair Companion 0.5.0 to read your library, review imports and sync progress for up to 24 hours. Pair again after restarting the server.",
-															"Pasangkan Companion 0.5.0 untuk membaca koleksi, meninjau impor dan menyinkronkan progres hingga 24 jam. Pasangkan ulang setelah server dimulai ulang.",
+															"Pair Companion to read your library, review imports and sync progress for up to 24 hours. Pair again after restarting the server.",
+															"Pasangkan Companion untuk membaca koleksi, meninjau impor dan menyinkronkan progres hingga 24 jam. Pasangkan ulang setelah server dimulai ulang.",
 														)}
 													</p>
 												</>
@@ -2560,6 +3024,56 @@ function App() {
 							)}
 							{(home ? layout.order : ["Library"]).map((widget) => {
 								if (home && layout.hidden.includes(widget)) return null;
+								if (home && widget === "Library") {
+									const sections = [
+										{
+											label: t("New chapters", "Bab baru"),
+											items: newReleases,
+											to: beta && !demo ? "Updates" : "Library",
+										},
+										{
+											label: t("Recently added", "Baru ditambahkan"),
+											items: newest,
+											to: "Library",
+										},
+										{
+											label: t(shelves[1]),
+											items: newReleases
+												.filter((b) => shelf(b) === shelves[1])
+												.sort((a, b) => (gap(a) ?? 0) - (gap(b) ?? 0)),
+											to: shelves[1],
+										},
+									];
+									return (
+										<div key={widget} className="daily">
+											{!active.length && (
+												<p>{t("No titles here", "Tidak ada judul di sini")}</p>
+											)}
+											{sections.map(
+												({ label, items, to }) =>
+													items.length > 0 && (
+														<section key={label}>
+															<div className="heading">
+																<h2>{label}</h2>
+																<button
+																	type="button"
+																	onClick={() => navigate(to)}
+																>
+																	{t(to)}
+																	<ChevronRight />
+																</button>
+															</div>
+															<div className="grid">
+																{items
+																	.slice(0, 6)
+																	.map((b) => card(b, false, label))}
+															</div>
+														</section>
+													),
+											)}
+										</div>
+									);
+								}
 								if (widget === "Library")
 									return (
 										<section key={widget}>
@@ -2683,7 +3197,13 @@ function App() {
 												</select>
 											</div>
 											<Collection
-												key={JSON.stringify([page, q, filters, sort])}
+												key={browseKey}
+												initialPage={
+													paging.key === browseKey ? paging.number : 1
+												}
+												onPage={(number) =>
+													setPaging({ key: browseKey, number })
+												}
 												items={filtered}
 												t={t}
 												clear={clear}
@@ -2746,9 +3266,17 @@ function App() {
 										</div>
 										{!folded.includes(widget) && (
 											<div
-												className={"rail" + (items.length === 1 ? " solo" : "")}
+												className={
+													"rail" +
+													(items.length === 1 ? " solo" : "") +
+													(!fav || shared ? " spotlight" : "")
+												}
 											>
-												{items.slice(0, layout.limit).map((b) => card(b, true))}
+												{items
+													.slice(0, layout.limit)
+													.map((b, i) =>
+														card(b, true, widget, (!fav || shared) && i === 0),
+													)}
 											</div>
 										)}
 									</section>
@@ -3201,6 +3729,7 @@ function App() {
 										<label>
 											{t("Current position", "Posisi baca")}
 											<input
+												id="position-input"
 												value={d.position ?? ""}
 												onChange={(e) =>
 													change({
@@ -3237,6 +3766,17 @@ function App() {
 														? t("Clear position", "Kosongkan posisi")
 														: t("Save position", "Simpan posisi")}
 											</button>
+											{previousStep(selected) && (
+												<button
+													type="button"
+													disabled={pending}
+													onClick={() =>
+														progress(selected, previousStep(selected) as string)
+													}
+												>
+													−1 → {previousStep(selected)}
+												</button>
+											)}
 											{nextStep && (
 												<button
 													type="button"

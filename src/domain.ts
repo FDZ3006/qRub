@@ -264,6 +264,17 @@ export function shelf(b: Book) {
 			? ""
 			: shelves[g === 0 ? 0 : g <= 10 ? 1 : g <= 49 ? 2 : g <= 99 ? 3 : 4];
 }
+// Stepping back is a correction, including from caught up. Do not infer an edition.
+export function previousStep(b: Book) {
+	const source = target(b);
+	return reliable(b) &&
+		b.scope &&
+		(!b.sources.length || source?.edition === b.scope) &&
+		/^[1-9]\d{0,11}$/.test(b.position ?? "") &&
+		(!b.latest || gap(b) !== null)
+		? String(Number(b.position) - 1)
+		: null;
+}
 export function step(b: Book) {
 	if (selectedEvidence(b)?.status === "Up to Date" && !b.latest) return null;
 	const source = target(b);

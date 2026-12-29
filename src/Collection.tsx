@@ -154,6 +154,8 @@ function observeRows(grid: HTMLElement, strength: number) {
 	};
 }
 export function Collection<T extends { id: string }>({
+	initialPage,
+	onPage,
 	items,
 	view,
 	continuous,
@@ -162,6 +164,8 @@ export function Collection<T extends { id: string }>({
 	t,
 	clear,
 }: {
+	initialPage: number;
+	onPage: (number: number) => void;
 	items: T[];
 	view: string;
 	continuous: boolean;
@@ -170,7 +174,7 @@ export function Collection<T extends { id: string }>({
 	t: Translate;
 	clear: () => void;
 }) {
-	const [number, set] = useState(1);
+	const [number, set] = useState(initialPage);
 	const total = Math.max(1, Math.ceil(items.length / size));
 	const page = continuous ? 1 : Math.min(number, total);
 	const start = (page - 1) * size;
@@ -198,6 +202,7 @@ export function Collection<T extends { id: string }>({
 		if (n === page || n < 1 || n > total) return;
 		moving.current = true;
 		set(n);
+		onPage(n);
 	}
 	const paged = total > 1 && !continuous;
 	if (!shown.length)

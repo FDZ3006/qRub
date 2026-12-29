@@ -4,6 +4,9 @@ import { domains } from "./coverLinks.ts";
 // CSP can only be tightened on an existing document. Install the allowlist
 // before rendering any library data, then reload when permissions change.
 // Never transmit the list of approved sites to the application server.
+// A previous grant for direct loading did not authorize sharing a path with qRub.
+export const permissionName = (host: string) =>
+	host === "webtoon-phinf.pstatic.net" ? "webtoon-thumbnail" : host;
 let initial: Set<string> | undefined;
 export function installPolicy(books: Book[], key: string, demo: boolean) {
 	if (initial) return;
@@ -11,7 +14,7 @@ export function installPolicy(books: Book[], key: string, demo: boolean) {
 	const sources = ["blob:", "'self'"];
 	if (!demo) {
 		for (const host of domains(books, location.origin).keys()) {
-			if (localStorage.getItem(key + host) === "yes") {
+			if (localStorage.getItem(key + permissionName(host)) === "yes") {
 				initial.add(host);
 				sources.push("https://" + host);
 			}
@@ -29,7 +32,7 @@ export function installPolicy(books: Book[], key: string, demo: boolean) {
 export function activeHosts(key: string) {
 	return new Set(
 		[...(initial ?? [])].filter(
-			(host) => localStorage.getItem(key + host) === "yes",
+			(host) => localStorage.getItem(key + permissionName(host)) === "yes",
 		),
 	);
 }

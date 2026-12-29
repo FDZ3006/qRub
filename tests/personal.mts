@@ -31,7 +31,7 @@ const launch = () =>
 		],
 	});
 const config = JSON.parse(original.toString());
-assert.equal(config.version, "0.9.0");
+assert.equal(config.version, "0.9.1");
 config.host_permissions = ["http://localhost/*", "https://asurascans.com/*"];
 delete config.optional_host_permissions;
 writeFileSync(manifest, JSON.stringify(config));
@@ -192,6 +192,7 @@ try {
 	await web.locator(".categories button").nth(3).click();
 	await button("Turn off covers").click();
 	await web.reload();
+	await button("Library").click();
 	await button(rows[0].title).waitFor();
 	await web.getByLabel("Settings", { exact: true }).click();
 	await web.locator(".categories button").nth(3).click();
@@ -244,6 +245,7 @@ try {
 	await ui.getByText("Review in qRub Web · 55").waitFor();
 	await ui.setViewportSize({ width: 390, height: 650 });
 	await shot(ui, "paired");
+	await button("Home").click();
 	await web.reload();
 	await button("Review").click();
 	await button("Discard preview").waitFor();
@@ -334,6 +336,7 @@ try {
 	assert.deepEqual(before, store.read());
 	await reader.close();
 	await web.reload();
+	await button("Library").click();
 	await button(rows[0].title).waitFor();
 	assert.equal(await web.locator(".readingSpot").count(), 0);
 	assert(external.length > 0 && external.every((x) => x === "asurascans.com"));
