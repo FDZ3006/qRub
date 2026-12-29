@@ -15,6 +15,22 @@
   <a href="https://github.com/FDZ3006/qRub/releases/latest">All download options</a>
 </p>
 
+## A bit of background
+
+Hi, I'm Zafran, a bioinformatics undergraduate at IPB University. Most of my programming experience comes from academic and personal projects involving Python, data analysis, and machine learning.
+
+In my free time, I read quite a lot of manga, manhwa, and manhua. Over the years, I've collected bookmarks across different websites, kept dozens of tabs open, and occasionally forgotten which chapter I was supposed to continue from.
+
+I wanted one place to organize everything, track my reading progress, and switch between sites without losing my place. That's how qRub started.
+
+I originally built qRub for myself and eventually decided to share it. It's a personal side project, and I'm learning as I go. Some features are experimental, things might break, and there's still plenty of room for improvement.
+
+If you find it useful too, I'd love to hear what you think.
+
+![My qRub Web library in dark mode with Smart collections pinned, covers from multiple reading sites and chapter progress on each card](docs/screenshots/web-library.png)
+
+## Choose how to start
+
 **New here?** Start with **Web** if you use more than one device. Choose **Windows** if you want an offline library without an account. Both editions are in active development. Desktop Alpha has a smaller feature set and keeps a separate collection.
 
 | | [Web 1.0.0 · Stable](https://qrub-beta.fajardz3006.workers.dev/) | [Windows · Desktop Alpha](https://github.com/FDZ3006/qRub/releases/tag/desktop-v0.1.0-alpha.1) |
@@ -30,8 +46,6 @@
 [Open qRub Web](https://qrub-beta.fajardz3006.workers.dev/) and choose **Continue with Google**. The first sign-in creates an account while places last. The hosted trial has room for 20 accounts including the host. If it fills up, try [Windows](#windows-desktop-alpha) or [run locally](#try-it-locally).
 
 Want a quick tour? Choose **☰ → Try demo** to explore sample titles. Select **My library** to return before saving your own.
-
-![Web Library in dark mode with fictional series, reading status filters, chapter counts and progress controls](docs/screenshots/web-library.png)
 
 ## Save your first series
 
@@ -91,10 +105,6 @@ Prefer a browser without a Google account? The [local Web ZIP](https://github.co
 
 [Report a bug or suggest a change](https://github.com/FDZ3006/qRub/issues/new/choose). Include your edition, browser or Windows version and steps to reproduce the issue. Issues are public. Use fictional examples and [report security concerns privately](SECURITY.md).
 
-## About qRub
-
-I built qRub because I kept losing my place across reading sites and leaving dozens of tabs open. I wanted to close those tabs, keep my own backup and still know exactly where to continue.
-
 [Development guide](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Brand](docs/brand/README.md)
 
-The repository is public. No general open-source license has been selected. Third-party libraries and icons retain their licenses. The screenshots use fictional titles and original sample covers.
+The repository is public. No general open-source license has been selected. Third-party libraries and icons retain their licenses. The Web screenshot shows my own library. The cover art belongs to its respective creators and rights holders. The Windows screenshots use fictional titles and sample covers.
