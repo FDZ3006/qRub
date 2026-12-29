@@ -1,6 +1,6 @@
 [package]
 name = "qrub"
-version = "0.1.0-alpha.1"
+version = "0.2.0-beta.1"
 edition = "2021"
 publish = false
 
@@ -17,6 +17,8 @@ tempfile = "3"
 rfd = { version = "0.15", default-features = false }
 open = "5"
 url = "2"
+base64 = "0.23"
+windows-sys = {version="0.61", features=["Win32_Networking_WinHttp"]}
 
 [profile.release]
 opt-level = 2

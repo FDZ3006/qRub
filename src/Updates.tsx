@@ -1,4 +1,7 @@
-import { desktop } from "./runtime.ts";
+import { sha } from "./digest.ts";
+import { BatchChecks, summary, sourceKey } from "./BatchChecks.tsx";
+import type { Report, Row } from "./sourceChecks.ts";
+import { desktop, entityMode, localPreview, demo } from "./runtime.ts";
 import { MangaCheck } from "./MangaCheck.tsx";
 import { type ReactNode, useMemo, useState } from "react";
 import { ArrowUpRight, Check } from "lucide-react";
@@ -55,6 +58,32 @@ export function Updates({
 			return [];
 		}
 	});
+	const storage = scope + ":comparisons:" + generation;
+	const [known, remember] = useState<
+		Record<string, { lang: string; data: Report }>
+	>(() => {
+		try {
+			return JSON.parse(localStorage.getItem(storage) || "{}") || {};
+		} catch {
+			return {};
+		}
+	});
+	function record(r: Row, lang: string, d: Report) {
+		const data = {
+			highest: d.highest,
+			checked: d.checked,
+			partial: d.partial,
+			latest: d.latest,
+		};
+		remember((prev) => {
+			const next = { ...prev, [sha(sourceKey(r))]: { lang, data } };
+			try {
+				localStorage.setItem(storage, JSON.stringify(next));
+			} catch {}
+			return next;
+		});
+	}
+	const printed = new Set<string>();
 	const read = new Set(seen);
 	function toggle(key: string) {
 		if (read.has(key)) read.delete(key);
@@ -99,6 +128,17 @@ export function Updates({
 					"Tinjau laporan bab per sumber. Menandai laporan dilihat hanya berlaku di perangkat ini. Posisi baca tetap sama.",
 				)}
 			</p>
+			{!demo && (desktop || entityMode || localPreview) && rows.length > 0 && (
+				<BatchChecks
+					key={storage}
+					all={rows}
+					shown={shown}
+					t={t}
+					generation={generation}
+					review={review}
+					record={record}
+				/>
+			)}
 			<details>
 				<summary>
 					{t(
@@ -185,6 +225,9 @@ export function Updates({
 				</div>
 			)}
 			{shown.map((r, i) => {
+				const identity = sha(sourceKey(r));
+				const comparison = printed.has(identity) ? undefined : known[identity];
+				printed.add(identity);
 				const first = shown[i - 1]?.book.id !== r.book.id;
 				const missing = i === firstUnknown;
 				const diff =
@@ -271,16 +314,27 @@ export function Updates({
 									)}
 								</button>
 							)}
-							{!desktop && (
+							{comparison?.data?.checked && (
+								<small className="crossReport">
+									{t("Last check", "Cek terakhir")} ·{" "}
+									{comparison.lang.toUpperCase()}{" "}
+									{comparison.data.latest
+										? "Ch. " + comparison.data.latest
+										: "—"}{" "}
+									· {summary(comparison.data, t)}
+								</small>
+							)}
+							{
 								<MangaCheck
+									onReport={(l, d) => record(r, l, d)}
 									book={r.book}
 									source={r.source}
-									language={r.language}
+									language={comparison?.lang || r.language}
 									t={t}
 									review={review}
 									generation={generation}
 								/>
-							)}
+							}
 						</div>
 					</div>
 				);

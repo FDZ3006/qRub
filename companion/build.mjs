@@ -75,6 +75,10 @@ const licenses = ["htmlparser2", "entities"].map(
 	(name) =>
 		name + "\n" + readFileSync("node_modules/" + name + "/LICENSE", "utf8"),
 );
+licenses.unshift(
+	readFileSync("LICENSE", "utf8") +
+		"\nRequired Notice: Copyright 2026 Zafran (https://github.com/FDZ3006/qRub)",
+);
 writeFileSync(dir + "/LICENSES.txt", licenses.join("\n\n"));
 files.push("LICENSES.txt");
 execFileSync("python3", [

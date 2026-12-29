@@ -1,3 +1,5 @@
+import { RemoteArt } from "./RemoteArt.tsx";
+import { useDesktopMedia } from "./desktopMedia.ts";
 import { DesktopProfiles, DesktopNotice, exportFile } from "./Desktop.tsx";
 import { z } from "zod";
 import { CompanionVersion } from "./CompanionVersion.tsx";
@@ -282,9 +284,16 @@ function Cover({
 		(h, c) => (h * 31 + c.charCodeAt(0)) >>> 0,
 		0,
 	);
+	const thumb = useDesktopMedia(
+		jacket.element,
+		desktop && !image && b.cover.asset && !media(b.cover.asset)
+			? b.cover.asset
+			: undefined,
+		feature,
+	);
 	const url =
 		!image && b.cover.asset
-			? media(b.cover.asset)
+			? media(b.cover.asset) || thumb
 			: jacket.url ||
 				(!image &&
 					online.hosts.has(coverHost(b.cover, location.origin)) &&
@@ -954,8 +963,8 @@ function App() {
 	const coverPanel = desktop ? (
 		<p>
 			{t(
-				"Only uploaded covers are shown offline. Online references stay as text.",
-				"Hanya sampul unggahan yang tampil secara luring. Referensi daring tersimpan sebagai teks.",
+				"Open a title’s Cover tab to download an allowed image for offline use.",
+				"Buka tab Sampul pada judul untuk mengunduh gambar yang diizinkan.",
 			)}
 		</p>
 	) : beta ? (
@@ -2873,7 +2882,7 @@ function App() {
 													<p>
 														{beta
 															? desktop
-																? "Desktop Alpha 0.1.0-alpha.1"
+																? "Desktop Beta 0.2.0-beta.1"
 																: t("Web", "Web")
 															: t(
 																	"Personal candidate",
@@ -4416,11 +4425,28 @@ function App() {
 												onChange={(e) => setRef(e.target.value)}
 											/>
 										</label>
+										{desktop && (
+											<RemoteArt
+												key={selected.id}
+												t={t}
+												url={reference}
+												upload={async (data) => {
+													await save(
+														{
+															action: "cover",
+															data,
+															offlineReference: reference,
+														},
+														selected,
+													);
+												}}
+											/>
+										)}
 										<small>
 											{desktop
 												? t(
-														"References stay as text. Upload an image to display it.",
-														"Referensi tetap berupa teks. Unggah gambar untuk menampilkannya.",
+														"Downloads are optional and contact the displayed host.",
+														"Unduhan opsional akan menghubungi host yang ditampilkan.",
 													)
 												: beta
 													? t(

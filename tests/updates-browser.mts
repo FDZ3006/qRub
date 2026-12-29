@@ -200,6 +200,8 @@ try {
 			json: {
 				title: "Sea Glass",
 				latest: "91",
+				highest: { language: "id", latest: "95.5" },
+				checked: new Date().toISOString(),
 				latestUrl: "https://mangadex.org/chapter/" + crypto.randomUUID(),
 				cover: "https://uploads.mangadex.org/covers/" + manga + "/" + file,
 			},
@@ -227,6 +229,19 @@ try {
 	await click(web, "View library");
 	await click(web, "Updates");
 	await web.getByText("Latest Ch. 91", { exact: true }).waitFor();
+	await web.locator(".batchChecks summary").click();
+	await web
+		.locator(".batchChecks")
+		.getByLabel(/Sea Glass/)
+		.check();
+	await click(web, "Check selected (1)");
+	await click(web, "Start checks");
+	await web.getByText("Review results (1)", { exact: true }).waitFor();
+	await web
+		.locator(".crossReport")
+		.filter({ hasText: "ID Ch. 95.5" })
+		.waitFor();
+	await web.locator(".batchChecks summary").click();
 	assert.equal(thumbnails, 0);
 	await click(web, "Library");
 	await web.getByRole("button", { name: /Allow cover sources/ }).click();
@@ -310,6 +325,10 @@ try {
 	await Promise.all([web.waitForEvent("load"), click(web, "Apply changes")]);
 	await click(web, "Library");
 	await web
+		.getByRole("button", { name: "Glass Moon 0", exact: true })
+		.first()
+		.scrollIntoViewIfNeeded();
+	await web
 		.locator('article .jacket[data-state="ready"] img[src^="/webtoon-cover/"]')
 		.waitFor();
 	await click(web, "Glass Moon 0");
@@ -319,6 +338,17 @@ try {
 		)
 		.waitFor();
 	assert(requests > 0);
+	await web.keyboard.press("Escape");
+	await click(web, "Updates");
+	await ui.reload();
+	await click(ui, "Show web sources");
+	await ui.getByText("Check multiple on this site", { exact: true }).click();
+	const group = ui
+		.locator("details")
+		.filter({ hasText: "Check multiple on this site" });
+	await group.getByRole("checkbox").first().check();
+	await click(ui, "Check selected");
+	await ui.getByRole("button", { name: "Review batch" }).waitFor();
 	assert.deepEqual(errors, []);
 	console.log(
 		"Follow, scheduled checks, notification deduplication, stop, live web source review, seen state and layout passed",

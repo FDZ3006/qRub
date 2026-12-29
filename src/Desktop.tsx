@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { decode, image, size, type Library } from "./browserLibrary.ts";
+import { assets } from "./portable.ts";
 import { check, initial } from "./state.ts";
 import { saveProblem } from "./saveErrors.ts";
 
@@ -45,17 +46,47 @@ export async function newProfile(data: Library) {
 	await invoke("create", { id, body });
 	await select(id);
 }
+// Snapshots of the original rows are scoped to one read/modify/write cycle.
+const originals = new WeakMap<Library, Map<string, string>>();
 export async function access(_key: string, write?: Library) {
 	if (!write) {
-		const body = await invoke<string>("load");
+		const partitioned = await invoke<boolean>("partitioned");
+		const body = await invoke<string>("index");
 		if (!body) return;
+		let data: Library;
 		try {
-			return decode(body);
+			data = decode(body, partitioned);
+			if (!partitioned)
+				for (const file of Object.values(data.files)) await image(file, true);
 		} catch {
 			throw Error("damaged");
 		}
+		if (!partitioned) {
+			await invoke("migrate", { revision: data.revision });
+			data.revision++;
+			for (const id of Object.keys(data.files)) data.files[id] = "";
+		}
+		const original = new Map<string, string>();
+		for (const kind of ["books", "history"] as const)
+			for (const row of data.state[kind])
+				original.set(kind + row.id, JSON.stringify(row));
+		originals.set(data, original);
+		return data;
 	}
-	await invoke("save", { body: serialize(write, write.revision + 1) });
+	const before = originals.get(write);
+	const state = write.state;
+	const changed = (kind: "books" | "history") =>
+		state[kind].map((row) =>
+			before?.get(kind + row.id) === JSON.stringify(row) ? row.id : row,
+		);
+	for (const id of assets(state))
+		check(Object.hasOwn(write.files, id), "missingAsset");
+	const body = JSON.stringify({
+		...write,
+		state: { ...state, books: changed("books"), history: changed("history") },
+		revision: write.revision + 1,
+	});
+	await invoke("patch", { body });
 	write.revision++;
 }
 async function backup(manual: boolean) {

@@ -379,6 +379,145 @@ function showRelease(parent, w) {
 				),
 		);
 }
+// Run only while the user keeps this popup open. Group by origin so a
+// permission prompt never grants access to an unrelated selected site.
+function siteBatch(box, items, target, pick, lang) {
+	const panel = node(box, "details");
+	node(
+		panel,
+		"summary",
+		t("Check multiple on this site", "Periksa beberapa di situs ini"),
+	);
+	const list = node(panel, "div", "", "picks");
+	const status = node(panel, "small");
+	const controls = group(panel);
+	const output = node(panel, "section");
+	let choices = [],
+		stop = false;
+	function reset() {
+		list.replaceChildren();
+		output.replaceChildren();
+		status.textContent = "";
+		const origin = sourceFor(items[+pick.value].url, lang.value).origin;
+		const site = items.filter(
+			(b) => !b.webDex && sourceFor(b.url, lang.value)?.origin === origin,
+		);
+		panel.hidden = !site.length;
+		choices = site.map((b) => {
+			const label = node(list, "label");
+			const check = node(label, "input");
+			check.type = "checkbox";
+			label.append(b.title + " · " + b.edition);
+			return { b, check };
+		});
+		status.textContent =
+			origin +
+			" · " +
+			site.length +
+			t(
+				" visible. Keep this popup open. Up to 200 titles.",
+				" terlihat. Biarkan popup terbuka. Maksimum 200 judul.",
+			);
+	}
+	pick.addEventListener("change", reset);
+	lang.addEventListener("change", reset);
+	reset();
+	button(controls, t("Select visible", "Pilih terlihat"), () => {
+		const ids = new Set();
+		for (const { b, check } of choices) {
+			check.checked = ids.size < 200 && !ids.has(b.id);
+			if (check.checked) ids.add(b.id);
+		}
+	});
+	const cancel = button(
+		controls,
+		t("Stop checks", "Hentikan pemeriksaan"),
+		() => {
+			stop = true;
+		},
+	);
+	cancel.hidden = true;
+	button(
+		controls,
+		t("Check selected", "Periksa pilihan"),
+		async () => {
+			const chosen = choices.filter((x) => x.check.checked);
+			if (
+				!chosen.length ||
+				chosen.length > 200 ||
+				new Set(chosen.map((x) => x.b.id)).size !== chosen.length
+			) {
+				status.textContent = t(
+					"Select 1–200 titles, one source each.",
+					"Pilih 1–200 judul, satu sumber per judul.",
+				);
+				return;
+			}
+			const language = lang.value;
+			pick.disabled = lang.disabled = true;
+			stop = false;
+			output.replaceChildren();
+			const results = [];
+			try {
+				await permit(sourceFor(chosen[0].b.url, language));
+				cancel.hidden = false;
+				for (const [i, { b, check }] of chosen.entries()) {
+					if (i) await new Promise((resolve) => setTimeout(resolve, 3200));
+					if (stop || !panel.isConnected) break;
+					status.textContent = i + 1 + " / " + chosen.length + " · " + b.title;
+					try {
+						const row = await send("checkWeb", { url: b.url, language });
+						if (stop) break;
+						if (row.latest || row.cover) {
+							const book = selection({ ...b, links: [b.url] }, row);
+							book.via = "web:" + book.via;
+							results.push(book);
+							check.checked = false;
+						}
+						node(
+							output,
+							"small",
+							b.title +
+								" · " +
+								(row.latest ? "Ch. " + row.latest : row.issue || "—"),
+						);
+						if (row.issue === "rate") break;
+					} catch (e) {
+						node(output, "small", b.title + " · " + e.message);
+						if (e.message === "rate") break;
+					}
+				}
+				status.textContent =
+					results.length +
+					" / " +
+					chosen.length +
+					t(
+						" ready. Unchecked results stay in the review preview.",
+						" siap. Hasil dapat dipilih saat tinjauan.",
+					);
+				if (results.length)
+					button(
+						output,
+						t("Review batch", "Tinjau hasil massal"),
+						async () => {
+							await sendSelection(tab, target, results);
+							output.replaceChildren();
+							status.textContent = t(
+								"Sent. Open Review on Home.",
+								"Terkirim. Buka Tinjau di Beranda.",
+							);
+						},
+						true,
+					);
+			} finally {
+				pick.disabled = lang.disabled = false;
+				cancel.hidden = true;
+			}
+		},
+		true,
+	);
+}
+
 function webChecks() {
 	const box = node(main, "section", "", "capture");
 	node(box, "strong", t("From qRub Web", "Dari qRub Web"));
@@ -441,6 +580,7 @@ function webChecks() {
 			resultBox.replaceChildren();
 		};
 		pick.onchange = lang.onchange = explain;
+		siteBatch(box, items, target, pick, lang);
 		explain();
 		button(
 			box,

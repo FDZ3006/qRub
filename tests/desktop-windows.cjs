@@ -1,4 +1,4 @@
-// Run with Windows Node 24 and this checkout's Alpha executable. Only the test
+// Run with Windows Node 24 and this checkout's Windows executable. Only the test
 // child inherits the disposable data location and loopback debugging options.
 const { chromium } = require("@playwright/test");
 const assert = require("node:assert/strict");
@@ -39,7 +39,12 @@ async function connect(previous) {
 		const key = active();
 		const file = join(root, "view", key, "EBWebView/DevToolsActivePort");
 		if (previous === key || !existsSync(file)) continue;
-		const port = Number(readFileSync(file, "utf8").split("\n")[0]);
+		let port;
+		try {
+			port = Number(readFileSync(file, "utf8").split("\n")[0]);
+		} catch {
+			continue;
+		}
 		if (!Number.isInteger(port) || !port) continue;
 		try {
 			browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, {
@@ -108,6 +113,127 @@ async function switchProfile(fn) {
 	});
 	await connect(old);
 }
+async function benchmark(dir, count, beta) {
+	await launch();
+	const body = readFileSync(join(dir, count + ".json"), "utf8");
+	const target = randomUUID().replaceAll("-", "");
+	const beforeImport = Date.now();
+	await page.evaluate(
+		({ target, body }) =>
+			window.__TAURI__.core.invoke("desktop", {
+				request: { op: "create", id: target, body },
+			}),
+		{ target, body },
+	);
+	const imported = Date.now() - beforeImport;
+	const t = Date.now();
+	await switchProfile(() =>
+		page.evaluate(
+			(id) =>
+				window.__TAURI__.core.invoke("desktop", {
+					request: { op: "select", id },
+				}),
+			target,
+		),
+	);
+	await click("Library");
+	await page
+		.getByText(/Sample [0-9]+/)
+		.first()
+		.waitFor({ timeout: 60000 });
+	const opened = Date.now() - t;
+	const session = await browser.newBrowserCDPSession();
+	const info = await session.send("SystemInfo.getProcessInfo");
+	const pid = info.processInfo.find((i) => i.type === "browser").id;
+	function ram() {
+		return JSON.parse(
+			execFileSync(
+				"powershell.exe",
+				[
+					"-NoProfile",
+					"-NonInteractive",
+					"-Command",
+					'$id=(Get-CimInstance Win32_Process -Filter "ProcessId=' +
+						pid +
+						'").ParentProcessId;$p=Get-Process -Id $id; $v=Get-Process -Id ' +
+						info.processInfo.map((x) => x.id).join(",") +
+						" -ErrorAction SilentlyContinue; @($p.WorkingSet64,$p.PeakWorkingSet64,($v|Measure-Object WorkingSet64 -Maximum).Maximum,($v|Measure-Object PeakWorkingSet64 -Maximum).Maximum)|ConvertTo-Json",
+				],
+				{ encoding: "utf8" },
+			),
+		).map((n) => Math.round(n / 1048576));
+	}
+	const first = ram();
+	const result = await page.evaluate(async (beta) => {
+		const call = (op, args = {}) =>
+			window.__TAURI__.core.invoke("desktop", { request: { op, ...args } });
+		if (beta && !(await call("partitioned"))) throw Error("migration");
+		const t = performance.now();
+		const d = JSON.parse(await call(beta ? "index" : "load"));
+		const loaded = performance.now();
+		d.state.books[0].position = "17.5";
+		d.state.books[0].certainty = "confirmed";
+		d.revision++;
+		if (beta) d.state.books = d.state.books.map((r, i) => (i ? r.id : r));
+		const body = JSON.stringify(d);
+		await call(beta ? "patch" : "save", { body });
+		const saved = performance.now();
+		const check = JSON.parse(await call(beta ? "index" : "load"));
+		if (check.state.books[0].position !== "17.5") throw Error("position");
+		if (beta && Object.values(check.files).some(Boolean))
+			throw Error("asset payload");
+		return {
+			bytes: body.length,
+			load: Math.round(loaded - t),
+			save: Math.round(saved - loaded),
+		};
+	}, beta);
+	const after = ram();
+	await page.reload();
+	await click("Library");
+	await page
+		.getByText(/Sample [0-9]+/)
+		.first()
+		.waitFor({ timeout: 60000 });
+	await page.mouse.wheel(0, 1500);
+	await sleep(1200);
+	const final = ram();
+	const recovery = await page.evaluate(
+		async (id) => {
+			const call = (op, args = {}) =>
+				window.__TAURI__.core.invoke("desktop", { request: { op, ...args } });
+			const a = performance.now();
+			const body = await call("load");
+			const revision = JSON.parse(body).revision;
+			await call("backup", { body, manual: true });
+			const b = performance.now();
+			const copy = await call("snapshot", { revision });
+			if (copy !== body) throw Error("backup mismatch");
+			const fresh = JSON.parse(copy);
+			fresh.revision = 1;
+			await call("create", { id, body: JSON.stringify(fresh) });
+			return {
+				backup: Math.round(b - a),
+				restore: Math.round(performance.now() - b),
+			};
+		},
+		randomUUID().replaceAll("-", ""),
+	);
+	assert.equal((await invoke("profiles")).length, 3);
+	console.log(
+		JSON.stringify({
+			count,
+			beta,
+			imported,
+			opened,
+			first,
+			result,
+			after,
+			final,
+			recovery,
+		}),
+	);
+}
 async function test() {
 	await launch();
 	await click("Quick save");
@@ -156,7 +282,10 @@ async function test() {
 		"Windows edit, backup, isolation, restart and missing database recovery passed.",
 	);
 }
-test()
+(process.argv[3]
+	? benchmark(process.argv[3], process.argv[4], process.argv[5] === "beta")
+	: test()
+)
 	.finally(close)
 	.catch((e) => {
 		console.error(e);

@@ -48,6 +48,13 @@ await p.addInitScript(() => {
 					const id = db["desktop.profile"] || "primary",
 						key = "db." + id;
 					switch (r.op) {
+						case "fetchPublic": {
+							if (r.url === "https://www.mgeko.cc/manga/river/")
+								return '<a href="/reader/en/river-chapter-133-eng-li/">133-eng-li</a>';
+							if (r.url === "https://cdn.ikiru.app/allowed.png")
+								return localStorage.sample;
+							throw Error("unavailable");
+						}
 						case "profile":
 							return id;
 						case "profiles":
@@ -62,9 +69,24 @@ await p.addInitScript(() => {
 							db["desktop.profile"] = r.id;
 							location.reload();
 							return;
+						case "partitioned":
+							return true;
+						case "index":
 						case "load":
 							if (db.missing) throw "missingProfile";
 							return db[key] || "";
+						case "patch": {
+							const data = JSON.parse(r.body),
+								prev = JSON.parse(db[key] || "{}");
+							for (const kind of ["books", "history"])
+								data.state[kind] = data.state[kind].map((row) =>
+									typeof row === "string"
+										? prev.state[kind].find((x) => x.id === row)
+										: row,
+								);
+							r.body = JSON.stringify(data);
+						}
+						// fall through
 						case "save":
 							if (
 								JSON.parse(r.body).revision !==
@@ -247,6 +269,42 @@ try {
 	);
 	assert.deepEqual(roundtrip.books, await library());
 	assert.equal(roundtrip.history.length, 900);
+	await click("Library");
+	await click("Quick save");
+	await p.getByLabel("Title", { exact: true }).fill("My River");
+	await p
+		.getByLabel("URL", { exact: true })
+		.fill("https://www.mgeko.cc/manga/river/");
+	await click("Save");
+	await click("Updates");
+	await p.locator(".batchChecks summary").click();
+	await click("Check all");
+	await click("Start checks");
+	await p
+		.locator(".batchList")
+		.getByText(/Ch. 133/)
+		.first()
+		.waitFor();
+	await click("Review results (1)");
+	await click("Save selection (1)");
+	await click("View library");
+	await click("Updates");
+	await click("My River");
+	await p.locator(".artState").click();
+	await p.evaluate((raw) => {
+		localStorage.sample = raw;
+	}, readFileSync("public/icon128.png").toString("base64"));
+	await p.getByLabel("HTTPS URL").fill("https://cdn.ikiru.app/allowed.png");
+	p.once("dialog", (d) => d.accept());
+	await p.getByRole("button", { name: /Save or refresh offline/ }).click();
+	await p
+		.getByText(/Saved · Cover/)
+		.first()
+		.waitFor();
+	const updated = (await library()).find((b) => b.title === "My River");
+	assert(updated.cover.asset);
+	assert.equal(updated.cover.ref, "https://cdn.ikiru.app/allowed.png");
+	assert.equal(updated.position, null);
 	assert.deepEqual(network, []);
 	console.log(
 		"Desktop edit, restart, export, preview, fork, restore and Companion passed",

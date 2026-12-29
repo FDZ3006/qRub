@@ -5,8 +5,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const base = fileURLToPath(new URL("../dist/site/", import.meta.url));
+import { validDex, read } from "../companion/dex.js";
+import { compareDex } from "../companion/comparison.js";
 export function preview() {
-	const server = createServer((req, res) => {
+	let nextCheck = 0;
+	const server = createServer(async (req, res) => {
 		res.setHeader("Cache-Control", "no-store");
 		res.setHeader("Referrer-Policy", "no-referrer");
 		res.setHeader(
@@ -14,6 +17,33 @@ export function preview() {
 			"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openlibrary.org/search.json; manifest-src 'self'; img-src 'self' blob: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 		);
 		const host = "localhost:" + server.address().port;
+		if (
+			req.url === "/mangadex" &&
+			req.method === "POST" &&
+			req.headers.host === host &&
+			req.headers.origin === "http://" + host
+		) {
+			const dex = req.headers["x-manga-id"],
+				language = req.headers["x-manga-language"];
+			res.setHeader("content-type", "application/json");
+			if (!validDex(dex, language)) return res.writeHead(400).end("{}");
+			if (Date.now() < nextCheck) return res.writeHead(429).end("{}");
+			nextCheck = Date.now() + 10000;
+			try {
+				const result = await compareDex({ dex, language }, (url) =>
+					read(url, true, {
+						"User-Agent": "qRub/1.1 (+https://github.com/FDZ3006/qRub)",
+						Accept: "application/json",
+					}),
+				);
+				res.end(JSON.stringify(result));
+			} catch (e) {
+				res
+					.writeHead(e.message === "rate" ? 429 : 502)
+					.end(JSON.stringify({ issue: "unavailable" }));
+			}
+			return;
+		}
 		if (
 			req.headers.host !== host ||
 			req.method !== "GET" ||

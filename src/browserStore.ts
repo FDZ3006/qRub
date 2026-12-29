@@ -122,6 +122,18 @@ export function browserStore(
 		let result: object;
 		if (cloud) check(localStorage.getItem(pref) === mode, "conflict");
 		let local = mode === "account" ? undefined : await access(key);
+		if (
+			fork &&
+			local &&
+			(raw || (msg?.action === "export" && msg.value === "portable"))
+		) {
+			for (const id of Object.keys(local.files))
+				if (local.files[id] === "")
+					local.files[id] = await window.__TAURI__.core.invoke<string>(
+						"desktop",
+						{ request: { op: "asset", id } },
+					);
+		}
 		let head: string | undefined;
 		let available = false;
 		let unavailable = false;

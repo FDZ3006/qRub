@@ -100,7 +100,7 @@ export async function restore(file: File, d: Library) {
 	delete state.receipts;
 	return { state, files, meta: {}, revision: d.revision };
 }
-export const decode = (text: string) => {
+export const decode = (text: string, sparse = false) => {
 	const d = JSON.parse(text) as Library;
 	validate(d.state);
 	check(
@@ -115,7 +115,11 @@ export const decode = (text: string) => {
 			typeof d.files === "object",
 	);
 	for (const id of assets(d.state))
-		check(d.files[id] && sha(bytes(d.files[id])) === id, "missingAsset");
+		check(
+			(sparse && d.files[id] === "") ||
+				(d.files[id] && sha(bytes(d.files[id])) === id),
+			"missingAsset",
+		);
 	return d;
 };
 const urls = new Map<string, string>();

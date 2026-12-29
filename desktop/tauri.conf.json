@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "qRub Desktop Alpha",
+  "productName": "qRub Desktop Beta",
   "identifier": "app.qrub.desktop.alpha",
   "build": { "frontendDist": "../dist/desktop" },
   "app": {

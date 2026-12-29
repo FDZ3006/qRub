@@ -186,6 +186,9 @@ export function mutate<T>(
 				b.cover = {
 					...base,
 					locked: true,
+					...(msg.offlineReference
+						? { ref: imageUrl.parse(msg.offlineReference) }
+						: {}),
 					asset: store.put(upload),
 					state: "manual",
 				};

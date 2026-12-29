@@ -1,3 +1,4 @@
+mod parts;
 use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -158,16 +159,16 @@ impl Store {
         let schema: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(|_| BAD)?;
-        if schema > 1 {
+        if schema > 2 {
             return Err("newSchema");
         }
-        if schema != 1 {
+        if schema < 1 {
             return Err(BAD);
         }
         Ok(conn)
     }
     pub fn load(&self) -> Result<String> {
-        read(&self.connect()?, &self.id)
+        self.document(false)
     }
     pub fn save(&self, body: &str) -> Result<()> {
         let mut conn = self.connect()?;
@@ -178,6 +179,13 @@ impl Store {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| IO)?;
+        if tx
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .map_err(|_| IO)?
+            != 1
+        {
+            return Err(STALE);
+        }
         let current = read(&tx, id)?;
         let previous = if current.is_empty() {
             0
@@ -280,7 +288,7 @@ impl Store {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| IO)?;
-        if read(&tx, &self.id)? != body {
+        if parts::assemble(&tx, &self.id, false)? != body {
             return Err(STALE);
         }
         let all = self.versions()?;
@@ -412,7 +420,7 @@ mod tests {
         store
             .connect()
             .unwrap()
-            .execute_batch("PRAGMA user_version=2")
+            .execute_batch("PRAGMA user_version=3")
             .unwrap();
         assert_eq!(store.load(), Err("newSchema"));
         fs::remove_file(&path).unwrap();
@@ -480,5 +488,40 @@ mod tests {
         );
         text.push_str(&" ".repeat(1025));
         assert_eq!(store.save(&text), Err("limit"));
+    }
+}
+
+#[cfg(test)]
+mod partition_tests {
+    use super::*;
+    #[test]
+    fn migration_delta_and_rollback() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::start(temp.path().join("profiles")).unwrap();
+        let key = format!("{:x}", Sha256::digest(b"data"));
+        let mut doc = serde_json::json!({"revision":1,"files":{key.clone():"ZGF0YQ=="},"meta":{},"state":{"generation":"90000123-1234-4234-a234-567812345678","mode":"off","version":2,"books":[{"id":"one"},{"id":"two"}],"history":[{"id":"open"}]}});
+        let alpha = doc.to_string();
+        store.save(&alpha).unwrap();
+        doc["revision"] = 2.into();
+        store.migrate(1).unwrap();
+        assert_eq!(store.snapshot(1).unwrap(), alpha);
+        assert_eq!(store.asset(&key).unwrap(), "ZGF0YQ==");
+        assert_eq!(store.load().unwrap(), doc.to_string());
+        let mut delta = doc.clone();
+        delta["files"][&key] = "".into();
+        assert_eq!(store.document(true).unwrap(), delta.to_string());
+        delta["revision"] = 3.into();
+        delta["state"]["books"][0]["position"] = "17.5".into();
+        delta["state"]["books"][1] = "two".into();
+        delta["state"]["history"][0] = "unknown".into();
+        assert_eq!(store.patch(&delta.to_string()), Err(BAD));
+        assert_eq!(store.load().unwrap(), doc.to_string());
+        delta["state"]["history"][0] = "open".into();
+        store.patch(&delta.to_string()).unwrap();
+        assert_eq!(store.patch(&delta.to_string()), Err(STALE));
+        let full = store.load().unwrap();
+        store.backup(&full, true).unwrap();
+        assert_eq!(store.snapshot(3).unwrap(), full);
+        assert!(full.contains("17.5") && full.contains("ZGF0YQ=="));
     }
 }

@@ -85,3 +85,36 @@ test("MangaDex redirects stop at the public endpoint", async (t) => {
 		DB.db.close();
 	}
 });
+
+test("highest comparison keeps language and title boundaries, even with partial feeds", async () => {
+	const { compareDex } = await import("../companion/comparison.js");
+	const dex = crypto.randomUUID();
+	const chapter = (chapter, translatedLanguage, id = dex) => ({
+		id: crypto.randomUUID(),
+		type: "chapter",
+		attributes: { chapter, translatedLanguage },
+		relationships: [{ type: "manga", id }],
+	});
+	const read = async (url) =>
+		url.includes("translatedLanguage")
+			? { data: [chapter("29.5", "en")] }
+			: url.includes("/feed")
+				? {
+						data: [
+							chapter("100", "fr", crypto.randomUUID()),
+							chapter("33.1", "id"),
+							chapter("extra", "es"),
+						],
+					}
+				: { data: { id: dex } };
+	const r = await compareDex({ dex, language: "en" }, read);
+	assert.equal(r.latest, "29.5");
+	assert.equal(r.highest.language, "id");
+	assert.equal(r.highest.latest, "33.1");
+	const p = await compareDex({ dex, language: "en" }, (url) => {
+		if (url.includes("/feed?order")) throw Error("timeout");
+		return read(url);
+	});
+	assert.equal(p.latest, "29.5");
+	assert.equal(p.partial, true);
+});

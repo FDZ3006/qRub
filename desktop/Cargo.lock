@@ -2268,8 +2268,9 @@ dependencies = [
 
 [[package]]
 name = "qrub"
-version = "0.1.0-alpha.1"
+version = "0.2.0-beta.1"
 dependencies = [
+ "base64 0.23.1",
  "open",
  "rfd",
  "rusqlite",
@@ -2280,6 +2281,7 @@ dependencies = [
  "tauri-build",
  "tempfile",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

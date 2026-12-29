@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod online;
 mod store;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -14,6 +15,12 @@ enum Request {
     Profile,
     Profiles,
     Load,
+    Partitioned,
+    Migrate { revision: u64 },
+    FetchPublic { url: String, image: bool },
+    Index,
+    Asset { id: String },
+    Patch { body: String },
     Save { body: String },
     Create { id: String, body: String },
     Select { id: String },
@@ -59,8 +66,20 @@ async fn desktop(
         return Err(IO);
     }
     match request {
+        Request::FetchPublic { url, image } => {
+            return Ok(Value::String(
+                tauri::async_runtime::spawn_blocking(move || online::get(url, image))
+                    .await
+                    .map_err(|_| IO)??,
+            ))
+        }
         Request::Profile => return Ok(json!(store.id)),
         Request::Profiles => return Ok(json!(store.profiles()?)),
+        Request::Migrate { revision } => store.migrate(revision)?,
+        Request::Partitioned => return Ok(json!(store.partitioned()?)),
+        Request::Index => return Ok(Value::String(store.document(true)?)),
+        Request::Asset { id } => return Ok(Value::String(store.asset(&id)?)),
+        Request::Patch { body } => store.patch(&body)?,
         Request::Load => return Ok(Value::String(store.load()?)),
         Request::Save { body } => store.save(&body)?,
         Request::Create { id, body } => {
@@ -134,7 +153,7 @@ fn main() {
             let cache = root.join("view").join(&storage.id);
             app.manage(storage);
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("qRub Desktop Alpha")
+                .title("qRub Desktop Beta")
                 .inner_size(1240., 820.)
                 .min_inner_size(720., 520.)
                 .data_directory(cache)
@@ -148,7 +167,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![desktop])
         .run(tauri::generate_context!())
-        .expect("Could not start qRub Desktop Alpha");
+        .expect("Could not start qRub Desktop Beta");
 }
 
 #[cfg(test)]

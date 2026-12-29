@@ -24,11 +24,12 @@ Show which device and synced copies are affected, offer an optional export, requ
 
 ## Web 1.0 Stable
 
-Web 1.0.0 and Companion 0.9.2 are the stable baseline. Google signup is capped at 20 accounts and public pages stay out of search. See [release notes](../CHANGELOG.md) and [verified coverage](development/series-updates.md). Keep Web feature work frozen. Reader validation passed for the sidebar, Quick save context, saved WEBTOON PNG covers, Mgeko reports and the extension upgrade. Opera GX remains unverified. Preserve the database and existing browser profiles.
+Web 1.0.0 and Companion 0.9.2 are the stable baseline. Google signup is capped at 20 accounts and public pages stay out of search. See [release notes](../CHANGELOG.md) and [verified coverage](development/series-updates.md). Limit new Web work to batch chapter checks and a cross-language comparison. Reader validation passed for the sidebar, Quick save context, saved WEBTOON PNG covers, Mgeko reports and the extension upgrade. Opera GX remains unverified. Preserve the database and existing browser profiles.
 
 ## Optional Windows desktop
 
 The [Windows x64 Alpha](DESKTOP.md) uses Tauri 2, Rust, the shared React app and SQLite per profile. [Native testing](development/desktop-alpha.md) covers portable recovery, offline edits and Standalone JSON review. Alpha reader acceptance passed.
 
-- **Beta/RC** addresses Alpha findings, memory use, recovery, installer and upgrades. Evaluate the feasibility of assisted Companion updates while preserving browser identity and manual installation.
+- **Local candidates** include [Desktop 0.2.0-beta.1](DESKTOP-BETA.md), Web 1.1.0 and Companion 0.9.3. Verify updates, cover downloads, storage migration, performance and recovery together. Check the per-user installer on a clean Windows account before RC.
+- **Optional sync** remains an [offline experiment](development/desktop-beta.md). Validate account binding, durable conflict recovery and capacity before any production rollout. Keep portable transfer and manual extension updates available.
 - **Stable** requires regression, data retention, installer validation and a release readiness review. Prepare onboarding from the GitHub profile through the README and release assets. Check licensing, sensitive data, registration, privacy and service capacity before any separately approved public launch.

@@ -222,12 +222,12 @@ try {
 	await shot(ui, "selection");
 	if (release) {
 		await web.waitForFunction(
-			() => document.documentElement.dataset.companionInstalled === "0.9.2",
+			() => document.documentElement.dataset.companionInstalled === "0.9.3",
 		);
 		await web.locator("nav button").last().click();
 		await web.locator(".categories button").nth(6).click();
-		await web.getByText("Installed · 0.9.2", { exact: true }).waitFor();
-		await web.getByText("Latest · 0.9.2", { exact: true }).waitFor();
+		await web.getByText("Installed · 0.9.3", { exact: true }).waitFor();
+		await web.getByText("Latest · 0.9.3", { exact: true }).waitFor();
 		const checked = await web.evaluate(
 			() => document.documentElement.dataset.companionChecked,
 		);

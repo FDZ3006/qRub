@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { brandFiles } from "../src/branding.ts";
 
-const { version } = JSON.parse(readFileSync("companion/manifest.json"));
+const version = "1.1.0";
 const base = "dist/site/";
 const site = readdirSync(base, { recursive: true }).filter(
 	(p) => p !== "assets",
@@ -19,7 +19,10 @@ if (
 )
 	throw Error("Run npm run beta without QRUB_BETA_ORIGIN first");
 const files = [
+	"LICENSE",
 	"beta/preview.mjs",
+	"companion/dex.js",
+	"companion/comparison.js",
 	"src/branding.ts",
 	"docs/LOCAL.md",
 	...site.map((p) => base + p),
@@ -35,6 +38,7 @@ with zipfile.ZipFile(sys.argv[1],"w") as z:
   p = pathlib.Path(name)
   if p.resolve() != pathlib.Path.cwd()/p: raise ValueError(name)
   add("README.md" if name=="docs/LOCAL.md" else name,p.read_bytes())
+ add("NOTICE.txt",b"Required Notice: Copyright 2026 Zafran (https://github.com/FDZ3006/qRub)")
  for lib in ["lucide-react","react","react-dom","scheduler","zod","@noble/hashes"]:
   add("licenses/"+lib+".txt",pathlib.Path("node_modules",lib,"LICENSE").read_bytes())
 `,

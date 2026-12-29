@@ -1,5 +1,6 @@
 import { webtoonPath } from "../src/webtoon.ts";
-import { validDex, dexLookup } from "../companion/dex.js";
+import { compareDex } from "../companion/comparison.js";
+import { validDex, read } from "../companion/dex.js";
 import { within } from "./auth.mjs";
 
 // Only public title data is shared. Never include a reader, session or saved URL.
@@ -11,7 +12,7 @@ export async function mangaCheck(request, subject, env, headers) {
 	if (!validDex(id, language)) return error("invalid", 400);
 	const cache = globalThis.caches?.default;
 	const key = new Request(
-		env.BETA_ORIGIN + "/_metadata/" + id + "/" + language,
+		env.BETA_ORIGIN + "/_metadata2/" + id + "/" + language,
 	);
 	const hit = await cache?.match(key).catch(() => undefined);
 	if (hit) return Response.json(await hit.json(), { headers });
@@ -22,12 +23,11 @@ export async function mangaCheck(request, subject, env, headers) {
 	)
 		return error("rate", 429);
 	try {
-		const result = await dexLookup(
-			{ dex: id, language },
-			{
+		const result = await compareDex({ dex: id, language }, (url) =>
+			read(url, true, {
 				"User-Agent": "qRub/0.8 (+https://github.com/FDZ3006/qRub)",
 				Accept: "application/json",
-			},
+			}),
 		);
 		if (cache)
 			await cache

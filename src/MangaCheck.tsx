@@ -1,15 +1,15 @@
 import { useState } from "react";
-import { entityMode, profile, run } from "./runtime.ts";
+import {
+	lookup,
+	langs,
+	stageReports,
+	prepare,
+	type Report,
+} from "./sourceChecks.ts";
+import { desktop, entityMode, localPreview, demo } from "./runtime.ts";
 import type { Book } from "./domain.ts";
-
-type Report = {
-	latest?: string;
-	latestUrl?: string;
-	cover?: string;
-	title?: string;
-	issue?: string;
-};
 type Props = {
+	onReport: (lang: string, data: Report) => void;
 	book: Book;
 	source: Book["sources"][number];
 	language: string;
@@ -18,6 +18,7 @@ type Props = {
 	generation: string;
 };
 export function MangaCheck({
+	onReport,
 	book,
 	source,
 	language,
@@ -32,44 +33,15 @@ export function MangaCheck({
 	const id = source.url.match(
 		/^https:\/\/(?:www\.)?mangadex\.org\/title\/([a-f0-9-]{36})(?:\/|$)/i,
 	)?.[1];
-	if (!entityMode || !id) return null;
+	if (demo || (!entityMode && !desktop && !localPreview) || !id) return null;
 	async function check() {
 		if (!id) return;
 		wait(true);
 		set(undefined);
 		say(t("Checking MangaDex…", "Memeriksa MangaDex…"));
 		try {
-			const res = await fetch("/mangadex", {
-				method: "POST",
-				redirect: "error",
-				cache: "no-store",
-				headers: {
-					"x-qrub-profile": profile,
-					"x-manga-id": id,
-					"x-manga-language": lang,
-				},
-				signal: AbortSignal.timeout(19000),
-			});
-			if (res.status === 429) {
-				say(
-					t(
-						"Check limit reached. Try later.",
-						"Batas pemeriksaan tercapai. Coba nanti.",
-					),
-				);
-				return;
-			}
-			if (res.status === 403) {
-				say(
-					t(
-						"Reload qRub to verify your session.",
-						"Muat ulang qRub untuk memverifikasi sesi.",
-					),
-				);
-				return;
-			}
-			const data: Report = await res.json();
-			if (!res.ok) throw Error(data.issue);
+			const data = await lookup(source.url, lang);
+			onReport(lang, data);
 			set(data);
 			say(
 				[
@@ -93,6 +65,20 @@ export function MangaCheck({
 						: e.message
 					: "";
 			const messages = new Map([
+				[
+					"rate",
+					t(
+						"Check limit reached. Try later.",
+						"Batas pemeriksaan tercapai. Coba nanti.",
+					),
+				],
+				[
+					"session",
+					t(
+						"Reload qRub to verify your session.",
+						"Muat ulang qRub untuk memverifikasi sesi.",
+					),
+				],
 				[
 					"blocked",
 					t(
@@ -144,34 +130,7 @@ export function MangaCheck({
 		if (!result) return;
 		wait(true);
 		try {
-			const row = {
-				id: book.id,
-				title: book.title,
-				url: source.url,
-				edition: source.edition,
-				links: [source.url],
-				anchors: [],
-				via: "web:updates:" + lang,
-				observed: new Date().toISOString(),
-				latest: result.latest,
-				latestUrl: result.latestUrl,
-				cover: result.cover,
-			};
-			await run(
-				{
-					op: "preview",
-					generation,
-					data: {
-						format: "qrub-1",
-						profile: "local",
-						books: [row],
-						inbox: [],
-						queue: [],
-					},
-				},
-				undefined,
-				true,
-			);
+			await stageReports(generation, [prepare({ book, source }, lang, result)]);
 			review();
 		} catch {
 			say(
@@ -198,16 +157,7 @@ export function MangaCheck({
 						say("");
 					}}
 				>
-					{Object.entries({
-						en: "English",
-						id: "Indonesia",
-						es: "Español",
-						"pt-br": "Português",
-						fr: "Français",
-						ja: "日本語",
-						ko: "한국어",
-						zh: "中文",
-					}).map(([value, label]) => (
+					{Object.entries(langs).map(([value, label]) => (
 						<option key={value} value={value}>
 							{label}
 						</option>
@@ -240,8 +190,8 @@ export function MangaCheck({
 				<small role="status">
 					{message ||
 						t(
-							"Send the public title ID and language to MangaDex through qRub.",
-							"Kirim ID judul publik dan bahasa ke MangaDex lewat qRub.",
+							"Check the public MangaDex ID and compare available translations.",
+							"Periksa ID publik MangaDex dan bandingkan terjemahan yang tersedia.",
 						)}
 				</small>
 			</div>
