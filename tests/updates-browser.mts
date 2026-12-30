@@ -229,7 +229,8 @@ try {
 	await click(web, "View library");
 	await click(web, "Updates");
 	await web.getByText("Latest Ch. 91", { exact: true }).waitFor();
-	await web.locator(".batchChecks summary").click();
+	await web.locator(".batchChecks > summary").click();
+	await web.locator(".chooseSources summary").click();
 	await web
 		.locator(".batchChecks")
 		.getByLabel(/Sea Glass/)
@@ -241,7 +242,7 @@ try {
 		.locator(".crossReport")
 		.filter({ hasText: "ID Ch. 95.5" })
 		.waitFor();
-	await web.locator(".batchChecks summary").click();
+	await web.locator(".batchChecks > summary").click();
 	assert.equal(thumbnails, 0);
 	await click(web, "Library");
 	await web.getByRole("button", { name: /Allow cover sources/ }).click();
@@ -250,6 +251,9 @@ try {
 	await Promise.all([web.waitForEvent("load"), click(web, "Apply changes")]);
 	await click(web, "Library");
 	await web.waitForSelector('img[src^="/dex-cover/"]');
+	await web.waitForFunction(
+		() => document.querySelector('img[src^="/dex-cover/"]')?.naturalWidth,
+	);
 	assert(thumbnails > 0);
 	await click(web, "Quick save");
 	await web.getByLabel("Title", { exact: true }).fill("River");
@@ -300,7 +304,8 @@ try {
 	await click(web, "Save");
 	await click(web, "Updates");
 	const batch = web.locator(".batchChecks");
-	await batch.locator("summary").click();
+	await batch.locator(":scope > summary").click();
+	await batch.locator(".chooseSources summary").click();
 	assert.equal(await batch.getByLabel(/Unsupported example/).count(), 0);
 	await batch.getByLabel("Preferred language").selectOption("id");
 	assert.equal(await batch.getByLabel(/River/).count(), 0);
@@ -310,41 +315,55 @@ try {
 	await click(web, "Check selected (3)");
 	await click(web, "Start checks");
 	await batch.getByText("Review results (1)").waitFor();
+	await ui.addInitScript(() => {
+		if (sessionStorage.getItem("deny") === "yes") {
+			chrome.permissions.contains = async () => false;
+			chrome.permissions.request = async () => false;
+		}
+	});
+	await ui.evaluate(() => sessionStorage.setItem("deny", "yes"));
 	await ui.reload();
 	await ui.evaluate(() => {
 		chrome.permissions.request = async () => false;
 	});
-	await ui.getByRole("button", { name: /Check reader.example/ }).click();
+	await click(ui, "Check selected sites");
 	await ui.locator("#message").filter({ hasText: /./ }).waitFor();
-	assert.equal(await batch.locator(".batchList p").count(), 1);
+	assert.equal(await batch.locator(":scope > .batchList p").count(), 1);
+	await ui.evaluate(() => sessionStorage.removeItem("deny"));
 	await ui.reload();
-	await ui.getByRole("button", { name: /Check reader.example/ }).click();
-	await batch.getByText("Review results (2)").waitFor();
-	await ui.reload();
-	await click(web, "Cancel checks");
-	await click(web, "Resume checks (1)");
-	await ui.reload();
-	const mgeko = ui.getByRole("button", { name: /Check www.mgeko.cc/ });
-	await mgeko.waitFor();
+	await ui.getByRole("button", { name: "Check selected sites" }).waitFor();
 	await ui.evaluate(() => {
 		chrome.permissions.contains = async () => false;
 	});
-	await mgeko.click();
+	await click(ui, "Check selected sites");
 	await ui.locator("#message").filter({ hasText: /./ }).waitFor();
-	assert.equal(await batch.locator(".batchList p").count(), 2);
+	assert.equal(await batch.locator(":scope > .batchList p").count(), 1);
 	await ui.reload();
-	await ui.getByRole("button", { name: /Check www.mgeko.cc/ }).click();
+	await click(ui, "Check selected sites");
+	await ui.getByText(/You can close this popup/).waitFor();
+	await ui.reload();
+	await batch.getByText("Review results (2)").waitFor();
+	await click(web, "Home");
+	await click(web, "Updates");
 	await batch.getByText("Review results (3)").waitFor();
 	await click(web, "Check selected (3)");
 	await click(web, "Start checks");
 	await batch.getByText("Review results (3)").waitFor();
 	assert.equal(await batch.locator(".companionQueue").count(), 0);
+	await click(web, "Review results (3)");
+	await web.getByText("Discard preview", { exact: true }).waitFor();
+	web.once("dialog", (d) => d.accept());
+	await click(web, "Discard preview");
+	await web
+		.getByText("Discard preview", { exact: true })
+		.waitFor({ state: "hidden" });
+	await web.keyboard.press("Escape");
 	await batch.getByLabel(/Sea Glass/).uncheck();
 	await batch.getByLabel(/Glass Moon 0/).uncheck();
 	await click(web, "Check selected (1)");
 	await click(web, "Start checks");
 	await batch.getByText("Review results (1)").waitFor();
-	assert.equal(await batch.locator(".batchList p").count(), 1);
+	assert.equal(await batch.locator(":scope > .batchList p").count(), 1);
 	assert.match(await river.innerText(), /Reading 7/);
 	console.log(
 		"Mixed direct and popup checks, language, cancellation, resume and cache passed",
@@ -395,6 +414,9 @@ try {
 			'dialog .summary .jacket[data-state="ready"] img[src^="/webtoon-cover/"]',
 		)
 		.waitFor();
+	await web.waitForFunction(
+		() => document.querySelector('img[src^="/webtoon-cover/"]')?.naturalWidth,
+	);
 	assert(requests > 0);
 	await web.keyboard.press("Escape");
 	await click(web, "Updates");
@@ -410,7 +432,8 @@ try {
 	// Invalidate outstanding requests before a different account can accept them.
 	await web.reload();
 	await click(web, "Updates");
-	await batch.locator("summary").click();
+	await batch.locator(":scope > summary").click();
+	await batch.locator(".chooseSources summary").click();
 	await batch.getByLabel(/River/).check();
 	await click(web, "Check selected (1)");
 	await click(web, "Start checks");

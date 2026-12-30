@@ -46,6 +46,7 @@ export async function read(url, json = false, headers) {
 	});
 	if (res.status >= 300 && res.status < 400) throw Error("redirect");
 	if (res.status === 404) throw Error("missing");
+	if (res.headers.get("cf-mitigated") === "challenge") throw Error("challenge");
 	if (res.status === 403) throw Error("blocked");
 	if (res.status === 429)
 		throw Object.assign(Error("rate"), {

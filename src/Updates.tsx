@@ -147,8 +147,8 @@ export function Updates({
 			<details>
 				<summary>
 					{t(
-						"Check for chapters with Companion",
-						"Periksa bab dengan Companion",
+						"Manual checks with Companion",
+						"Periksa bab secara manual dengan Companion",
 					)}
 				</summary>
 				<p>

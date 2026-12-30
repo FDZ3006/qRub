@@ -137,7 +137,8 @@ export async function updateInfo(tab) {
 		};
 }
 
-// An open popup pulls just one approved series at a time from the pinned document.
+// Keep the loop in the isolated world of the approved document. A fresh
+// worker can handle each lookup, without persisting library URLs or tokens.
 export async function exchangeChecks(tab, target, request) {
 	const [now] = await chrome.tabs.query({ active: true, currentWindow: true });
 	if (!betaTab(now) || now.id !== tab.id || target.origin !== origin)
@@ -158,25 +159,87 @@ export async function exchangeChecks(tab, target, request) {
 				return;
 			d.companionInstalled = version;
 			if (request.op === "peek" && !d.checkQueue) return;
-			const id = crypto.randomUUID();
-			return new Promise((resolve) => {
-				const timer = setTimeout(
-					() => finish(null),
-					request.op === "peek" ? 9500 : 10000,
-				);
-				function finish(value) {
-					clearTimeout(timer);
-					document.removeEventListener("qrub-check-reply", receive);
-					resolve(value);
+			function exchange(request) {
+				const id = crypto.randomUUID();
+				return new Promise((resolve) => {
+					const timer = setTimeout(
+						() => finish(null),
+						request.op === "peek" ? 9500 : 10000,
+					);
+					function finish(value) {
+						clearTimeout(timer);
+						document.removeEventListener("qrub-check-reply", receive);
+						resolve(value);
+					}
+					function receive(event) {
+						if (event.detail?.id === id) finish(event.detail.result);
+					}
+					document.addEventListener("qrub-check-reply", receive);
+					document.dispatchEvent(
+						new CustomEvent("qrub-check", { detail: { id, ticket, request } }),
+					);
+				});
+			}
+			if (request.op !== "drive") return exchange(request);
+			if (globalThis.qrubRun === request.job) return true;
+			const { job, language, sites } = request;
+			globalThis.qrubRun = job;
+			const current = () =>
+				globalThis.qrubRun === job &&
+				location.href === origin + "/" &&
+				d.qrub === ticket &&
+				d.profile === profile &&
+				d.checkQueue &&
+				!d.paused;
+			const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+			async function visible() {
+				while (current() && document.hidden) await sleep(500);
+				return current();
+			}
+			async function drive() {
+				let due = 0;
+				for (const site of sites) {
+					const meta = { job, language, origin: site.origin };
+					for (let i = 0; i < site.count; i++) {
+						if (due > Date.now()) await sleep(due - Date.now());
+						if (!(await visible())) return;
+						const next = await exchange({ ...meta, op: "next" });
+						if (!next?.nonce || !current() || document.hidden) return;
+						const { url, nonce } = next;
+						const response = await chrome.runtime.sendMessage({
+							op: "approvedLookup",
+							url,
+							language,
+							origin: site.origin,
+						});
+						due = Date.now() + 3100;
+						if (!(await visible())) return;
+						const data = response?.data ?? {
+							issue: response?.error || "network",
+						};
+						const reply = await exchange({
+							...meta,
+							op: "result",
+							url,
+							nonce,
+							data,
+						});
+						if (!reply) return;
+						if (!reply.more) break;
+					}
 				}
-				function receive(event) {
-					if (event.detail?.id === id) finish(event.detail.result);
-				}
-				document.addEventListener("qrub-check-reply", receive);
-				document.dispatchEvent(
-					new CustomEvent("qrub-check", { detail: { id, ticket, request } }),
-				);
-			});
+			}
+			drive()
+				.catch(() => {})
+				.finally(() => {
+					if (globalThis.qrubRun !== job) return;
+					delete globalThis.qrubRun;
+					if (currentDocument()) exchange({ op: "idle", job, language });
+				});
+			function currentDocument() {
+				return d.qrub === ticket && d.profile === profile && d.checkQueue;
+			}
+			return true;
 		},
 	});
 	return shot?.result;

@@ -13,6 +13,8 @@ type Job = {
 	rows: Map<string, Row[]>;
 	tokens: Map<string, string>;
 	expires: number;
+	running?: string;
+	failures: Map<string, { code: string; count: number }>;
 };
 function sites(job?: Job) {
 	const groups = new Map<string, number>();
@@ -27,7 +29,19 @@ function parse(raw: Report, origin: string): Result | undefined {
 	if (!raw || typeof raw !== "object") return;
 	if (raw.issue && raw.issue !== "unknown")
 		return {
-			error: ["rate", "blocked", "network", "timeout"].includes(raw.issue)
+			error: [
+				"rate",
+				"blocked",
+				"network",
+				"timeout",
+				"redirect",
+				"missing",
+				"limit",
+				"denied",
+				"dynamic",
+				"paused",
+				"challenge",
+			].includes(raw.issue)
 				? raw.issue
 				: "unavailable",
 		};
@@ -61,6 +75,7 @@ export function useCompanionChecks(
 	const cache = useRef(new Map<string, { until: number; data: Report }>());
 	const [waiting, set] = useState<ReturnType<typeof sites>>([]);
 	const [installed, version] = useState("");
+	const [running, markRunning] = useState("");
 	const [allowed, grant] = useState<string[]>();
 	const send = useRef(report);
 	send.current = report;
@@ -68,6 +83,7 @@ export function useCompanionChecks(
 		const rows = active.current?.rows;
 		active.current = undefined;
 		set([]);
+		markRunning("");
 		return rows ? [...rows.values()].flat() : [];
 	}, []);
 	function begin(rows: Row[], language: string) {
@@ -79,6 +95,7 @@ export function useCompanionChecks(
 			language,
 			rows: new Map(),
 			tokens: new Map(),
+			failures: new Map(),
 			expires: Date.now() + 3600000,
 		};
 		for (const r of rows) {
@@ -99,10 +116,17 @@ export function useCompanionChecks(
 		if (!waiting.length) return;
 		const root = document.documentElement;
 		root.dataset.checkQueue = "1";
+		const timer = window.setInterval(() => {
+			const job = active.current;
+			if (job && job.expires <= Date.now()) {
+				for (const row of stop()) send.current(row, { error: "expired" });
+			}
+		}, 5000);
 		return () => {
+			clearInterval(timer);
 			delete root.dataset.checkQueue;
 		};
-	}, [waiting.length]);
+	}, [waiting.length, stop]);
 	useEffect(() => {
 		const root = document.documentElement;
 		const detect = () => version(root.dataset.companionInstalled || "");
@@ -128,6 +152,16 @@ export function useCompanionChecks(
 				!document.hidden &&
 				!root.dataset.paused &&
 				navigator.onLine;
+			if (
+				job &&
+				msg?.ticket === job.ticket &&
+				msg.request?.job === job.id &&
+				msg.request.op === "idle"
+			) {
+				job.running = undefined;
+				markRunning("");
+				return;
+			}
 			if (!job || !valid()) return;
 			const reply = (result: unknown) =>
 				document.dispatchEvent(
@@ -143,7 +177,12 @@ export function useCompanionChecks(
 					return;
 				}
 				if (!valid()) return;
-				reply({ job: job.id, language: job.language, sites: sites(job) });
+				reply({
+					job: job.id,
+					language: job.language,
+					sites: sites(job),
+					running: job.running,
+				});
 				return;
 			}
 			if (req?.job !== job.id || req.language !== job.language) return;
@@ -169,6 +208,8 @@ export function useCompanionChecks(
 			if (req.op === "next") {
 				const nonce = crypto.randomUUID();
 				job.tokens.set(url, nonce);
+				job.running = req.origin;
+				markRunning(req.origin);
 				reply({ url, nonce });
 			} else if (
 				req.op === "result" &&
@@ -176,8 +217,7 @@ export function useCompanionChecks(
 				req.nonce &&
 				req.nonce === job.tokens.get(url)
 			) {
-				const result = parse(req.data, req.origin);
-				if (!result) return;
+				const result = parse(req.data, req.origin) ?? { error: "unavailable" };
 				if ("data" in result)
 					cache.current.set(job.language + url, {
 						data: result.data,
@@ -186,7 +226,26 @@ export function useCompanionChecks(
 				for (const row of job.rows.get(url) ?? []) send.current(row, result);
 				job.rows.delete(url);
 				job.tokens.delete(url);
-				if (!job.rows.size) active.current = undefined;
+				const prior = job.failures.get(req.origin);
+				if ("error" in result) {
+					const count = prior?.code === result.error ? prior.count + 1 : 1;
+					job.failures.set(req.origin, { count, code: result.error });
+					if (
+						count >= 3 ||
+						["rate", "blocked", "challenge", "denied"].includes(result.error)
+					) {
+						for (const [link, rows] of job.rows) {
+							if (new URL(link).origin !== req.origin) continue;
+							for (const row of rows) send.current(row, { error: "paused" });
+							job.rows.delete(link);
+							job.tokens.delete(link);
+						}
+					}
+				} else job.failures.delete(req.origin);
+				if (!job.rows.size) {
+					active.current = undefined;
+					markRunning("");
+				}
 				set(sites(job));
 				reply({ more: sites(job).some((s) => s.origin === req.origin) });
 			}
@@ -198,5 +257,5 @@ export function useCompanionChecks(
 			document.removeEventListener("qrub-check", exchange);
 		};
 	}, [generation]);
-	return { begin, stop, waiting, allowed, installed };
+	return { begin, stop, waiting, allowed, installed, running };
 }

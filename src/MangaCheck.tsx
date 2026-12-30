@@ -132,7 +132,18 @@ export function MangaCheck({
 					</button>
 				)}
 				<small role="status">
-                    {message && prior && <button type="button" onClick={()=>{showPrior(false);say("");review()}}>{t("Open pending review","Buka tinjauan tertunda")}</button>}
+					{message && prior && (
+						<button
+							type="button"
+							onClick={() => {
+								showPrior(false);
+								say("");
+								review();
+							}}
+						>
+							{t("Open pending review", "Buka tinjauan tertunda")}
+						</button>
+					)}
 					{message ||
 						t(
 							"Check the public MangaDex ID and compare available translations.",

@@ -10,7 +10,7 @@ import worker from "../dist/edge/worker.mjs";
 
 const origin = "https://preview.invalid";
 const hash = (s: string) => createHash("sha256").update(s).digest("base64url");
-export async function preview(port = 0) {
+export async function preview(port = 0, source = seed(4, 2)) {
 	const { privateKey, publicKey } = await generateKeyPair("RS256");
 	const key = await exportJWK(publicKey);
 	const codes = new Map<string, string>();
@@ -75,7 +75,7 @@ export async function preview(port = 0) {
 	DB.db
 		.prepare("INSERT INTO sessions VALUES(?,?,?,?)")
 		.run(hash(session), owner, Date.now(), Date.now());
-	const body = JSON.stringify({ action: "enable", source: seed(4, 2) });
+	const body = JSON.stringify({ action: "enable", source });
 	const response = await worker.fetch(
 		new Request(origin + "/entities", {
 			method: "POST",

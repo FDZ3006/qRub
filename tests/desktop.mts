@@ -283,7 +283,7 @@ try {
 		.fill("https://www.mgeko.cc/manga/river/");
 	await click("Save");
 	await click("Updates");
-	await p.locator(".batchChecks summary").click();
+	await p.locator(".batchChecks > summary").click();
 	await click("Check all");
 	await click("Start checks");
 	await p

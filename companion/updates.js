@@ -173,10 +173,24 @@ export function updates(serial, save) {
 				if (e.message === "rate")
 					await serial(async (s) => {
 						s.local.cooldown ??= {};
-						s.local.cooldown[source.origin] = Date.now() + hour;
+						const hint = e.retryAfter;
+						const until = /^\d+$/.test(hint)
+							? Date.now() + Number(hint) * 1000
+							: Date.parse(hint);
+						s.local.cooldown[source.origin] = Math.max(
+							Date.now() + hour,
+							Number.isFinite(until) ? until : 0,
+						);
 						await save(s);
 					});
-				return { issue: e.message };
+				return {
+					issue:
+						e.name === "TimeoutError"
+							? "timeout"
+							: e instanceof TypeError
+								? "network"
+								: e.message,
+				};
 			}
 		}
 		if (running && m.op === "check") throw Error("conflict");

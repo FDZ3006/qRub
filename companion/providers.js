@@ -116,6 +116,22 @@ export function parsePage(source, html) {
 	return pageResult(source, links, cover);
 }
 export async function lookup(source) {
-	if (!source.dex) return parsePage(source, await read(source.url));
+	if (!source.dex) {
+		const html = await read(source.url);
+		if (
+			/<title[^>]*>\s*Just a moment\.{3}|\/cdn-cgi\/challenge-platform\/[^"']*challenge-form/i.test(
+				html,
+			)
+		)
+			throw Error("challenge");
+		const report = parsePage(source, html);
+		if (
+			/^https:\/\/(?:www\.)?asurascans\.com$/.test(source.origin) &&
+			!report.latest &&
+			!report.cover
+		)
+			throw Error("dynamic");
+		return report;
+	}
 	return dexLookup(source);
 }

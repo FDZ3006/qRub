@@ -1,3 +1,5 @@
+import { betaTab } from "./beta.js";
+import { sourceFor } from "./providers.js";
 import { prune, updates } from "./updates.js";
 import { readCards } from "./cards.js";
 import { draft, mergeDraft, safeCandidate } from "./import.js";
@@ -482,6 +484,37 @@ function backup(s) {
 }
 const releases = updates(serial, save);
 async function run(m, sender) {
+	if (m?.op === "approvedLookup") {
+		check(
+			sender.id === chrome.runtime.id &&
+				sender.frameId === 0 &&
+				sender.tab &&
+				!sender.tab.incognito &&
+				betaTab({ url: sender.url }) &&
+				typeof m.url === "string" &&
+				typeof m.origin === "string",
+			"denied",
+		);
+		const source = sourceFor(m.url, m.language);
+		check(
+			source &&
+				!source.dex &&
+				source.origin === m.origin &&
+				(!/^(?:www\.)?mgeko\.cc$/.test(new URL(m.origin).hostname) ||
+					m.language === "en"),
+			"denied",
+		);
+		const data = await releases.command({
+			op: "checkWeb",
+			url: m.url,
+			language: m.language,
+		});
+		check(
+			await chrome.permissions.contains({ origins: [m.origin + "/*"] }),
+			"denied",
+		);
+		return data;
+	}
 	if (
 		[
 			"check",

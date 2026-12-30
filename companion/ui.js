@@ -1869,75 +1869,75 @@ async function batchPopup(box) {
 	const status = node(
 		box,
 		"small",
-		t(
-			"Keep this popup open. Reopen it to continue.",
-			"Biarkan popup terbuka. Buka kembali untuk melanjutkan.",
-		),
+		queue.running
+			? t(
+					"Checking in this tab. You can close the popup.",
+					"Sedang memeriksa di tab ini. Popup boleh ditutup.",
+				)
+			: t(
+					"Choose sites, then start once. Keep the qRub tab open.",
+					"Pilih situs lalu mulai sekali. Biarkan tab qRub terbuka.",
+				),
 	);
-	let checking = false;
-	for (const { origin, count } of groups) {
-		const control = button(
-			box,
-			(allowed.includes(origin)
-				? t("Check ", "Periksa ")
-				: t("Allow and check ", "Izinkan dan periksa ")) +
-				new URL(origin).hostname +
+	if (queue.running) return;
+	const controls = groups.map((site) => {
+		const label = node(box, "label");
+		const input = node(label, "input");
+		input.type = "checkbox";
+		input.checked = true;
+		label.append(
+			" " +
+				new URL(site.origin).hostname +
 				" (" +
-				count +
-				")",
-			async () => {
-				if (checking) return;
-				checking = true;
-				const meta = { job, language, origin };
-				try {
-					await permit({ origin });
-					while (box.isConnected) {
-						status.textContent =
-							t("Checking ", "Memeriksa ") + new URL(origin).hostname;
-						const last =
-							(await chrome.storage.local.get("state")).state?.lastLookup || 0;
-						const delay = last + 3100 - Date.now();
-						if (delay > 0)
-							await new Promise((resolve) =>
-								setTimeout(resolve, Math.min(delay, 3200)),
-							);
-						if (!box.isConnected) return;
-						const next = await exchange({ ...meta, op: "next" });
-						if (
-							!next?.nonce ||
-							sourceFor(next.url, language)?.origin !== origin ||
-							(origin.endsWith("mgeko.cc") && language !== "en")
-						)
-							throw Error("conflict");
-						const data = await send("checkWeb", { url: next.url, language });
-						if (
-							!box.isConnected ||
-							!(await chrome.permissions.contains({ origins: [origin + "/*"] }))
-						)
-							throw Error("denied");
-						const reply = await exchange({
-							...meta,
-							op: "result",
-							url: next.url,
-							nonce: next.nonce,
-							data,
-						});
-						if (!reply) throw Error("conflict");
-						if (!reply.more) control.remove();
-						if (data.issue === "rate") throw Error("rate");
-						if (!reply.more) break;
-					}
-					status.textContent = t(
-						"Results in Web. Check another site or review there.",
-						"Hasil di Web. Periksa situs lain atau tinjau di sana.",
-					);
-				} finally {
-					checking = false;
-				}
-			},
-			true,
+				site.count +
+				")" +
+				(allowed.includes(site.origin)
+					? ""
+					: " · " + t("Needs permission", "Perlu izin")),
 		);
-	}
+		return { site, input };
+	});
+	const start = button(
+		box,
+		t("Check selected sites", "Periksa situs pilihan"),
+		async () => {
+			const sites = controls.filter((c) => c.input.checked).map((c) => c.site);
+			if (!sites.length) return;
+			const origins = sites
+				.filter((s) => !allowed.includes(s.origin))
+				.map((s) => s.origin + "/*");
+			if (origins.length && !(await chrome.permissions.request({ origins })))
+				throw Error("denied");
+			for (const site of sites)
+				if (
+					!(await chrome.permissions.contains({
+						origins: [site.origin + "/*"],
+					}))
+				)
+					throw Error("denied");
+			const meta = { job, language };
+			if (
+				!(await exchange({
+					...meta,
+					op: "permissions",
+					allowed: sites.map((s) => s.origin),
+				})) ||
+				!(await exchange({ ...meta, op: "drive", sites }))
+			)
+				throw Error("conflict");
+			start.remove();
+			for (const { input } of controls) input.disabled = true;
+			status.textContent = t(
+				"Checking selected sites. You can close this popup.",
+				"Memeriksa situs pilihan. Popup boleh ditutup.",
+			);
+		},
+		true,
+	);
+	for (const { input } of controls)
+		input.onchange = () => {
+			start.disabled = !controls.some((c) => c.input.checked);
+		};
 }
 async function render(next = section) {
 	const prior = state?.mode;

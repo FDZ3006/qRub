@@ -35,6 +35,7 @@ export function CompanionImport({
 	refresh,
 	done,
 }: Props) {
+	const [readError, readFailed] = useState("");
 	const [saved, markSaved] = useState(false);
 	const [plan, set] = useState<Report>(),
 		[busy, wait] = useState(false),
@@ -47,7 +48,9 @@ export function CompanionImport({
 			.then((x) => {
 				if (live) set(x);
 			})
-			.catch((e) => {if(live) say(saveProblem(failureCode(e),t) ?? t("Cannot open review. Try reopening it.","Tinjauan gagal dibuka. Coba buka kembali."))});
+			.catch((e) => {
+				if (live) readFailed(failureCode(e));
+			});
 		return () => {
 			live = false;
 		};
@@ -204,7 +207,15 @@ export function CompanionImport({
 				)}
 				{books.length} {t("series", "seri")}
 			</small>
-			<p role="status">{message}</p>
+			<p role="status">
+				{readError
+					? (saveProblem(readError, t) ??
+						t(
+							"Cannot open review. Try reopening it.",
+							"Tinjauan gagal dibuka. Coba buka kembali.",
+						))
+					: message}
+			</p>
 			{plan &&
 				(!rows.length ? (
 					<>

@@ -58,6 +58,31 @@ export async function nativeRead(url: string, image = false) {
 }
 export function checkError(code: string, t: (a: string, b: string) => string) {
 	switch (code) {
+		case "expired":
+			return t(
+				"Queue expired. Retry missed checks.",
+				"Antrean kedaluwarsa. Coba ulang yang terlewat.",
+			);
+		case "paused":
+			return t(
+				"Site paused after errors. Not requested.",
+				"Situs dijeda setelah galat. Belum diperiksa.",
+			);
+		case "denied":
+			return t(
+				"Site permission unavailable. Open Companion.",
+				"Izin situs tidak tersedia. Buka Companion.",
+			);
+		case "challenge":
+			return t(
+				"Site requires browser verification. Check manually.",
+				"Situs meminta verifikasi browser. Periksa manual.",
+			);
+		case "dynamic":
+			return t(
+				"No readable chapter links. Check the series page.",
+				"Tautan bab tidak terbaca. Periksa halaman seri.",
+			);
 		case "tls":
 			return t(
 				"Secure connection failed. Check the system clock and network settings.",

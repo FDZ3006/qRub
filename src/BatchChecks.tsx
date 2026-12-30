@@ -88,14 +88,10 @@ export function BatchChecks({
 			{ row, lang, ...result },
 		]);
 	}
-	const { begin, stop, waiting, installed, allowed } = useCompanionChecks(
-		generation,
-		report,
-	);
+	const { begin, stop, waiting, installed, allowed, running } =
+		useCompanionChecks(generation, report);
 	const left = waiting.reduce((n, s) => n + s.count, 0);
 	const [total, totalChecks] = useState(0);
-	const [directCount, setDirectCount] = useState(0);
-	const [directLeft, markDirectLeft] = useState(0);
 	const [paused, hold] = useState<Row[]>([]);
 	useEffect(() => {
 		const abort = () => {
@@ -142,7 +138,21 @@ export function BatchChecks({
 		return row ? [{ ...item, row }] : [];
 	});
 	const unresolved = combined.filter((row) => current.has(sourceKey(row)));
-	const failure = visible.filter((x) => x.error);
+	const failure = visible.filter(
+		(x) => x.error && x.error !== "paused" && x.error !== "expired",
+	);
+	const skipped = unique(all).filter((r) => !supported(r));
+	const autoSites =
+		installed.localeCompare("0.9.5", "en", { numeric: true }) >= 0;
+	const deferredSites = visible.filter(
+		(x) => x.error === "paused" || x.error === "expired",
+	);
+	const problems = new Map<string, string>();
+	for (const x of failure)
+		if (x.error) problems.set(new URL(x.row.source.url).hostname, x.error);
+	const checking = !!left || busy;
+	const done = visible.length - deferredSites.length;
+	const noChapter = visible.filter((x) => x.data && !x.data.latest).length;
 	const ready = visible.filter(
 		(x): x is Item & { data: Report } => !!(x.data?.latest || x.data?.cover),
 	);
@@ -173,9 +183,13 @@ export function BatchChecks({
 		retry(false);
 		const local = targets.filter(direct);
 		hold([]);
-		totalChecks(targets.length);
-		setDirectCount(local.length);
-		markDirectLeft(local.length);
+		totalChecks(
+			targets.length +
+				(continuing
+					? visible.filter((x) => !keys.has(sourceKey(x.row))).length +
+						deferred.length
+					: 0),
+		);
 		begin(
 			targets.filter((r) => !direct(r)),
 			lang,
@@ -205,7 +219,6 @@ export function BatchChecks({
 				report,
 			});
 
-			markDirectLeft(result.remaining.length);
 			resume([...result.remaining, ...deferred]);
 			if (result.reason)
 				say(
@@ -251,7 +264,7 @@ export function BatchChecks({
 				{(busy || !!left) && !staging
 					? " · " + t("Checking…", "Memeriksa…")
 					: visible.length > 0
-						? " · " + visible.length + " " + t("checked", "diperiksa")
+						? " · " + done + " " + t("checked", "diperiksa")
 						: ""}
 			</summary>
 			<p>
@@ -286,11 +299,40 @@ export function BatchChecks({
 							: "Companion " +
 								installed +
 								" · " +
-								t(
-									"Approve each site in the popup.",
-									"Setujui tiap situs di popup.",
-								)}
+								(autoSites
+									? t(
+											"Start once in the popup, then keep this tab open.",
+											"Mulai sekali dari popup, lalu biarkan tab ini terbuka.",
+										)
+									: t(
+											"Approve each site in the popup and keep it open.",
+											"Setujui tiap situs dan biarkan popup terbuka.",
+										))}
 				</p>
+			)}
+			{!!skipped.length && (
+				<details>
+					<summary>
+						{t("Skipped", "Dilewati")} ({skipped.length})
+					</summary>
+					<div className="batchList">
+						{skipped.map((r) => (
+							<p key={sourceKey(r)}>
+								{r.book.title} · {new URL(r.source.url).hostname}
+								<small>
+									{companionRoute(r.source.url, "en")
+										? desktop
+											? t("Unavailable on Desktop", "Belum tersedia di Desktop")
+											: t("English only", "Hanya bahasa Inggris")
+										: t(
+												"Unsupported link. Check the public series URL.",
+												"Tautan belum didukung. Periksa URL publik seri.",
+											)}
+								</small>
+							</p>
+						))}
+					</div>
+				</details>
 			)}
 			<fieldset disabled={busy || !!left}>
 				<div className="row">
@@ -343,27 +385,33 @@ export function BatchChecks({
 						{t("Check selected", "Periksa pilihan")} ({selected.length})
 					</button>
 				</div>
-				<div className="batchList">
-					{filtered.map((r) => (
-						<label key={sourceKey(r)}>
-							<input
-								type="checkbox"
-								checked={selected.includes(sourceKey(r))}
-								onChange={(e) =>
-									select(
-										e.target.checked
-											? [...selected, sourceKey(r)]
-											: selected.filter((k) => k !== sourceKey(r)),
-									)
-								}
-							/>
-							{r.book.title} ·{" "}
-							{Array.from(
-								new Set([new URL(r.source.url).hostname, r.source.edition]),
-							).join(" · ")}
-						</label>
-					))}
-				</div>
+				<details className="chooseSources">
+					<summary>
+						{t("Choose individual sources", "Pilih sumber satu per satu")} (
+						{filtered.length})
+					</summary>
+					<div className="batchList">
+						{filtered.map((r) => (
+							<label key={sourceKey(r)}>
+								<input
+									type="checkbox"
+									checked={selected.includes(sourceKey(r))}
+									onChange={(e) =>
+										select(
+											e.target.checked
+												? [...selected, sourceKey(r)]
+												: selected.filter((k) => k !== sourceKey(r)),
+										)
+									}
+								/>
+								{r.book.title} ·{" "}
+								{Array.from(
+									new Set([new URL(r.source.url).hostname, r.source.edition]),
+								).join(" · ")}
+							</label>
+						))}
+					</div>
+				</details>
 				{pending.length > 0 && (
 					<div className="row">
 						<small>
@@ -412,40 +460,35 @@ export function BatchChecks({
 						{t("Open pending review", "Buka tinjauan tertunda")}
 					</button>
 				)}
-				{(left > 0 || (progress && total > progress.total)) && (
-					<strong>
-						{Math.max(
-							0,
-							total -
-								left -
-								(progress
-									? progress.total - progress.completed
-									: busy
-										? directCount
-										: directLeft),
-						)}
-						/{total} · {t("Combined", "Gabungan")}
-					</strong>
-				)}
-				{progress && (
+				{total > 0 && (
 					<div className="checkProgress">
 						<progress
-							max={progress.total}
-							value={progress.completed}
+							max={total}
+							value={done}
 							aria-label={t("Checks completed", "Selesai")}
 						/>
 						<strong>
-							{progress.completed}/{progress.total} · ~{progress.seconds}{" "}
-							{t("s left", "dtk lagi")}
+							{done}/{total} · {t("Checked", "Diperiksa")} ·{" "}
+							{done - failure.length - noChapter}{" "}
+							{t("with chapters", "dengan bab")} · {noChapter}{" "}
+							{t("without a chapter", "tanpa bab")}
 						</strong>
-						<span>
-							{progress.reason === "rate"
-								? t(
-										"Waiting for rate limit reset…",
-										"Menunggu batas permintaan direset…",
-									)
-								: progress.title}
-						</span>
+						{progress && (
+							<span>
+								{progress.reason === "rate"
+									? t(
+											"Waiting for rate limit reset…",
+											"Menunggu batas permintaan direset…",
+										)
+									: progress.title}
+								{total === progress.total && " · ~" + progress.seconds + " s"}
+							</span>
+						)}
+						{Array.from(problems, ([host, code]) => (
+							<span key={host}>
+								{host} · {checkError(code, t)}
+							</span>
+						))}
 					</div>
 				)}
 			</div>
@@ -453,31 +496,44 @@ export function BatchChecks({
 				<div className="companionQueue" role="status">
 					<strong>
 						Companion ·{" "}
-						{t(
-							"Open the popup on this tab to start or continue",
-							"Buka popup di sini untuk mulai atau lanjut",
-						)}
+						{running && autoSites
+							? t(
+									"Running in this tab. You can close the popup.",
+									"Berjalan di tab ini. Popup boleh ditutup.",
+								)
+							: t(
+									"Open the popup on this tab to start or continue",
+									"Buka popup di sini untuk mulai atau lanjut",
+								)}
 					</strong>
 					{waiting.map((s) => (
 						<div key={s.origin}>
 							{new URL(s.origin).hostname} · {s.count} ·{" "}
-							{!allowed
-								? t(
-										"Open Companion to check access",
-										"Buka Companion untuk memeriksa izin",
-									)
-								: allowed.includes(s.origin)
-									? t("Ready", "Siap")
-									: t("Site permission needed", "Perlu izin situs")}
+							{running === s.origin
+								? t("Checking…", "Memeriksa…")
+								: !allowed
+									? t("Waiting for Companion", "Menunggu Companion")
+									: allowed.includes(s.origin)
+										? t("Ready", "Siap")
+										: t("Awaiting approval", "Menunggu izin")}
 						</div>
 					))}
-					<small>
-						{t(
-							"Keep the popup open. Cancel to pause. Resume checks starts a fresh queue for any unfinished sites.",
-							"Biarkan popup terbuka. Batalkan untuk menjeda. Lanjutkan pemeriksaan untuk situs yang belum selesai.",
-						)}
-					</small>
 				</div>
+			)}
+			{!!deferredSites.length && (
+				<button
+					type="button"
+					disabled={checking}
+					onClick={() =>
+						request(
+							deferredSites.map((x) => x.row),
+							true,
+						)
+					}
+				>
+					{t("Resume paused sites", "Lanjutkan situs dijeda")} (
+					{deferredSites.length})
+				</button>
 			)}
 			{!busy && !left && unresolved.length > 0 && (
 				<button type="button" onClick={() => start(unresolved, true)}>
@@ -492,8 +548,8 @@ export function BatchChecks({
 			{!!visible.length && (
 				<>
 					<div className="row">
-						{visible.length} {t("results", "hasil")} · {failure.length}{" "}
-						{t("failed or paused", "gagal atau ditunda")}
+						{done} {t("results", "hasil")} · {failure.length}{" "}
+						{t("failed", "gagal")}
 						{!!failure.length && (
 							<button
 								type="button"
@@ -521,6 +577,22 @@ export function BatchChecks({
 							{Math.min(200, proposals.length)})
 						</button>
 					</div>
+					{checking && !staging && (
+						<small>
+							{t(
+								"Cancel checks to review completed results now.",
+								"Batalkan pemeriksaan untuk meninjau hasil yang sudah ada.",
+							)}
+						</small>
+					)}
+					{!ready.length && !checking && (
+						<small>
+							{t(
+								"No new chapter or cover to review.",
+								"Tidak ada bab atau sampul untuk ditinjau.",
+							)}
+						</small>
+					)}
 					{ready.length !== Math.min(200, proposals.length) && (
 						<small>
 							{t(
