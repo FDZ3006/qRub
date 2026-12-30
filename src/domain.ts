@@ -264,8 +264,56 @@ export function shelf(b: Book) {
 			? ""
 			: shelves[g === 0 ? 0 : g <= 10 ? 1 : g <= 49 ? 2 : g <= 99 ? 3 : 4];
 }
+function adjacent(b: Book, forward: boolean) {
+	const source = target(b);
+	if (
+		!reliable(b) ||
+		!source ||
+		!b.scope ||
+		b.scope !== source.edition ||
+		b.stale ||
+		numeric(b.position) === null
+	)
+		return null;
+	const values = new Set<string>();
+	for (const e of b.evidence ?? []) {
+		if (
+			e.source !== source.id ||
+			e.seriesUrl !== source.url ||
+			e.edition !== b.scope ||
+			!e.read ||
+			!e.next
+		)
+			continue;
+		const language = e.via.match(/^(?:web:)?updates:([a-z-]+)$/)?.[1];
+		if (language && !b.scope.endsWith(" · " + language)) continue;
+		if (
+			(forward ? e.read : e.next) !== b.position ||
+			numeric(e.read) === null ||
+			numeric(e.next) === null ||
+			Number(e.next) <= Number(e.read)
+		)
+			continue;
+		if (
+			b.latest &&
+			(b.latestScope !== b.scope ||
+				numeric(b.latest) === null ||
+				Number(e.next) > Number(b.latest))
+		)
+			return null;
+		values.add(forward ? e.next : e.read);
+	}
+	return values.size === 1 ? [...values][0] : null;
+}
 // Stepping back is a correction, including from caught up. Do not infer an edition.
 export function previousStep(b: Book) {
+	const prior = adjacent(b, false);
+	if (
+		prior?.includes(".") ||
+		b.position?.includes(".") ||
+		b.latest?.includes(".")
+	)
+		return prior;
 	const source = target(b);
 	return reliable(b) &&
 		b.scope &&
@@ -277,6 +325,13 @@ export function previousStep(b: Book) {
 }
 export function step(b: Book) {
 	if (selectedEvidence(b)?.status === "Up to Date" && !b.latest) return null;
+	const next = adjacent(b, true);
+	if (
+		next?.includes(".") ||
+		b.position?.includes(".") ||
+		b.latest?.includes(".")
+	)
+		return next;
 	const source = target(b);
 	const compatible =
 		!b.sources.length || (source && source.edition === b.scope);

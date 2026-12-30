@@ -136,3 +136,48 @@ export async function updateInfo(tab) {
 			notes: origin + "/#companion",
 		};
 }
+
+// An open popup pulls just one approved series at a time from the pinned document.
+export async function exchangeChecks(tab, target, request) {
+	const [now] = await chrome.tabs.query({ active: true, currentWindow: true });
+	if (!betaTab(now) || now.id !== tab.id || target.origin !== origin)
+		throw Error("conflict");
+	const [shot] = await chrome.scripting.executeScript({
+		target: { tabId: tab.id, documentIds: [target.documentId] },
+		args: [target, request, chrome.runtime.getManifest().version],
+		func: ({ origin, ticket, profile }, request, version) => {
+			const d = document.documentElement.dataset;
+			if (
+				location.href !== origin + "/" ||
+				!ticket ||
+				d.qrub !== ticket ||
+				d.profile !== profile ||
+				document.hidden ||
+				d.paused
+			)
+				return;
+			d.companionInstalled = version;
+			if (request.op === "peek" && !d.checkQueue) return;
+			const id = crypto.randomUUID();
+			return new Promise((resolve) => {
+				const timer = setTimeout(
+					() => finish(null),
+					request.op === "peek" ? 9500 : 10000,
+				);
+				function finish(value) {
+					clearTimeout(timer);
+					document.removeEventListener("qrub-check-reply", receive);
+					resolve(value);
+				}
+				function receive(event) {
+					if (event.detail?.id === id) finish(event.detail.result);
+				}
+				document.addEventListener("qrub-check-reply", receive);
+				document.dispatchEvent(
+					new CustomEvent("qrub-check", { detail: { id, ticket, request } }),
+				);
+			});
+		},
+	});
+	return shot?.result;
+}

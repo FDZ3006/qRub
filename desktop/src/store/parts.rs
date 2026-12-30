@@ -86,15 +86,27 @@ impl Store {
         let mut doc: Value = serde_json::from_str(&raw).map_err(|_| BAD)?;
         drop(raw);
         doc["revision"] = (revision + 1).into();
-        self.apply(doc, true)
+        self.apply(doc, true, None)
     }
     pub fn patch(&self, body: &str) -> Result<()> {
         header(body)?;
-        self.apply(serde_json::from_str(body).map_err(|_| BAD)?, false)
+        self.apply(serde_json::from_str(body).map_err(|_| BAD)?, false, None)
     }
-    fn apply(&self, mut doc: Value, migration: bool) -> Result<()> {
+    pub fn import_library(&self, body: &str, replace: bool) -> Result<()> {
+        header(body)?;
+        self.apply(
+            serde_json::from_str(body).map_err(|_| BAD)?,
+            false,
+            Some(replace),
+        )
+    }
+    fn apply(&self, mut doc: Value, migration: bool, import: Option<bool>) -> Result<()> {
         let next = header(&doc.to_string())?;
         let mut db = self.connect()?;
+        #[cfg(test)]
+        if import.is_some() && std::env::var("QRUB_IMPORT_FAILURE").as_deref() == Ok("full") {
+            db.execute_batch("PRAGMA max_page_count=2").unwrap();
+        }
         // The first edit after a validated Alpha read must have a recovery point.
         if schema(&db)? == 1 {
             let old = read(&db, &self.id)?;
@@ -109,11 +121,38 @@ impl Store {
             return Err(STALE);
         }
         let old = read(&tx, &self.id)?;
+        // Verify the exact pre-import document under the same write reservation.
+        if import.is_some() {
+            if old.is_empty()
+                || schema(&tx)? != 2
+                || self.snapshot(header(&old)?.revision)? != assemble(&tx, &self.id, false)?
+            {
+                return Err(STALE);
+            }
+            for kind in ["books", "history"] {
+                if doc["state"][kind]
+                    .as_array()
+                    .ok_or(BAD)?
+                    .iter()
+                    .any(|v| !v.is_object())
+                {
+                    return Err(BAD);
+                }
+            }
+            if doc["files"]
+                .as_object()
+                .ok_or(BAD)?
+                .values()
+                .any(|v| v.as_str().is_none_or(str::is_empty))
+            {
+                return Err(BAD);
+            }
+        }
         let rev = if old.is_empty() {
             0
         } else {
             let h = header(&old)?;
-            if h.state.generation != next.state.generation {
+            if (h.state.generation != next.state.generation) != (import == Some(true)) {
                 return Err(STALE);
             }
             h.revision
@@ -205,6 +244,10 @@ impl Store {
             params![next.revision as i64, text, hash(&text)],
         )
         .map_err(|_| IO)?;
+        #[cfg(test)]
+        if import.is_some() && std::env::var("QRUB_IMPORT_FAILURE").as_deref() == Ok("exit") {
+            std::process::exit(73);
+        }
         tx.commit().map_err(|_| IO)
     }
 }

@@ -1,4 +1,4 @@
-import { mergeProgress, progressChanges } from "./sync/progress.ts";
+import { applyImport, planImport } from "./sync/merge.ts";
 import { entities } from "./sync/client.ts";
 import { account, type Snapshot } from "./cloud.ts";
 import {
@@ -30,8 +30,15 @@ export function browserStore(
 	canQueue = () => false,
 	access = browserAccess,
 	fork?: (data: Library, backupRevision?: number) => Promise<void>,
+	commitImport?: (
+		data: Library,
+		replace: boolean,
+		key: string,
+	) => Promise<void>,
 ) {
-	let preview: { token: string; expires: number; data: Library } | undefined;
+	let preview:
+		| { generation: string; token: string; expires: number; data: Library }
+		| undefined;
 	const sync = subject && entityMode ? entities(subject, lock) : undefined;
 	const legacy = subject ? account(subject, lock) : undefined;
 	const cloud = sync ?? legacy;
@@ -127,7 +134,7 @@ export function browserStore(
 			fork &&
 			local &&
 			(raw ||
-				msg?.action === "merge-progress" ||
+				msg?.action === "import-desktop" ||
 				(msg?.action === "export" && msg.value === "portable"))
 		) {
 			for (const id of Object.keys(local.files))
@@ -316,6 +323,7 @@ export function browserStore(
 			preview = undefined;
 			const incoming = await restore(raw, data);
 			preview = {
+				generation: s.generation,
 				data: incoming,
 				expires: Date.now() + 120000,
 				token: crypto.randomUUID(),
@@ -324,13 +332,13 @@ export function browserStore(
 			return {
 				token: preview.token,
 				current: ids.size,
+				currentImages: Object.keys(data.files).length,
+				currentHistory: s.history.length,
 				incoming: incoming.state.books.length,
 				overlap: incoming.state.books.filter((b) => ids.has(b.id)).length,
 				images: Object.keys(incoming.files).length,
-				changes:
-					fork && !review.pending()
-						? progressChanges(s, incoming.state)
-						: undefined,
+				mergePlan:
+					fork && !review.pending() ? planImport(data, incoming) : undefined,
 			};
 		}
 		if (intake) {
@@ -349,27 +357,41 @@ export function browserStore(
 			Object.assign(data, { state: initial(), files: {}, meta: {} });
 			preview = undefined;
 			result = {};
-		} else if (msg.action === "merge-progress") {
+		} else if (msg.action === "import-desktop") {
 			check(
 				fork &&
 					preview &&
 					!review.pending() &&
 					msg.generation === s.generation &&
+					preview.generation === s.generation &&
 					preview.data.revision === data.revision &&
 					preview.token === msg.token &&
 					msg.confirm === true &&
 					Date.now() < preview.expires,
 				"conflict",
 			);
-			mergeProgress(s, preview.data.state, msg.ids);
-			validate(s);
-			check(size(JSON.stringify(s)) <= 48e6, "limit");
-			await fork({ ...data, meta: {} }, data.revision);
+			const mode = msg.mode;
+			check(
+				commitImport &&
+					["merge", "progress", "copy", "overwrite"].includes(String(mode)),
+				"conflict",
+			);
+			if (mode === "overwrite") {
+				check(msg.phrase === "REPLACE", "conflict");
+				await commitImport(preview.data, true, key);
+			} else {
+				applyImport(data, preview.data, msg.ids, mode === "progress");
+				validate(s);
+				check(size(JSON.stringify(s)) <= 48e6, "limit");
+				if (mode === "copy") await fork({ ...data, meta: {} }, data.revision);
+				else await commitImport(data, false, key);
+			}
 			preview = undefined;
 			return {};
 		} else if (msg.action === "replace") {
 			check(
 				preview &&
+					preview.generation === s.generation &&
 					preview.data.revision === data.revision &&
 					preview.token === msg.token &&
 					msg.confirm === true &&

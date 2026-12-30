@@ -21,6 +21,8 @@ enum Request {
     Index,
     Asset { id: String },
     Patch { body: String },
+    ImportLibrary { body: String },
+    ReplaceLibrary { body: String },
     Save { body: String },
     Create { id: String, body: String },
     Select { id: String },
@@ -80,6 +82,8 @@ async fn desktop(
         Request::Index => return Ok(Value::String(store.document(true)?)),
         Request::Asset { id } => return Ok(Value::String(store.asset(&id)?)),
         Request::Patch { body } => store.patch(&body)?,
+        Request::ImportLibrary { body } => store.import_library(&body, false)?,
+        Request::ReplaceLibrary { body } => store.import_library(&body, true)?,
         Request::Load => return Ok(Value::String(store.load()?)),
         Request::Save { body } => store.save(&body)?,
         Request::Create { id, body } => {

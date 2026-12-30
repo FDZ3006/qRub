@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { checkQueue, retryDelay, type Progress } from "./checkQueue.ts";
+import { useCompanionChecks } from "./useCompanionChecks.ts";
 import { desktop, profile } from "./runtime.ts";
 import {
 	dexId,
+	companionRoute,
 	cachedReport,
 	checkKey,
 	checkError,
@@ -71,27 +73,73 @@ export function BatchChecks({
 	const ref = useRef<AbortController | null>(null);
 	const [remaining, resume] = useState<Row[]>([]);
 	const [progress, display] = useState<Progress>();
-	const [finished, finish] = useState(0);
+
+	const unique = (list: Row[]) =>
+		Array.from(new Map(list.map((r) => [sourceKey(r), r])).values());
+	const direct = (r: Row) => eligible(r.source.url, lang);
+	const supported = (r: Row) =>
+		direct(r) || (!desktop && !!companionRoute(r.source.url, lang));
+	function report(row: Row, result: { data: Report } | { error: string }) {
+		if ("data" in result) record(row, lang, result.data);
+		set((prev) => [
+			...prev.filter((i) => sourceKey(i.row) !== sourceKey(row)),
+			{ row, lang, ...result },
+		]);
+	}
+	const { begin, stop, waiting, installed, allowed } = useCompanionChecks(
+		generation,
+		report,
+	);
+	const left = waiting.reduce((n, s) => n + s.count, 0);
+	const [total, totalChecks] = useState(0);
+	const [directCount, setDirectCount] = useState(0);
+	const [directLeft, markDirectLeft] = useState(0);
+	const [paused, hold] = useState<Row[]>([]);
 	useEffect(() => {
-		const abort = () => ref.current?.abort();
+		const abort = () => {
+			ref.current?.abort();
+			const rows = stop();
+			if (rows.length) hold((prev) => [...prev, ...rows]);
+		};
 		const events = ["qrub-locked", "qrub-signout", "offline", "pagehide"];
 		for (const event of events) window.addEventListener(event, abort);
 		return () => {
 			abort();
 			for (const event of events) window.removeEventListener(event, abort);
 		};
-	}, []);
-	const unique = (list: Row[]) =>
-		Array.from(new Map(list.map((r) => [sourceKey(r), r])).values());
-	const supported = (r: Row) => eligible(r.source.url, lang);
+	}, [stop]);
+	const combined = [...remaining, ...paused];
+	function cancel() {
+		ref.current?.abort();
+		const stopRows = stop();
+		hold((prev) => [...prev, ...stopRows]);
+	}
+
 	const available = unique(all).filter(supported);
+	const routes = pending.length ? pending : available;
+	const automatic = routes.filter(direct).length;
+	const groups = new Map<string, number>();
+	for (const r of routes)
+		if (!direct(r)) {
+			const host = new URL(r.source.url).hostname;
+			groups.set(host, (groups.get(host) ?? 0) + 1);
+		}
+	const wrongLanguage =
+		lang === "en"
+			? 0
+			: unique(all).filter(
+					(r) =>
+						!supported(r) &&
+						/^https:\/\/(?:www\.)?mgeko\.cc\//.test(r.source.url) &&
+						companionRoute(r.source.url, "en"),
+				).length;
 	const filtered = unique(shown).filter(supported);
 	const current = new Map(available.map((row) => [sourceKey(row), row]));
 	const visible = items.flatMap((item) => {
 		const row = current.get(sourceKey(item.row));
 		return row ? [{ ...item, row }] : [];
 	});
-	const unresolved = remaining.filter((row) => current.has(sourceKey(row)));
+	const unresolved = combined.filter((row) => current.has(sourceKey(row)));
 	const failure = visible.filter((x) => x.error);
 	const ready = visible.filter(
 		(x): x is Item & { data: Report } => !!(x.data?.latest || x.data?.cover),
@@ -100,29 +148,44 @@ export function BatchChecks({
 	const proposals = ready.filter(
 		({ row }) => !seen.has(row.book.id) && seen.add(row.book.id),
 	);
-	function request(list: Row[]) {
+	const [retrying, retry] = useState(false);
+	function request(list: Row[], failed = false) {
+		retry(failed);
 		plan(list);
 		say("");
 	}
-	async function start(list = pending) {
+	async function start(list = pending, continuing = retrying) {
 		if (ref.current || busy) return;
 		const controller = new AbortController();
 		ref.current = controller;
 		const owner = profile;
-		const targets = list.filter((r) => current.has(sourceKey(r)));
+		const targets = list.flatMap((r) => current.get(sourceKey(r)) ?? []);
 		const keys = new Set(targets.map(sourceKey));
-		const deferred = unresolved.filter((row) => !keys.has(sourceKey(row)));
-		const completed = new Map(
-			visible.map((item) => [sourceKey(item.row), item]),
+		const deferred = continuing
+			? unresolved.filter((row) => !keys.has(sourceKey(row)))
+			: [];
+		// Keep completed results on resume or retry. A fresh selection has its own review.
+		set((old) =>
+			continuing ? old.filter((x) => !keys.has(sourceKey(x.row))) : [],
+		);
+		retry(false);
+		const local = targets.filter(direct);
+		hold([]);
+		totalChecks(targets.length);
+		setDirectCount(local.length);
+		markDirectLeft(local.length);
+		begin(
+			targets.filter((r) => !direct(r)),
+			lang,
 		);
 		retain();
 		wait(true);
 		say("");
 		plan([]);
 		resume([]);
-		finish(0);
+
 		try {
-			const result = await checkQueue<Row, Report>(targets, {
+			const result = await checkQueue<Row, Report>(local, {
 				signal: controller.signal,
 				valid: () =>
 					profile === owner && !document.documentElement.dataset.paused,
@@ -137,13 +200,10 @@ export function BatchChecks({
 				limits: limits.current,
 				cooldown: (data) => (data.retryAfter ? retryDelay(data.retryAfter) : 0),
 				progress: display,
-				report: (row, report) => {
-					if ("data" in report) record(row, lang, report.data);
-					completed.set(sourceKey(row), { row, lang, ...report });
-					set([...completed.values()]);
-				},
+				report,
 			});
-			finish(targets.length - result.remaining.length);
+
+			markDirectLeft(result.remaining.length);
 			resume([...result.remaining, ...deferred]);
 			if (result.reason)
 				say(
@@ -188,36 +248,59 @@ export function BatchChecks({
 			<summary>
 				{t("Check sources", "Periksa sumber")} · {available.length} /{" "}
 				{unique(all).length}
-				{busy && !staging
+				{(busy || !!left) && !staging
 					? " · " + t("Checking…", "Memeriksa…")
-					: finished > 0
-						? " · " + finished + " " + t("checked", "diperiksa")
+					: visible.length > 0
+						? " · " + visible.length + " " + t("checked", "diperiksa")
 						: ""}
 			</summary>
 			<p>
-				{desktop
-					? t(
-							"MangaDex, Mgeko (EN), Ikiru and Flame Comics. Other sites need Companion.",
-							"MangaDex, Mgeko (EN), Ikiru dan Flame Comics. Situs lain perlu Companion.",
-						)
-					: t(
-							"Check MangaDex here. For other sites, use Companion.",
-							"Periksa MangaDex di sini. Gunakan Companion untuk situs lain.",
-						)}{" "}
-				{unique(all).length - available.length}{" "}
-				{t(
-					"unsupported for this language or platform",
-					"tidak didukung untuk bahasa atau platform ini",
+				{pending.length > 0 && t("Selected routes · ", "Jalur pilihan · ")}
+				{t("Direct", "Langsung")} · {automatic}{" "}
+				{desktop ? "(MangaDex, Mgeko EN, Ikiru, Flame Comics)" : "(MangaDex)"}
+				{groups.size > 0 && (
+					<>
+						{" "}
+						· Companion · {routes.length - automatic} (
+						{Array.from(groups, ([k, n]) => k + " × " + n).join(", ")})
+					</>
 				)}
-				.
+				<br />
+				{unique(all).length - available.length - wrongLanguage}{" "}
+				{t("unsupported links or sites", "tautan atau situs belum didukung")}
+				{wrongLanguage > 0 &&
+					" · " + wrongLanguage + " Mgeko " + t("(EN only)", "(hanya EN)")}
 			</p>
-			<fieldset disabled={busy}>
+			{groups.size > 0 && (
+				<p>
+					{!installed
+						? t(
+								"Open Companion 0.9.4+ on this tab to connect, or install it from Settings. Direct checks work without it.",
+								"Buka Companion 0.9.4+ di tab ini atau pasang dari Pengaturan. Pemeriksaan langsung tetap berjalan tanpa ekstensi.",
+							)
+						: installed.localeCompare("0.9.4", "en", { numeric: true }) < 0
+							? t(
+									"Update Companion in Settings. Direct checks still work.",
+									"Perbarui Companion di Pengaturan. Pemeriksaan langsung tetap berjalan.",
+								)
+							: "Companion " +
+								installed +
+								" · " +
+								t(
+									"Approve each site in the popup.",
+									"Setujui tiap situs di popup.",
+								)}
+				</p>
+			)}
+			<fieldset disabled={busy || !!left}>
 				<div className="row">
 					<select
 						aria-label={t("Preferred language", "Bahasa utama")}
 						value={lang}
 						onChange={(e) => {
 							choose(e.target.value);
+							hold([]);
+							totalChecks(0);
 							try {
 								localStorage.setItem(preference, e.target.value);
 							} catch {}
@@ -225,7 +308,7 @@ export function BatchChecks({
 							select([]);
 							set([]);
 							resume([]);
-							finish(0);
+
 							say("");
 						}}
 					>
@@ -304,11 +387,34 @@ export function BatchChecks({
 						<button type="button" className="primary" onClick={() => start()}>
 							{t("Start checks", "Mulai periksa")}
 						</button>
+						{automatic > 0 && groups.size > 0 && (
+							<button
+								type="button"
+								onClick={() => start(pending.filter(direct))}
+							>
+								{t("Direct only", "Langsung saja")} ({automatic})
+							</button>
+						)}
 					</div>
 				)}
 			</fieldset>
 			<div role="status">
 				{message}
+				{(left > 0 || (progress && total > progress.total)) && (
+					<strong>
+						{Math.max(
+							0,
+							total -
+								left -
+								(progress
+									? progress.total - progress.completed
+									: busy
+										? directCount
+										: directLeft),
+						)}
+						/{total} · {t("Combined", "Gabungan")}
+					</strong>
+				)}
 				{progress && (
 					<div className="checkProgress">
 						<progress
@@ -331,13 +437,43 @@ export function BatchChecks({
 					</div>
 				)}
 			</div>
-			{!busy && unresolved.length > 0 && (
-				<button type="button" onClick={() => start(unresolved)}>
+			{!!left && (
+				<div className="companionQueue" role="status">
+					<strong>
+						Companion ·{" "}
+						{t(
+							"Open the popup on this tab to start or continue",
+							"Buka popup di sini untuk mulai atau lanjut",
+						)}
+					</strong>
+					{waiting.map((s) => (
+						<div key={s.origin}>
+							{new URL(s.origin).hostname} · {s.count} ·{" "}
+							{!allowed
+								? t(
+										"Open Companion to check access",
+										"Buka Companion untuk memeriksa izin",
+									)
+								: allowed.includes(s.origin)
+									? t("Ready", "Siap")
+									: t("Site permission needed", "Perlu izin situs")}
+						</div>
+					))}
+					<small>
+						{t(
+							"Keep the popup open. Cancel to pause. Resume checks starts a fresh queue for any unfinished sites.",
+							"Biarkan popup terbuka. Batalkan untuk menjeda. Lanjutkan pemeriksaan untuk situs yang belum selesai.",
+						)}
+					</small>
+				</div>
+			)}
+			{!busy && !left && unresolved.length > 0 && (
+				<button type="button" onClick={() => start(unresolved, true)}>
 					{t("Resume checks", "Lanjutkan pemeriksaan")} ({unresolved.length})
 				</button>
 			)}
-			{busy && !staging && (
-				<button type="button" onClick={() => ref.current?.abort()}>
+			{(busy || !!left) && !staging && (
+				<button type="button" onClick={cancel}>
 					{t("Cancel checks", "Batalkan pemeriksaan")}
 				</button>
 			)}
@@ -349,8 +485,13 @@ export function BatchChecks({
 						{!!failure.length && (
 							<button
 								type="button"
-								disabled={busy}
-								onClick={() => request(failure.map((x) => x.row))}
+								disabled={busy || !!left}
+								onClick={() =>
+									request(
+										failure.map((x) => x.row),
+										true,
+									)
+								}
 							>
 								{t("Retry failed", "Coba ulang")}
 							</button>
@@ -359,7 +500,10 @@ export function BatchChecks({
 							type="button"
 							className="primary"
 							disabled={busy || !ready.length}
-							onClick={stage}
+							onClick={() => {
+								if (left) cancel();
+								void stage();
+							}}
 						>
 							{t("Review results", "Tinjau hasil")} (
 							{Math.min(200, proposals.length)})
@@ -377,6 +521,11 @@ export function BatchChecks({
 						{visible.map(({ row: r, data: d, error }) => (
 							<p key={sourceKey(r)}>
 								<strong>{r.book.title}</strong>
+								<small>
+									{new URL(r.source.url).hostname} ·{" "}
+									{direct(r) ? t("Direct", "Langsung") : "Companion"} ·{" "}
+									{lang.toUpperCase()}
+								</small>
 								<span>
 									{error
 										? checkError(error, t)

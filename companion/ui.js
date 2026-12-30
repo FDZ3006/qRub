@@ -1,7 +1,13 @@
 import { sourceFor } from "./providers.js";
 import { selection } from "./updates.js";
 import { chooseDeletion } from "./deleteDialog.js";
-import { betaTab, reviewTarget, sendSelection, updateInfo } from "./beta.js";
+import {
+	exchangeChecks,
+	betaTab,
+	reviewTarget,
+	sendSelection,
+	updateInfo,
+} from "./beta.js";
 import {
 	safeCandidate,
 	sourceChoices,
@@ -1834,6 +1840,105 @@ function settings() {
 	}
 }
 const excluded = new Set();
+async function batchPopup(box) {
+	const target = await reviewTarget(tab);
+	const exchange = (request) => exchangeChecks(tab, target, request);
+	const queue = await exchange({ op: "peek" });
+	if (!queue?.sites?.length || !box.isConnected) return;
+	const { job, language } = queue;
+	const allowed = [];
+	const groups = queue.sites.filter(
+		({ origin }) =>
+			sourceFor(origin + "/series/check", language)?.origin === origin,
+	);
+	for (const { origin } of groups) {
+		if (await chrome.permissions.contains({ origins: [origin + "/*"] }))
+			allowed.push(origin);
+	}
+	if (
+		!(await exchange({ op: "permissions", job, language, allowed })) ||
+		!box.isConnected
+	)
+		return;
+	box.hidden = false;
+	node(
+		box,
+		"strong",
+		t("Web checks", "Pemeriksaan Web") + " · " + language.toUpperCase(),
+	);
+	const status = node(
+		box,
+		"small",
+		t(
+			"Keep this popup open. Reopen it to continue.",
+			"Biarkan popup terbuka. Buka kembali untuk melanjutkan.",
+		),
+	);
+	let checking = false;
+	for (const { origin, count } of groups) {
+		const control = button(
+			box,
+			(allowed.includes(origin)
+				? t("Check ", "Periksa ")
+				: t("Allow and check ", "Izinkan dan periksa ")) +
+				new URL(origin).hostname +
+				" (" +
+				count +
+				")",
+			async () => {
+				if (checking) return;
+				checking = true;
+				const meta = { job, language, origin };
+				try {
+					await permit({ origin });
+					while (box.isConnected) {
+						status.textContent =
+							t("Checking ", "Memeriksa ") + new URL(origin).hostname;
+						const last =
+							(await chrome.storage.local.get("state")).state?.lastLookup || 0;
+						const delay = last + 3100 - Date.now();
+						if (delay > 0)
+							await new Promise((resolve) =>
+								setTimeout(resolve, Math.min(delay, 3200)),
+							);
+						if (!box.isConnected) return;
+						const next = await exchange({ ...meta, op: "next" });
+						if (
+							!next?.nonce ||
+							sourceFor(next.url, language)?.origin !== origin ||
+							(origin.endsWith("mgeko.cc") && language !== "en")
+						)
+							throw Error("conflict");
+						const data = await send("checkWeb", { url: next.url, language });
+						if (
+							!box.isConnected ||
+							!(await chrome.permissions.contains({ origins: [origin + "/*"] }))
+						)
+							throw Error("denied");
+						const reply = await exchange({
+							...meta,
+							op: "result",
+							url: next.url,
+							nonce: next.nonce,
+							data,
+						});
+						if (!reply) throw Error("conflict");
+						if (!reply.more) control.remove();
+						if (data.issue === "rate") throw Error("rate");
+						if (!reply.more) break;
+					}
+					status.textContent = t(
+						"Results in Web. Check another site or review there.",
+						"Hasil di Web. Periksa situs lain atau tinjau di sana.",
+					);
+				} finally {
+					checking = false;
+				}
+			},
+			true,
+		);
+	}
+}
 async function render(next = section) {
 	const prior = state?.mode;
 	state = await send("view");
@@ -1846,6 +1951,11 @@ async function render(next = section) {
 	$("#language").onclick = () =>
 		update("lang", { lang: t("id", "en") }).catch(fail);
 	main.replaceChildren();
+	if (betaTab(tab)) {
+		const box = node(main, "section", "", "capture");
+		box.hidden = true;
+		batchPopup(box).catch(() => box.remove());
+	}
 	const status = node(main, "div", "", "profile");
 	const indicator = node(
 		status,

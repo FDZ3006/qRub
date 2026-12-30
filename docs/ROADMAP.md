@@ -30,11 +30,15 @@ Web 1.1.1 and Companion 0.9.3 are the stable baseline. Google signup is capped a
 
 The [queue](development/desktop-beta.md#check-all-candidate) reuses fresh reports immediately, shares duplicate lookups and retains results across navigation in the same tab. Verify pacing with a real collection on the hosted site. Keep the shared request caps and inspect throttling across accounts.
 
+### Web 1.2.0-rc.1 and Companion 0.9.4 candidates
+
+Start a mixed queue from Updates. Keep direct MangaDex checks available independently. Confirm other sites one at a time in the popup. Review results before saving. Check the handoff on the hosted site after deployment approval. Prioritize coverage of existing parsers based on failed public series examples. Keep the original per-site workflow available for older extensions.
+
 ## Optional Windows desktop
 
 The [Windows x64 Alpha](DESKTOP.md) uses Tauri 2, Rust, the shared React app and SQLite per profile. [Native testing](development/desktop-alpha.md) covers portable recovery, offline edits and Standalone JSON review. Alpha reader acceptance passed.
 
-- **Local candidate** [Desktop 0.2.0-beta.2](DESKTOP-BETA.md) passed a live Windows MangaDex check, offline cover recovery and isolated installer tests. Collect reader feedback and verify the regular installer on a clean Windows account before RC. Reopen any regression found in acceptance testing.
-- **Progress transfer** lets readers review a portable export, select higher chapters for matching editions and open the result in a new Desktop profile. The original stays available.
+- **Local candidate** [Desktop 0.2.0-beta.3](DESKTOP-BETA.md) includes reviewed imports, visible releases for unknown positions and quick decimal edits. Collect reader feedback and verify the regular installer on a clean Windows account before RC. Reopen any regression found in acceptance testing.
+- **Progress transfer** lets readers review a portable export, select higher chapters for matching editions and keep the active profile or create a separate copy. Replacing a library requires confirmation and a verified backup.
 - **Account sync** remains an [offline experiment](development/desktop-beta.md#optional-sync-experiment). Verify server grants, account revocation, revision checks, replay receipts, recovery and capacity before connecting to live accounts. Keep manual extension updates available.
 - **Stable** requires regression, data retention, installer validation and a release readiness review. Prepare onboarding from the GitHub profile through the README and release assets. Check licensing, sensitive data, registration, privacy and service capacity before any separately approved public launch.

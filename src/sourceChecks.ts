@@ -1,3 +1,4 @@
+import { seriesRoute } from "./transfer.ts";
 import { RateLimit, retryDelay } from "./checkQueue.ts";
 import { desktop, profile, run } from "./runtime.ts";
 import type { releases } from "./releases.ts";
@@ -24,11 +25,17 @@ export const langs = {
 	zh: "中文",
 };
 export function dexId(url: string) {
-	return url
-		.match(
-			/^https:\/\/(?:www\.)?mangadex\.org\/title\/([a-f0-9-]{36})(?:\/|$)/i,
-		)?.[1]
-		.toLowerCase();
+	return seriesRoute(url, "en")?.dex;
+}
+export function companionRoute(url: string, lang: string) {
+	const route = seriesRoute(url, lang);
+	if (
+		!route ||
+		route.dex ||
+		(lang !== "en" && /^https:\/\/(?:www\.)?mgeko\.cc$/.test(route.origin))
+	)
+		return;
+	return route;
 }
 export const eligible = (url: string, lang: string) =>
 	!!dexId(url) ||

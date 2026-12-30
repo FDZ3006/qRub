@@ -81,11 +81,11 @@ export function CompanionVersion({
 				</p>
 			)}
 			<details>
-				<summary>{t("Release notes", "Catatan rilis")} · 0.9.3</summary>
+				<summary>{t("Release notes", "Catatan rilis")} · 0.9.4</summary>
 				<p>
 					{t(
-						"Open Updates → Show web sources to check multiple titles on one site. Keep the popup open until the check finishes.",
-						"Buka Pembaruan → Tampilkan sumber web untuk memeriksa beberapa judul di satu situs. Biarkan popup terbuka sampai selesai.",
+						"Start checks in Web Updates, then open Companion to approve each site. Keep the popup open until the check finishes.",
+						"Mulai pemeriksaan dari Pembaruan Web, lalu buka Companion untuk menyetujui tiap situs. Biarkan popup terbuka sampai selesai.",
 					)}
 				</p>
 			</details>

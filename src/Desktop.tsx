@@ -90,6 +90,18 @@ export async function access(_key: string, write?: Library) {
 	await invoke("patch", { body });
 	write.revision++;
 }
+export async function commitImport(
+	data: Library,
+	replace: boolean,
+	key: string,
+) {
+	const body = serialize(data, data.revision + 1);
+	await verify(body);
+	check((await invoke("profile")) === key, "conflict");
+	await backup(true, data.revision);
+	await invoke(replace ? "replaceLibrary" : "importLibrary", { body });
+	window.dispatchEvent(new Event("qrub-backup"));
+}
 async function backup(manual: boolean, expected?: number) {
 	try {
 		if (!manual && !(await invoke<boolean>("due"))) return;

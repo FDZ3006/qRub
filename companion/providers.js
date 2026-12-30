@@ -1,47 +1,9 @@
-import { read, dexLookup, validDex } from "./dex.js";
+import { read, dexLookup } from "./dex.js";
 export { dexResult } from "./dex.js";
 // Only anonymous, explicit series pages and UUIDs are eligible for remote checks.
 import { Parser } from "htmlparser2";
 import { readerOrigin, readerMatch } from "../src/transfer.ts";
-export function sourceFor(raw, language) {
-	const origin = readerOrigin(raw);
-	if (
-		!origin ||
-		raw.length > 1000 ||
-		/(?:^|\.)(?:corp|arpa|nip\.io|sslip\.io|lvh\.me|localtest\.me)$/.test(
-			new URL(origin).hostname,
-		)
-	)
-		return;
-	const u = new URL(raw);
-	if (
-		u.search ||
-		u.hash ||
-		!["en", "id", "es", "pt-br", "fr", "ja", "ko", "zh"].includes(language)
-	)
-		return;
-	const parts = u.pathname.replace(/\/$/, "").split("/");
-	const [, kind, slug] = parts;
-	if (["mangadex.org", "www.mangadex.org"].includes(u.hostname)) {
-		if (kind !== "title" || !validDex(slug, language) || parts.length > 4)
-			return;
-		return {
-			origin: "https://api.mangadex.org",
-			url: raw,
-			dex: slug.toLowerCase(),
-			language,
-		};
-	}
-	if (
-		parts.length !== 3 ||
-		!/^(?:manga|komik|series|manhua|manhwa|title|comics?|webtoons?|books?)$/i.test(
-			kind,
-		) ||
-		!/^[\w.~-]{1,300}$/.test(slug)
-	)
-		return;
-	return { origin, url: raw, slug, language };
-}
+export { seriesRoute as sourceFor } from "../src/transfer.ts";
 function safeImage(value, base) {
 	try {
 		if (!value) return;

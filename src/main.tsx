@@ -1,5 +1,5 @@
 import { ProgressTransfer } from "./ProgressTransfer.tsx";
-import type { ProgressChange } from "./sync/progress.ts";
+import type { Plan } from "./sync/merge.ts";
 import { RemoteArt } from "./RemoteArt.tsx";
 import { useDesktopMedia } from "./desktopMedia.ts";
 import { DesktopProfiles, DesktopNotice, exportFile } from "./Desktop.tsx";
@@ -109,6 +109,8 @@ import type { view } from "../server/service.ts";
 import type { Discovery } from "../server/discovery.ts";
 import { Enrich, Online, Thumbnail, Candidates } from "./Discovery.tsx";
 import { CompanionImport } from "./Intake.tsx";
+import { cardRelease } from "./releases.ts";
+import { sha } from "./digest.ts";
 import { sourceRatio } from "./transfer.ts";
 import { selectedEvidence } from "./domain.ts";
 import { ImportList, BatchArt, bytes } from "./Batch.tsx";
@@ -571,7 +573,9 @@ function App() {
 		[url, link] = useState(""),
 		[preview, plan] = useState<{
 			token: string;
-			changes?: ProgressChange[];
+			mergePlan?: Plan;
+			currentImages: number;
+			currentHistory: number;
 			current: number;
 			incoming: number;
 			overlap: number;
@@ -1178,7 +1182,11 @@ function App() {
 				open("replace");
 				return;
 			}
-			if (msg.action === "mode" || msg.action === "replace") {
+			if (
+				msg.action === "mode" ||
+				msg.action === "replace" ||
+				msg.mode === "overwrite"
+			) {
 				for (const u of cache.values()) URL.revokeObjectURL(u);
 				cache.clear();
 			}
@@ -1455,12 +1463,104 @@ function App() {
 			</button>
 		);
 	}
+	let comparisons:
+		| Record<
+				string,
+				{
+					lang: string;
+					data: {
+						latest?: string;
+						highest?: { language: string; latest: string };
+					};
+				}
+		  >
+		| undefined;
+	function releaseLabel(b: Item, full = false) {
+		let language = "en";
+		try {
+			language =
+				localStorage.getItem("qrub-language:" + data?.generation) || "en";
+		} catch {}
+		const row = cardRelease(b, language);
+		const number = row?.latest ?? b.latest;
+		if (!number) return null;
+		let extra = "";
+		if (row?.language) {
+			try {
+				comparisons ??= JSON.parse(
+					localStorage.getItem(
+						"qrub-releases:" +
+							profile +
+							":" +
+							data?.generation +
+							":comparisons:" +
+							data?.generation,
+					) || "{}",
+				);
+				const saved =
+					comparisons?.[
+						sha(
+							JSON.stringify([
+								b.id,
+								row.source.id,
+								row.source.url,
+								row.source.edition,
+							]),
+						)
+					];
+				const high = saved?.data?.highest;
+				if (
+					saved?.lang === row.language &&
+					saved.data.latest === number &&
+					high &&
+					/^[a-z-]{2,8}$/.test(high.language) &&
+					/^\d{1,6}(?:\.\d{1,4})?$/.test(high.latest) &&
+					Number(high.latest) > Number(number)
+				)
+					extra =
+						" · " +
+						t("Highest observed", "Tertinggi teramati") +
+						" " +
+						high.language.toUpperCase() +
+						" " +
+						high.latest;
+			} catch {}
+		}
+		if (
+			!full &&
+			b.position &&
+			!row?.language &&
+			b.latest === number &&
+			b.scope &&
+			b.scope === b.latestScope &&
+			!b.stale &&
+			b.latest !== "0"
+		)
+			return null;
+		const stale = b.stale && !row;
+		const source =
+			row && (row.source.id !== b.preferred || row.source.edition !== b.scope)
+				? row.source.edition
+				: !row && b.latestScope !== b.scope
+					? b.latestScope
+					: "";
+		return (
+			<span className="cardRelease">
+				{stale
+					? t("Previous Ch. ", "Bab sebelumnya ")
+					: t("Latest Ch. ", "Bab terbaru ")}
+				{number}
+				{row?.language && " · " + row.language.toUpperCase()}
+				{source && " · " + source}
+				{extra}
+			</span>
+		);
+	}
 	function position(b: Item) {
 		const kind = positionType(b);
 		const indicator = sourceRatio(selectedEvidence(b));
 		if (!b.position && indicator) return t("Source ", "Sumber ") + indicator;
-		if (!b.position && b.latest)
-			return t("Latest Ch. ", "Bab terbaru ") + b.latest;
+
 		return b.position
 			? (kind === "Estimated" ? "≈ " : kind === "Known" ? "" : "? ") +
 					(b.info?.unit || "Ch.") +
@@ -1471,6 +1571,7 @@ function App() {
 	function card(b: Item, strip = false, rail = "collection", feature = false) {
 		const next = step(b),
 			prev = previousStep(b);
+		const release = releaseLabel(b);
 		const token = rail + ":" + b.id;
 		const adjust = (n: string | null) => {
 			if (
@@ -1561,6 +1662,9 @@ function App() {
 							b.latest &&
 							b.latest !== "0" &&
 							!b.stale && <em> / {b.latest}</em>}
+						{b.position?.includes(".") && !prev && !next && !b.archived && (
+							<span className="quickEdit">{t("Edit", "Ubah")}</span>
+						)}
 					</button>
 					{!b.archived && (prev || next) && (
 						<button
@@ -1576,7 +1680,8 @@ function App() {
 						</button>
 					)}
 					{resume(b, strip, !feature)}
-					{!b.position && <small className="untracked">{position(b)}</small>}
+					{release ||
+						(!b.position && <small className="untracked">{position(b)}</small>)}
 					{latest && (
 						<a
 							href={latest.url}
@@ -1942,6 +2047,7 @@ function App() {
 						<Search />
 						<input
 							type="search"
+							disabled={!restored}
 							aria-label={t("Search", "Cari")}
 							placeholder={t("Search titles", "Cari judul")}
 							value={q}
@@ -2776,8 +2882,8 @@ function App() {
 												<label>
 													{desktop
 														? t(
-																"Preview JSON in a new profile",
-																"Pratinjau JSON di profil baru",
+																"Import JSON and review changes",
+																"Impor JSON dan tinjau perubahan",
 															)
 														: t(
 																"Preview full replacement from JSON",
@@ -2889,15 +2995,8 @@ function App() {
 											{data.candidate && (
 												<>
 													<p>
-														{beta
-															? desktop
-																? "Desktop Beta 0.2.0-beta.1"
-																: t("Web", "Web")
-															: t(
-																	"Personal candidate",
-																	"Kandidat personal",
-																)}{" "}
-														· {data.generation.slice(0, 8)} · {books.length}{" "}
+														{t("Personal candidate", "Kandidat personal")} ·{" "}
+														{data.generation.slice(0, 8)} · {books.length}{" "}
 														{t("series", "seri")} · {data.pending}{" "}
 														{t("awaiting review", "menunggu tinjauan")}
 													</p>
@@ -3645,59 +3744,18 @@ function App() {
 						)}
 						{modal === "replace" && preview && (
 							<>
-								<p>
-									{desktop
-										? t(
-												"Open this backup in a new profile. The current profile stays unchanged.",
-												"Buka backup di profil baru. Profil saat ini tetap utuh.",
-											)
-										: beta
-											? t(
-													"This will replace this browser library. Download a portable backup first. There is no automatic rollback.",
-													"Seluruh koleksi browser ini akan diganti. Unduh backup portabel dahulu. Tidak ada pemulihan otomatis.",
-												)
-											: t(
-													"All current entries will be replaced. A safety snapshot is created first. Online lookup turns off.",
-													"Seluruh isi koleksi akan diganti setelah snapshot dibuat. Pencarian online dinonaktifkan.",
-												)}
-								</p>
-								<p>
-									{preview.current} → {preview.incoming} · {preview.overlap}{" "}
-									{t("overlapping IDs", "ID sama")} · {preview.images}{" "}
-									{t("uploads", "unggahan")}
-								</p>
-								{desktop && preview.changes && preview.changes.length > 0 && (
+								{desktop ? (
 									<ProgressTransfer
 										key={preview.token}
+										plan={preview.mergePlan}
+										currentImages={preview.currentImages}
+										currentHistory={preview.currentHistory}
 										pending={pending}
-										changes={preview.changes}
 										t={t}
-										apply={(ids) =>
-											save(
-												{
-													action: "merge-progress",
-													ids,
-													token: preview.token,
-													confirm: true,
-												},
-												undefined,
-												close,
-											)
-										}
-									/>
-								)}
-								<div className="row">
-									<button
-										type="button"
-										onClick={() => {
-											save({ action: "cancel" }, undefined, close);
-										}}
-									>
-										{t("Cancel", "Batal")}
-									</button>
-									<button
-										type="button"
-										onClick={() =>
+										current={preview.current}
+										incoming={preview.incoming}
+										images={preview.images}
+										openFile={() =>
 											save(
 												{
 													action: "replace",
@@ -3708,11 +3766,68 @@ function App() {
 												close,
 											)
 										}
+										apply={(mode, ids, phrase) =>
+											save(
+												{
+													action: "import-desktop",
+													mode,
+													ids,
+													phrase,
+													token: preview.token,
+													confirm: true,
+												},
+												undefined,
+												close,
+											)
+										}
+									/>
+								) : (
+									<>
+										<p>
+											{beta
+												? t(
+														"This will replace this browser library. Download a portable backup first. There is no automatic rollback.",
+														"Seluruh koleksi browser ini akan diganti. Unduh backup portabel dahulu. Tidak ada pemulihan otomatis.",
+													)
+												: t(
+														"All current entries will be replaced. A safety snapshot is created first. Online lookup turns off.",
+														"Seluruh isi koleksi akan diganti setelah snapshot dibuat. Pencarian online dinonaktifkan.",
+													)}
+										</p>
+										<p>
+											{preview.current} → {preview.incoming} · {preview.overlap}{" "}
+											{t("overlapping IDs", "ID sama")} · {preview.images}{" "}
+											{t("uploads", "unggahan")}
+										</p>
+									</>
+								)}
+								<div className="row">
+									<button
+										type="button"
+										onClick={() => {
+											save({ action: "cancel" }, undefined, close);
+										}}
 									>
-										{desktop
-											? t("Open in new profile", "Buka di profil baru")
-											: t("Replace everything", "Ganti semuanya")}
+										{t("Cancel", "Batal")}
 									</button>
+									{!desktop && (
+										<button
+											type="button"
+											onClick={() =>
+												save(
+													{
+														action: "replace",
+														token: preview.token,
+														confirm: true,
+													},
+													undefined,
+													close,
+												)
+											}
+										>
+											{t("Replace everything", "Ganti semuanya")}
+										</button>
+									)}
 								</div>
 							</>
 						)}
@@ -3763,6 +3878,7 @@ function App() {
 												!selected.stale &&
 												" · " + t("Recorded latest 0", "Referensi tercatat 0")}
 										</p>
+										{releaseLabel(selected, true)}
 										<div className="row">
 											{resume(selected, true)}
 											<small>
@@ -3894,7 +4010,11 @@ function App() {
 														progress(selected, previousStep(selected) as string)
 													}
 												>
-													−1 → {previousStep(selected)}
+													{selected.position?.includes(".") ||
+													previousStep(selected)?.includes(".")
+														? t("Previous", "Sebelumnya")
+														: "−1"}{" "}
+													→ {previousStep(selected)}
 												</button>
 											)}
 											{nextStep && (
@@ -3902,7 +4022,11 @@ function App() {
 													type="button"
 													onClick={() => progress(selected, nextStep)}
 												>
-													+1 → {nextStep}
+													{selected.position?.includes(".") ||
+													nextStep.includes(".")
+														? t("Next", "Berikutnya")
+														: "+1"}{" "}
+													→ {nextStep}
 												</button>
 											)}
 											<button

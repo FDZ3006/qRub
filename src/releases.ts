@@ -112,3 +112,15 @@ export function releases(books: Book[]) {
 				(Date.parse(a.observed || "") || 0),
 		);
 }
+
+// Display saved releases independently of reading position and shelf arithmetic.
+export function cardRelease(book: Book, language: string) {
+	const rows = releases([book]).filter((r) => r.latest);
+	const primary = rows.filter((r) => r.source.id === book.preferred);
+	const list = primary.length ? primary : rows;
+	return (
+		list.find((r) => r.language === language) ??
+		list.find((r) => !r.language) ??
+		list[0]
+	);
+}

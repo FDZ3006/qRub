@@ -495,6 +495,37 @@ mod tests {
 mod partition_tests {
     use super::*;
     #[test]
+    fn import_interruption() {
+        // A separate process exits without dropping its SQLite transaction.
+        if let Some(dir) = std::env::var_os("QRUB_IMPORT_TEST_DIR") {
+            let store = Store::start(PathBuf::from(dir)).unwrap();
+            let mut doc: serde_json::Value = serde_json::from_str(&store.load().unwrap()).unwrap();
+            doc["revision"] = 3.into();
+            doc["state"]["books"][0]["notes"] = "x".repeat(100000).into();
+            assert_eq!(store.import_library(&doc.to_string(), false), Err(IO));
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("profiles");
+        let store = Store::start(root.clone()).unwrap();
+        let doc = serde_json::json!({"revision":1,"files":{},"meta":{},"state":{"generation":"90000123-1234-4234-a234-567812345678","mode":"off","version":2,"books":[{"id":"one"}],"history":[]}});
+        store.save(&doc.to_string()).unwrap();
+        store.migrate(1).unwrap();
+        let saved = store.load().unwrap();
+        store.backup(&saved, true).unwrap();
+        for (mode, code) in [("full", 0), ("exit", 73)] {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "store::partition_tests::import_interruption"])
+                .env("QRUB_IMPORT_TEST_DIR", &root)
+                .env("QRUB_IMPORT_FAILURE", mode)
+                .status()
+                .unwrap();
+            assert_eq!(status.code(), Some(code));
+            assert_eq!(store.load().unwrap(), saved);
+            assert_eq!(store.snapshot(2).unwrap(), saved);
+        }
+    }
+    #[test]
     fn migration_delta_and_rollback() {
         let temp = tempfile::tempdir().unwrap();
         let store = Store::start(temp.path().join("profiles")).unwrap();
@@ -523,5 +554,27 @@ mod partition_tests {
         store.backup(&full, true).unwrap();
         assert_eq!(store.snapshot(3).unwrap(), full);
         assert!(full.contains("17.5") && full.contains("ZGF0YQ=="));
+        let mut incoming: serde_json::Value = serde_json::from_str(&full).unwrap();
+        incoming["revision"] = 4.into();
+        incoming["state"]["books"][0]["position"] = "19.5".into();
+        assert_eq!(
+            store.import_library(&incoming.to_string(), true),
+            Err(STALE)
+        );
+        store.import_library(&incoming.to_string(), false).unwrap();
+        assert_eq!(store.snapshot(3).unwrap(), full);
+        let saved = store.load().unwrap();
+        incoming["revision"] = 5.into();
+        incoming["state"]["generation"] = "90000123-1234-4234-a234-567812345679".into();
+        assert!(store.import_library(&incoming.to_string(), true).is_err());
+        assert_eq!(store.load().unwrap(), saved);
+        store.backup(&saved, true).unwrap();
+        incoming["files"][&key] = "YWJj".into();
+        assert_eq!(store.import_library(&incoming.to_string(), true), Err(BAD));
+        assert_eq!(store.load().unwrap(), saved);
+        incoming["files"][&key] = "ZGF0YQ==".into();
+        store.import_library(&incoming.to_string(), true).unwrap();
+        assert_eq!(store.snapshot(4).unwrap(), saved);
+        assert_eq!(store.load().unwrap(), incoming.to_string());
     }
 }

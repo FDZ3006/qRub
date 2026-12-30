@@ -291,6 +291,64 @@ try {
 	assert.match(await river.innerText(), /Reading 7/);
 	assert.equal(await river.count(), 1);
 
+	// Mix direct and two opt-in origins. Only the selected rows leave the page.
+	await click(web, "Quick save");
+	await web.getByLabel("Title", { exact: true }).fill("Unsupported example");
+	await web
+		.getByLabel("URL", { exact: true })
+		.fill("https://reader.example/account");
+	await click(web, "Save");
+	await click(web, "Updates");
+	const batch = web.locator(".batchChecks");
+	await batch.locator("summary").click();
+	assert.equal(await batch.getByLabel(/Unsupported example/).count(), 0);
+	await batch.getByLabel("Preferred language").selectOption("id");
+	assert.equal(await batch.getByLabel(/River/).count(), 0);
+	await batch.getByLabel("Preferred language").selectOption("en");
+	for (const title of [/River/, /Sea Glass/, /Glass Moon 0/])
+		await batch.getByLabel(title).check();
+	await click(web, "Check selected (3)");
+	await click(web, "Start checks");
+	await batch.getByText("Review results (1)").waitFor();
+	await ui.reload();
+	await ui.evaluate(() => {
+		chrome.permissions.request = async () => false;
+	});
+	await ui.getByRole("button", { name: /Check reader.example/ }).click();
+	await ui.locator("#message").filter({ hasText: /./ }).waitFor();
+	assert.equal(await batch.locator(".batchList p").count(), 1);
+	await ui.reload();
+	await ui.getByRole("button", { name: /Check reader.example/ }).click();
+	await batch.getByText("Review results (2)").waitFor();
+	await ui.reload();
+	await click(web, "Cancel checks");
+	await click(web, "Resume checks (1)");
+	await ui.reload();
+	const mgeko = ui.getByRole("button", { name: /Check www.mgeko.cc/ });
+	await mgeko.waitFor();
+	await ui.evaluate(() => {
+		chrome.permissions.contains = async () => false;
+	});
+	await mgeko.click();
+	await ui.locator("#message").filter({ hasText: /./ }).waitFor();
+	assert.equal(await batch.locator(".batchList p").count(), 2);
+	await ui.reload();
+	await ui.getByRole("button", { name: /Check www.mgeko.cc/ }).click();
+	await batch.getByText("Review results (3)").waitFor();
+	await click(web, "Check selected (3)");
+	await click(web, "Start checks");
+	await batch.getByText("Review results (3)").waitFor();
+	assert.equal(await batch.locator(".companionQueue").count(), 0);
+	await batch.getByLabel(/Sea Glass/).uncheck();
+	await batch.getByLabel(/Glass Moon 0/).uncheck();
+	await click(web, "Check selected (1)");
+	await click(web, "Start checks");
+	await batch.getByText("Review results (1)").waitFor();
+	assert.equal(await batch.locator(".batchList p").count(), 1);
+	assert.match(await river.innerText(), /Reading 7/);
+	console.log(
+		"Mixed direct and popup checks, language, cancellation, resume and cache passed",
+	);
 	// Read a saved reference after a reload. No reimport or implicit grant.
 	const host = "webtoon-phinf.pstatic.net";
 	const path =
@@ -349,6 +407,56 @@ try {
 	await group.getByRole("checkbox").first().check();
 	await click(ui, "Check selected");
 	await ui.getByRole("button", { name: "Review batch" }).waitFor();
+	// Invalidate outstanding requests before a different account can accept them.
+	await web.reload();
+	await click(web, "Updates");
+	await batch.locator("summary").click();
+	await batch.getByLabel(/River/).check();
+	await click(web, "Check selected (1)");
+	await click(web, "Start checks");
+	const pull = async (request) =>
+		web.evaluate(
+			(request) =>
+				new Promise((resolve) => {
+					const id = crypto.randomUUID(),
+						ticket = document.documentElement.dataset.qrub;
+					function handle(e) {
+						if (e.detail.id === id) {
+							document.removeEventListener("qrub-check-reply", handle);
+							resolve(e.detail.result);
+						}
+					}
+					document.addEventListener("qrub-check-reply", handle);
+					document.dispatchEvent(
+						new CustomEvent("qrub-check", { detail: { ticket, id, request } }),
+					);
+					setTimeout(() => {
+						document.removeEventListener("qrub-check-reply", handle);
+						resolve(null);
+					}, 800);
+				}),
+			request,
+		);
+	const peek = await pull({ op: "peek" });
+	assert.deepEqual(peek.sites, [{ origin: "https://www.mgeko.cc", count: 1 }]);
+	const req = { job: peek.job, origin: peek.sites[0].origin, language: "en" };
+	const next = await pull({ ...req, op: "next" });
+	assert.equal(next.url, "https://www.mgeko.cc/manga/river/");
+	const result = { ...req, ...next, op: "result", data: { latest: "888" } };
+	await click(web, "Cancel checks");
+	await click(web, "Resume checks (1)");
+	assert.equal(await pull(result), null);
+	req.job = (await pull({ op: "peek" })).job;
+	const second = await pull({ ...req, op: "next" });
+	await web.route("**/session", async (r) => {
+		const response = await r.fetch();
+		await r.fulfill({
+			response,
+			json: { ...(await response.json()), subject: "f".repeat(64) },
+		});
+	});
+	assert.equal(await pull({ ...result, ...req, ...second }), null);
+	await web.getByText(/Session locked/).waitFor();
 	assert.deepEqual(errors, []);
 	console.log(
 		"Follow, scheduled checks, notification deduplication, stop, live web source review, seen state and layout passed",

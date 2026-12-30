@@ -158,3 +158,49 @@
 	width: 100%;
 	accent-color: var(--accent);
 }
+.importPlan {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+}
+.importPlan select {
+	width: 100%;
+	margin-top: 6px;
+}
+.importPlan p {
+	margin: 0;
+	line-height: 1.5;
+}
+.importPlan .batchList {
+	overflow-wrap: anywhere;
+	max-height: 32vh;
+}
+.importPlan label span {
+	min-width: 0;
+}
+.app .cardRelease {
+	display: block;
+	flex-basis: 100%;
+	color: var(--accent);
+	font-size: 0.875rem;
+	font-weight: 650;
+	overflow-wrap: anywhere;
+}
+.companionQueue {
+	margin: 12px 0;
+	padding: 12px;
+	border-inline-start: 3px solid var(--accent);
+	overflow-wrap: anywhere;
+	line-height: 1.5;
+}
+.companionQueue strong {
+	display: block;
+	margin-bottom: 4px;
+}
+.actions .quickEdit {
+	margin-inline-start: 6px;
+	color: var(--accent);
+	font-weight: 600;
+}

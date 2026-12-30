@@ -301,23 +301,105 @@ async function transfer(first, second) {
 	await switchProfile(() => click("Open in new profile"));
 	const previous = active();
 	assert.equal((await load()).state.books[0].position, "17.5");
+	const original = await load();
 	await selectFile(second);
-	await page.getByText(/Bring forward reading progress only/).click();
+	const mode = () => page.getByLabel("Import action");
+	assert.equal(await mode().inputValue(), "merge");
+	await mode().selectOption("progress");
 	await page.getByLabel(/17.5 → 19.5/).check();
-	await switchProfile(() => click("Copy selected progress to new profile (1)"));
+	await click("Update progress only (1)");
+	await mode().waitFor({ state: "hidden" });
+	assert.equal(active(), previous);
 	assert.equal((await load()).state.books[0].position, "19.5");
 	await close();
 	await launch();
+	const merged = await load();
+	assert.equal(merged.state.books[0].position, "19.5");
+	assert.deepEqual(merged.files, original.files);
+	for (const k of ["cover", "latest", "notes", "favorite"])
+		assert.deepEqual(merged.state.books[0][k], original.state.books[0][k]);
+	assert.deepEqual(merged.state.history.slice(1), original.state.history);
+	await page.context().setOffline(true);
+	await click("Library");
+	await page.locator('img[src^="data:image/webp"]').first().waitFor();
+	await page.context().setOffline(false);
+	console.log(
+		"In-place progress kept cover bytes, metadata and history after offline restart",
+	);
+	await page
+		.locator(".actions .pos")
+		.filter({ hasText: "Edit" })
+		.first()
+		.click();
+	await page.locator("#position-input").waitFor();
+	await page.keyboard.press("Escape");
+	await selectFile(second);
+	await page
+		.getByText(/No eligible changes/)
+		.first()
+		.waitFor();
+	await mode().selectOption("overwrite");
+	assert(
+		await page
+			.getByRole("button", { name: "Replace current library", exact: true })
+			.isDisabled(),
+	);
+	await page.getByLabel("Type REPLACE to confirm").fill("REPLACE");
+	await click("Replace current library");
+	await mode().waitFor({ state: "hidden" });
+	assert.equal(active(), previous);
+	const full = await load();
+	assert.equal(full.state.books[0].position, "19.5");
+	assert.equal(full.state.books[0].cover.state, "missing");
+	assert.equal(full.state.books[0].latest, null);
+	await click("Desktop");
+	await click("Preview restore");
+	await switchProfile(() => click("Restore to new profile"));
+	assert.deepEqual((await load()).files, original.files);
+	assert.equal((await load()).state.books[0].position, "19.5");
+	await selectFile(first);
+	await mode().selectOption("open");
+	await switchProfile(() => click("Open in new profile"));
+	const beforeCopy = active();
+	await click("Library");
+	await page.locator("article .book").first().click();
+	await page.locator(".artState").click();
+	await page.locator("input[accept^='image/jpeg']").setInputFiles({
+		name: "local.webp",
+		mimeType: "image/webp",
+		buffer: Buffer.from(Object.values(original.files)[0], "base64"),
+	});
+	await page
+		.getByText(/Saved · Cover/)
+		.first()
+		.waitFor();
+	await page.keyboard.press("Escape");
+	const uploaded = await load();
+	assert(uploaded.state.books[0].cover.asset);
+
+	await selectFile(second);
+	await mode().selectOption("copy");
+	await page.getByLabel(/17.5 → 19.5/).check();
+	await switchProfile(() => click("Copy changes to new profile (1)"));
+	assert.deepEqual((await load()).files, uploaded.files);
 	assert.equal((await load()).state.books[0].position, "19.5");
 	await click("Desktop");
 	await switchProfile(() =>
-		page.getByLabel("Profile", { exact: true }).selectOption(previous),
+		page.getByLabel("Profile", { exact: true }).selectOption(beforeCopy),
 	);
 	assert.equal((await load()).state.books[0].position, "17.5");
-	assert((await invoke("versions")).length > 0);
+	await selectFile(second);
+	await page.getByLabel(/17.5 → 19.5/).check();
+	await click("Merge into current profile (1)");
+	await mode().waitFor({ state: "hidden" });
+	await close();
+	await launch();
+	assert.equal(active(), beforeCopy);
+	assert.deepEqual(await load().then((d) => d.files), uploaded.files);
+	assert.equal((await load()).state.books[0].position, "19.5");
 	assert.deepEqual(events, []);
 	console.log(
-		"Native portable progress, backup, restart and original profile passed.",
+		"Windows replace, recovery, separate import, copy and merge passed",
 	);
 }
 // Explicit opt-in only. Use a public title and artwork permitted for testing.

@@ -162,6 +162,7 @@ export async function start() {
 			() => false,
 			native.access,
 			native.newProfile,
+			native.commitImport,
 		);
 		return;
 	}

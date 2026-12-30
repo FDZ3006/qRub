@@ -593,3 +593,46 @@ test("existing WEBTOON PNG references use the same bounded thumbnail route", asy
 	bytes.set(png);
 	assert.equal((await load()).status, 502);
 });
+
+test("cards show an edition report without inventing progress, decimal steps need matching evidence", async () => {
+	const { step, previousStep, shelf } = await import("../src/domain.ts");
+	const { cardRelease } = await import("../src/releases.ts");
+	const b = seed(1, 1).state.books[0],
+		s = b.sources[0];
+	const e = {
+		seriesUrl: s.url,
+		source: s.id,
+		edition: s.edition,
+		via: "page",
+		status: "Reading",
+		observed: "",
+		read: "17.5",
+		next: "18",
+		latest: "276",
+		cover: null,
+		destination: null,
+		latestUrl: null,
+	};
+	b.position = null;
+	b.evidence = [e];
+	assert.equal(cardRelease(b, "en")?.latest, "276");
+	assert.equal(shelf(b), "Unknown Progress");
+	assert.equal(step(b), null);
+	b.position = "17.5";
+	assert.equal(step(b), "18");
+	b.position = "18";
+	assert.equal(previousStep(b), "17.5");
+	b.latestScope = b.scope;
+	b.latest = "276.5";
+	assert.equal(previousStep(b), "17.5");
+	b.position = "17.5";
+	b.evidence.push({ ...e, next: "19" });
+	assert.equal(step(b), null);
+	b.evidence = [e];
+	b.latest = "17.5";
+	assert.equal(step(b), null);
+	b.latest = null;
+	e.seriesUrl += "-another";
+	assert.equal(step(b), null);
+	assert.equal(cardRelease(b, "en"), undefined);
+});

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { brandFiles } from "../src/branding.ts";
 
-const version = "1.1.1";
+const version = "1.2.0-rc.1";
 const base = "dist/site/";
 const site = readdirSync(base, { recursive: true }).filter(
 	(p) => p !== "assets",

@@ -87,6 +87,8 @@ await p.addInitScript(() => {
 							r.body = JSON.stringify(data);
 						}
 						// fall through
+						case "importLibrary":
+						case "replaceLibrary":
 						case "save":
 							if (
 								JSON.parse(r.body).revision !==
@@ -207,6 +209,7 @@ try {
 	await click("Cancel");
 	assert.equal((await library()).length, 1);
 	await file(portable);
+	await p.getByLabel("Import action").selectOption("open");
 	await Promise.all([p.waitForEvent("load"), click("Open in new profile")]);
 	await click("Desktop");
 	assert.deepEqual(
@@ -257,6 +260,7 @@ try {
 	await click("Desktop");
 	await click("Import & export");
 	await file(backup(seed(225, 3), "portable").text);
+	await p.getByLabel("Import action").selectOption("open");
 	await Promise.all([p.waitForEvent("load"), click("Open in new profile")]);
 	await click("Desktop");
 	assert.equal((await library()).length, 225);
@@ -290,6 +294,13 @@ try {
 	await click("Review results (1)");
 	await click("Save selection (1)");
 	await click("View library");
+	await p.getByPlaceholder("Search titles").fill("My River");
+	await p
+		.locator("article .cardRelease")
+		.filter({ hasText: "Latest Ch. 133" })
+		.first()
+		.waitFor();
+	await p.getByPlaceholder("Search titles").fill("");
 	await click("Updates");
 	await click("My River");
 	await p.locator(".artState").click();
@@ -319,24 +330,22 @@ try {
 	remote.notes = "private";
 	const report = backup(copy, "portable").text;
 	await file(report);
-	await p.getByText(/Bring forward reading progress only/).click();
+	await p.getByLabel("Import action").selectOption("progress");
 	await p.getByLabel(/Glass Moon 0 .*101.5/).check();
 	await p.evaluate(() => {
 		localStorage.fail = "1";
 	});
-	await click("Copy selected progress to new profile (1)");
+	await click("Update progress only (1)");
 	await p.locator(".feedback .error").first().waitFor();
 	assert.equal(await p.evaluate(() => localStorage["desktop.profile"]), src);
 	await p.evaluate(() => localStorage.removeItem("fail"));
 	await click("Cancel");
 	await file(report);
-	await p.getByText(/Bring forward reading progress only/).click();
+	await p.getByLabel("Import action").selectOption("progress");
 	await p.getByLabel(/Glass Moon 0 .*101.5/).check();
-	await Promise.all([
-		p.waitForEvent("load"),
-		click("Copy selected progress to new profile (1)"),
-	]);
-	await click("Desktop");
+	await click("Update progress only (1)");
+	await p.locator(".importPlan").waitFor({ state: "hidden" });
+	assert.equal(await p.evaluate(() => localStorage["desktop.profile"]), src);
 	const merged = (await library()).find((b) => b.title === "Glass Moon 0");
 	assert.equal(merged.position, "101.5");
 	assert.notEqual(merged.notes, "private");
@@ -346,7 +355,9 @@ try {
 	);
 	assert(
 		await p.evaluate(
-			(src) => localStorage["version." + src] === localStorage["db." + src],
+			(src) =>
+				JSON.parse(localStorage["version." + src]).revision + 1 ===
+				JSON.parse(localStorage["db." + src]).revision,
 			src,
 		),
 	);

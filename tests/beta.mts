@@ -222,12 +222,12 @@ try {
 	await shot(ui, "selection");
 	if (release) {
 		await web.waitForFunction(
-			() => document.documentElement.dataset.companionInstalled === "0.9.3",
+			() => document.documentElement.dataset.companionInstalled === "0.9.4",
 		);
 		await web.locator("nav button").last().click();
 		await web.locator(".categories button").nth(6).click();
-		await web.getByText("Installed · 0.9.3", { exact: true }).waitFor();
-		await web.getByText("Latest · 0.9.3", { exact: true }).waitFor();
+		await web.getByText("Installed · 0.9.4", { exact: true }).waitFor();
+		await web.getByText("Latest · 0.9.4", { exact: true }).waitFor();
 		const checked = await web.evaluate(
 			() => document.documentElement.dataset.companionChecked,
 		);
@@ -502,8 +502,25 @@ try {
 		} finally {
 			await second.close();
 		}
+		// Hold the synced read so a restored query cannot race the first keystroke.
+		let releaseRead;
+		const hold = new Promise<void>((done) => {
+			releaseRead = done;
+		});
+		await web.route(
+			"**/library",
+			async (route) => {
+				await hold;
+				await route.fallback();
+			},
+			{ times: 1 },
+		);
 		await web.reload();
-		await web.getByPlaceholder("Search titles").fill("asurascans");
+		const search = web.getByPlaceholder("Search titles");
+		await search.waitFor();
+		assert.equal(await search.isDisabled(), true);
+		releaseRead();
+		await search.fill("asurascans");
 		await button("Select series").click();
 		await button("Select all filtered (55)").click();
 		await button("Review deletion (55)").click();

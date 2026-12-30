@@ -1,6 +1,6 @@
 # Desktop Beta and Web Updates candidates
 
-Desktop 0.2.0-beta.2 and the updated Web queue remain local candidates. Web 1.1.0 and Companion 0.9.3 ship separately. See the [Windows guide](../DESKTOP-BETA.md) for migration and recovery.
+Desktop 0.2.0-beta.3, Web 1.2.0-rc.1 and Companion 0.9.4 are local candidates. The public baseline remains Windows Alpha, Web 1.1.1 and Companion 0.9.3. See the [Windows guide](../DESKTOP-BETA.md) for migration and recovery.
 
 ## Storage and rollout
 
@@ -35,7 +35,7 @@ One further Windows x64 run used the same synthetic fixtures. Times include migr
 | 5,000 flat covers | 2,106 | 103 | 38 | 259 | 165 | 186 | 216 |
 | 500 noisy covers | 7,339 | 12 | 17 | 1,453 | 1,468 | 417 | 417 |
 
-First migration of a large document remains expensive. A progress transfer also reads full images and creates a separate profile. Leave room for a snapshot and a second copy.
+First migration of a large document remains expensive. A reviewed import also reads full images and can create a separate profile. Leave room for a snapshot and a second copy.
 
 ## Online boundaries
 
@@ -53,7 +53,7 @@ For an opt-in check on a permitted public example, run the Windows harness with 
 
 The queue groups a public title ID and language within a profile and generation. Each source retains its own edition when staged for review. Fresh local results skip pacing. A missing comparison stays partial and uncached. Uncached starts are spaced by 3.45 seconds on Web. A 429 increases spacing and honors Retry-After with jitter and at most two automatic retries. Longer waits or exhausted retries pause the outstanding work. Cancellation keeps completed rows. Navigation inside one tab keeps the job alive. Reload, lock, sign-out and collection replacement end it. No background scheduler is added.
 
-The candidate changes the account allowance from 6 to 18 uncached checks per minute. The shared ceilings remain 24 per minute and 1,200 per day. A full miss costs up to three provider requests. This increases short-term usage by a single account. A second active queue can encounter throttling. Test shared counters with two synthetic accounts and monitor rejections after deployment. A rollback can restore the previous Web bundle and Worker without migrating reader data.
+The account allowance remains 18 uncached MangaDex checks per minute. The shared ceilings remain 24 per minute and 1,200 per day. A full miss costs up to three provider requests. A second active queue can encounter throttling. Test shared counters with two synthetic accounts and monitor rejections after deployment. A rollback can restore the previous Web bundle and Worker without migrating reader data.
 
 Run `node tests/check-scale.mts` from the checkout. One wall-clock run used the real queue and Worker counters with synthetic provider responses. It excludes internet latency and competing traffic.
 
@@ -63,11 +63,15 @@ Run `node tests/check-scale.mts` from the checkout. One wall-clock run used the 
 | 17 | 16 | 48 | 0 | 52.675 s |
 | 0 | 33 | 99 | 0 | 111.333 s |
 
-The hosted build also passed the isolated Google session and library fixture with Companion 0.9.2 and 0.9.3 from the corresponding release tags. No new browser grant or extension upgrade is needed for the Web queue.
+The hosted build also passed the isolated Google session and library fixture with Companion 0.9.2 and 0.9.3 from the corresponding release tags. The 0.9.4 build passed the same fixture. A delayed library read checks that the search field remains disabled until the saved view is restored. Direct MangaDex checks require no extension. The same benchmark on the mixed-queue candidate took under 1 ms, 52.673 s and 111.341 s respectively, with identical request counts.
+
+Companion 0.9.4 adds per-site approval for Web selections. The popup checks the pinned active tab, origin and document. Web checks the session, profile, generation, ticket, job, language and per-request nonce. The popup receives site counts, then one approved public series URL at a time. It uses the existing per-host permissions and worker rate limits. Closing the popup stops the loop. Reopen it from the same tab to continue. An expired job can be cancelled and resumed. Cache entries expire after 15 minutes. Saving still requires review. A recognized URL can yield no numbered chapter on a dynamic or unsupported page.
+
+Run `node tests/updates-browser.mts` against the local Web and extension builds for the two-site handoff and session checks. Run `node tests/companion-upgrade.mts <old-directory> <new-directory>` with unpacked builds of the same edition to verify extension identity and a synthetic Standalone record across restart.
 
 ## Reviewed progress transfer
 
-The [portable workflow](../DESKTOP-BETA.md#copy-progress-from-web) only runs on Desktop. A two-minute preview is tied to the active generation, revision and token. The app recomputes the eligible set and rejects a stale, duplicate, invalid or oversized selection as a whole. The selected chapters produce local progress events. The native bridge checks the current revision and verifies a backup before creating and selecting a separate profile. Tests cover backup failure, retained local art and notes, and a restart with both profiles available. For Windows pass `<exe> transfer <first.json> <second.json>` with two synthetic portable files from one series at 17.5 and 19.5.
+The [portable workflow](../DESKTOP-BETA.md#copy-progress-from-web) only runs on Desktop. A two-minute preview is tied to the active generation, revision and token. The app recomputes the eligible set and rejects a stale, duplicate, invalid or oversized selection as a whole. The selected chapters produce local progress events. The native bridge verifies a snapshot before applying changes in place or creating a merged copy. In-place writes compare the snapshot with the full original document inside an immediate SQLite transaction. Only explicit replacement rotates the active generation. Tests force a storage failure and a process exit before commit. Tests cover backup failure, retained local art and notes, and a restart with both profiles available. For Windows pass `<exe> transfer <first.json> <second.json>` with two synthetic portable files from one series at 17.5 and 19.5. Include a locked WebP asset in the first and omit it in the second.
 
 ## Optional sync experiment
 
@@ -85,6 +89,6 @@ Keep the current manual backup, in-place replacement and browser Reload flow. Fu
 
 ## Build and release checks
 
-Follow the [Alpha toolchain procedure](desktop-alpha.md) using the Beta sources. Stage qRub.exe, WebView2Loader.dll, LICENSE, NOTICES.txt and the Windows guide as README.txt. Compile desktop/installer.nsi with NSIS from that directory. The QA define omits registry and Start menu changes. Verify install, reinstall and uninstall under a fresh temporary destination. A regular build must separately verify those integrations, handling of locked files and retention of real user profiles on a disposable account. Beta 2 exercised the registration code under a unique registry key and shortcut in the current test environment. Install, upgrade from earlier program files, reinstall, locked EXE and DLL rollback, and uninstall passed. All seven synthetic profile and recovery files retained their hashes after uninstall. A clean Windows account with the default names remains a release check. These local binaries are unsigned.
+Follow the [Alpha toolchain procedure](desktop-alpha.md) using the Beta sources. Stage qRub.exe, WebView2Loader.dll, LICENSE, NOTICES.txt and the Windows guide as README.txt. Compile desktop/installer.nsi with NSIS from that directory. The QA define omits registry and Start menu changes. Verify install, reinstall and uninstall under a fresh temporary destination. A regular build must separately verify those integrations, handling of locked files and retention of real user profiles on a disposable account. Beta 2 and Beta 3 exercised registration under isolated registry keys and shortcuts in the current test environment. Install, upgrade from earlier program files, reinstall, locked EXE and DLL rollback, and uninstall passed. All seven Beta 2 and thirteen Beta 3 synthetic profile and recovery files retained their hashes after uninstall. A clean Windows account with the default names remains a release check. These local binaries are unsigned.
 
 For a local Web test run the production build, build Companion with no release origin, run `npm run beta` and `node beta/package-local.mjs`. Run tests/updates-local.mts and tests/updates-batch.mts with Node 24 against the extracted site in a disposable test tree with development dependencies. Test the hosted build separately with the Worker fixture. Keep localhost and hosted extension packages separate. Run the standard suite plus tests/desktop.mts, tests/updates-browser.mts, beta-test, extension-test, entity-browser and personal checks. Synthetic provider responses and Chromium do not establish live provider availability or Opera GX compatibility.

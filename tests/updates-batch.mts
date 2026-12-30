@@ -83,6 +83,18 @@ try {
 	await click("Review results (2)");
 	await click("Save selection (2)");
 	await click("View library");
+	await page
+		.locator("article .cardRelease")
+		.filter({ hasText: /Latest Ch. 29.5.*EN.*33.1/ })
+		.first()
+		.waitFor();
+	assert.equal(
+		await page
+			.locator("article .pos")
+			.filter({ hasText: "Set progress" })
+			.count(),
+		2,
+	);
 	await click("Updates");
 	assert.equal(calls.length, 3);
 	assert.notEqual(calls[0], calls[1]);

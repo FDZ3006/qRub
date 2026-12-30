@@ -277,3 +277,54 @@ test("disconnect during backup never sends the proposal", async () => {
 		/disconnected/,
 	);
 });
+
+test("profile merge offers non-destructive fields, blocks ambiguity and is repeatable", async () => {
+	const { seed } = await import("./sync-fixture.mts");
+	const { applyImport, planImport } = await import("../src/sync/merge.ts");
+	const { validate } = await import("../src/state.ts");
+	const local = seed(3, 1),
+		incoming = structuredClone(local);
+	const [a, b, c] = incoming.state.books;
+	const original = local.state.books[0];
+	original.notes = "Keep";
+	original.cover.locked = true;
+	a.notes = "Other";
+	a.position = "19.5";
+	a.latest = "33.1";
+	a.latestScope = a.scope;
+	a.favorite = true;
+	a.cover.asset = "a".repeat(64);
+	b.archived = true;
+	c.sources[0].edition = "other";
+	const add = seed(4, 1).state.books.find((b) => b.title === "Glass Moon 3")!;
+	add.cover.asset = "b".repeat(64);
+	incoming.state.books.push(add);
+	const duplicate = structuredClone(a);
+	duplicate.id = crypto.randomUUID();
+	incoming.state.books.push(duplicate);
+	const plan = planImport(local, incoming);
+	assert.deepEqual(
+		plan.offers.map((o) => o.field),
+		["position", "favorite", "latest", "add"],
+	);
+	assert.deepEqual(
+		plan.skipped.map((o) => o.reason),
+		["conflict", "protected", "identity", "duplicate"],
+	);
+	for (const ids of [[0, 0], [10], [0.5], []])
+		assert.throws(() => applyImport(local, incoming, ids, false), /conflict/);
+	assert.throws(() => applyImport(local, incoming, [1], true), /conflict/);
+	assert.throws(
+		() => applyImport(structuredClone(local), incoming, [3], false),
+		/missingAsset/,
+	);
+	incoming.files[add.cover.asset] = "synthetic";
+	applyImport(local, incoming, [0, 1, 2, 3], false);
+	validate(local.state);
+	assert.equal(local.files[add.cover.asset], "synthetic");
+	assert.equal(original.notes, "Keep");
+	assert.equal(original.position, "19.5");
+	assert.equal(original.cover.asset, undefined);
+	assert.equal(original.latest, "33.1");
+	assert.equal(planImport(local, incoming).offers.length, 0);
+});

@@ -223,3 +223,50 @@ function genericReader<T extends { links: string[]; archived?: boolean }>(
 	if (found.length !== 1 || found[0].archived) return;
 	return { book: found[0], url: origin + path, chapter };
 }
+
+export function seriesRoute(raw: string, language: string) {
+	const origin = readerOrigin(raw);
+	if (
+		!origin ||
+		raw.length > 1000 ||
+		!/^https:\/\/[^/]/i.test(raw) ||
+		/[\s\\?#]/.test(raw) ||
+		/(?:^|\.)(?:corp|arpa|nip\.io|sslip\.io|lvh\.me|localtest\.me)$/.test(
+			new URL(origin).hostname,
+		)
+	)
+		return;
+	const u = new URL(raw);
+	if (
+		u.search ||
+		u.hash ||
+		!["en", "id", "es", "pt-br", "fr", "ja", "ko", "zh"].includes(language)
+	)
+		return;
+	const parts = u.pathname.replace(/\/$/, "").split("/");
+	const [, kind, slug] = parts;
+	if (["mangadex.org", "www.mangadex.org"].includes(u.hostname)) {
+		if (
+			kind !== "title" ||
+			!slug ||
+			!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(slug) ||
+			parts.length > 4
+		)
+			return;
+		return {
+			origin: "https://api.mangadex.org",
+			url: raw,
+			dex: slug.toLowerCase(),
+			language,
+		};
+	}
+	if (
+		parts.length !== 3 ||
+		!/^(?:manga|komik|series|manhua|manhwa|title|comics?|webtoons?|books?)$/i.test(
+			kind,
+		) ||
+		!/^[\w.~-]{1,300}$/.test(slug)
+	)
+		return;
+	return { origin, url: raw, slug, language };
+}
