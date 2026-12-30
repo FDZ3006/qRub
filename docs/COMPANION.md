@@ -1,6 +1,8 @@
 # qRub Companion
 
-Companion 0.9.4 works with the [mixed Web queue](development/desktop-beta.md#check-all-candidate). Start checks in Updates, open Companion on that same tab, then approve the site you want to check. Keep the popup open. Reopen it to continue interrupted checks. Use the Web review to save selected reports.
+**Local preview with Web 1.2.0-rc.2 and Companion 0.9.5.** Open Updates → Check sources, select the sources and choose **Start checks**. Open Companion on that tab, deselect any unwanted sites and click **Check selected sites**. Approve any missing access. You can close the popup and browse within qRub. Keep the original tab open and visible. To review early, choose **Cancel checks**, then **Review results**. If another review is pending, open it and resolve it first. Reloading ends the session.
+
+**Hosted preview.** Companion 0.9.4 works with the [mixed Web queue](development/desktop-beta.md#check-all-candidate). Start checks in Updates, open Companion on that same tab, then approve the site you want to check. Keep the popup open. Reopen it to continue interrupted checks. Use the Web review to save selected reports.
 
 On your qRub tab, open Companion → Updates → Show web sources. For supported sites, choose **Check multiple on this site**, select titles and click **Check selected**. Keep the popup open until **Review batch** appears. Confirm the reports in Web. Use Web directly for MangaDex.
 
@@ -86,7 +88,7 @@ Scroll and pause briefly, then reopen that chapter. The qRub prompt offers Resum
 
 ## Build and validation
 
-Run `npm run build` before `npm run companion`. Vite clears build output. The second step uses Node 24 type stripping and Python's standard ZIP library. It produces build/companion and build/qRub-Companion-0.9.4.zip. Only the explicit runtime inventory is packaged. No provider code or assets are downloaded. With a full compatible Linux Chromium executable in QRUB_TEST_CHROME, run `npm run extension-test` for isolated standalone checks. The headless shell alone is insufficient. See [Playwright extension testing](https://playwright.dev/docs/chrome-extensions), [Chrome permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [Opera testing](https://help.opera.com/en/extensions/testing/).
+Run `npm run build` before `npm run companion`. Vite clears build output. The second step uses Node 24 type stripping and Python's standard ZIP library. It produces build/companion and build/qRub-Companion-0.9.5.zip. Only the explicit runtime inventory is packaged. No provider code or assets are downloaded. With a full compatible Linux Chromium executable in QRUB_TEST_CHROME, run `npm run extension-test` for isolated standalone checks. The headless shell alone is insufficient. See [Playwright extension testing](https://playwright.dev/docs/chrome-extensions), [Chrome permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [Opera testing](https://help.opera.com/en/extensions/testing/).
 
 
 The collection tests use a copied extension with access to an intercepted test origin. They cover page and file grouping, status and resume evidence, conflicting editions, stale previews, removal, restart, local image matching and undo. The package requests no mandatory site access. The optional site grant persists until removed. These tests do not exercise native grants or a live user account.

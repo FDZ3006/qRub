@@ -1916,13 +1916,16 @@ async function batchPopup(box) {
 				)
 					throw Error("denied");
 			const meta = { job, language };
+			const { state } = await chrome.storage.local.get("state");
+			const due = Math.min(Date.now(), state?.lastLookup || 0) + 3100;
 			if (
 				!(await exchange({
 					...meta,
 					op: "permissions",
 					allowed: sites.map((s) => s.origin),
+					selected: true,
 				})) ||
-				!(await exchange({ ...meta, op: "drive", sites }))
+				!(await exchange({ ...meta, op: "drive", sites, due }))
 			)
 				throw Error("conflict");
 			start.remove();

@@ -1,4 +1,4 @@
-# qRub Desktop 0.2.0-beta.3 · Windows x64 test build
+# qRub Desktop 0.2.0-beta.4 · Windows x64 test build
 
 This unsigned build uses the same Windows profile directory as Alpha. Close Alpha and export a portable JSON backup before opening Beta. Test on a separate Windows account if you want to leave your Alpha profiles untouched. Compare the download to SHA256SUMS with Get-FileHash in PowerShell. Stop if the publisher warning or download source is unexpected.
 

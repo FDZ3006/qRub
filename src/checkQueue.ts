@@ -1,4 +1,18 @@
 // One foreground tab owns the queue. Requests for one public ID share a result.
+// The review engine accepts at most one source per title in a single pass.
+export function reviewBatch<T extends { row: { book: { id: string } } }>(
+	ready: T[],
+) {
+	const titles = new Set<string>();
+	const result: T[] = [];
+	for (const item of ready) {
+		if (titles.has(item.row.book.id)) continue;
+		titles.add(item.row.book.id);
+		result.push(item);
+		if (result.length === 200) break;
+	}
+	return result;
+}
 export class RateLimit extends Error {
 	readonly delay: number;
 	constructor(delay: number) {

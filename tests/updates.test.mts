@@ -636,3 +636,32 @@ test("cards show an edition report without inventing progress, decimal steps nee
 	assert.equal(step(b), null);
 	assert.equal(cardRelease(b, "en"), undefined);
 });
+
+test("Asura denies challenges, distinguishes unavailable markup and parses public chapter links", async (t) => {
+	const { lookup } = await import("../companion/providers.js");
+	const original = globalThis.fetch;
+	t.after(() => {
+		globalThis.fetch = original;
+	});
+	const source = sourceFor("https://asurascans.com/comics/moon", "en");
+	function fixture(html: string, status = 200, headers = {}) {
+		globalThis.fetch = async (_, init) => {
+			assert.equal(init?.credentials, "omit");
+			assert.equal(init?.redirect, "error");
+			return new Response(html, {
+				status,
+				headers: { "content-type": "text/html", ...headers },
+			});
+		};
+	}
+	fixture("", 403, { "cf-mitigated": "challenge" });
+	await assert.rejects(lookup(source), /challenge/);
+	fixture("<title>Just a moment...</title>");
+	await assert.rejects(lookup(source), /challenge/);
+	fixture("", 403);
+	await assert.rejects(lookup(source), /blocked/);
+	fixture("<div id='app'></div>");
+	await assert.rejects(lookup(source), /dynamic/);
+	fixture('<a href="/comics/moon/chapter/17.5">Chapter 17.5</a>');
+	assert.equal((await lookup(source)).latest, "17.5");
+});

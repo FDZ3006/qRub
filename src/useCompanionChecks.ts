@@ -160,6 +160,11 @@ export function useCompanionChecks(
 			) {
 				job.running = undefined;
 				markRunning("");
+				document.dispatchEvent(
+					new CustomEvent("qrub-check-reply", {
+						detail: { id: msg.id, result: true },
+					}),
+				);
 				return;
 			}
 			if (!job || !valid()) return;
@@ -192,6 +197,15 @@ export function useCompanionChecks(
 						.filter((s) => req.allowed.includes(s.origin))
 						.map((s) => s.origin),
 				);
+				if (req.selected === true) {
+					for (const [link, rows] of job.rows) {
+						if (req.allowed.includes(new URL(link).origin)) continue;
+						for (const row of rows) send.current(row, { error: "skipped" });
+						job.rows.delete(link);
+						job.tokens.delete(link);
+					}
+					set(sites(job));
+				}
 				reply(true);
 				return;
 			}

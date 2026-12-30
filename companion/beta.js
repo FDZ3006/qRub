@@ -197,7 +197,7 @@ export async function exchangeChecks(tab, target, request) {
 				return current();
 			}
 			async function drive() {
-				let due = 0;
+				let due = request.due;
 				for (const site of sites) {
 					const meta = { job, language, origin: site.origin };
 					for (let i = 0; i < site.count; i++) {
@@ -234,11 +234,9 @@ export async function exchangeChecks(tab, target, request) {
 				.finally(() => {
 					if (globalThis.qrubRun !== job) return;
 					delete globalThis.qrubRun;
-					if (currentDocument()) exchange({ op: "idle", job, language });
+					if (d.qrub === ticket && d.profile === profile && d.checkQueue)
+						exchange({ op: "idle", job, language });
 				});
-			function currentDocument() {
-				return d.qrub === ticket && d.profile === profile && d.checkQueue;
-			}
 			return true;
 		},
 	});

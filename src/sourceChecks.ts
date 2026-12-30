@@ -58,6 +58,11 @@ export async function nativeRead(url: string, image = false) {
 }
 export function checkError(code: string, t: (a: string, b: string) => string) {
 	switch (code) {
+		case "skipped":
+			return t(
+				"Site left unchecked in Companion.",
+				"Situs tidak dipilih di Companion.",
+			);
 		case "expired":
 			return t(
 				"Queue expired. Retry missed checks.",

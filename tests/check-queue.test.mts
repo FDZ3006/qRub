@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkQueue, RateLimit, retryDelay } from "../src/checkQueue.ts";
+import {
+	reviewBatch,
+	checkQueue,
+	RateLimit,
+	retryDelay,
+} from "../src/checkQueue.ts";
 function scenario(count: number, warm = 0) {
 	let clock = 0,
 		calls = 0;
@@ -102,4 +107,16 @@ test("partial rate limits survive resume, and offline work stays pending", async
 	});
 	assert.equal(q.stats()[1], 33500);
 	assert.deepEqual(resumed, { remaining: ["1", "2"], reason: "offline" });
+});
+
+test("review takes at most 200 unique titles without consuming duplicate sources", () => {
+	const reports = Array.from({ length: 404 }, (_, i) => ({
+		row: { book: { id: String(i >> 1) } },
+		index: i,
+	}));
+	const picked = reviewBatch(reports);
+	assert.equal(picked.length, 200);
+	assert.equal(picked.at(-1)?.index, 398);
+	assert.equal(reports.length, 404);
+	assert.deepEqual(reviewBatch([reports[1], reports[0]]), [reports[1]]);
 });

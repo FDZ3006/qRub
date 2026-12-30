@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { checkQueue, retryDelay, type Progress } from "./checkQueue.ts";
+import {
+	reviewBatch,
+	checkQueue,
+	retryDelay,
+	type Progress,
+} from "./checkQueue.ts";
 import { useCompanionChecks } from "./useCompanionChecks.ts";
 import { desktop, profile } from "./runtime.ts";
 import {
@@ -109,6 +114,12 @@ export function BatchChecks({
 	const combined = [...remaining, ...paused];
 	function cancel() {
 		ref.current?.abort();
+		say(
+			t(
+				"Stopped. Completed checks kept.",
+				"Dihentikan. Hasil selesai tetap tersedia.",
+			),
+		);
 		const stopRows = stop();
 		hold((prev) => [...prev, ...stopRows]);
 	}
@@ -139,14 +150,24 @@ export function BatchChecks({
 	});
 	const unresolved = combined.filter((row) => current.has(sourceKey(row)));
 	const failure = visible.filter(
-		(x) => x.error && x.error !== "paused" && x.error !== "expired",
+		(x) =>
+			x.error &&
+			x.error !== "paused" &&
+			x.error !== "skipped" &&
+			x.error !== "expired",
 	);
 	const skipped = unique(all).filter((r) => !supported(r));
 	const autoSites =
 		installed.localeCompare("0.9.5", "en", { numeric: true }) >= 0;
 	const deferredSites = visible.filter(
-		(x) => x.error === "paused" || x.error === "expired",
+		(x) =>
+			x.error === "paused" || x.error === "skipped" || x.error === "expired",
 	);
+	const pausedByHost = new Map<string, number>();
+	for (const { row } of deferredSites) {
+		const host = new URL(row.source.url).hostname;
+		pausedByHost.set(host, (pausedByHost.get(host) ?? 0) + 1);
+	}
 	const problems = new Map<string, string>();
 	for (const x of failure)
 		if (x.error) problems.set(new URL(x.row.source.url).hostname, x.error);
@@ -156,12 +177,10 @@ export function BatchChecks({
 	const ready = visible.filter(
 		(x): x is Item & { data: Report } => !!(x.data?.latest || x.data?.cover),
 	);
-	const seen = new Set<string>();
-	const proposals = ready.filter(
-		({ row }) => !seen.has(row.book.id) && seen.add(row.book.id),
-	);
+	const proposals = reviewBatch(ready);
 	const [retrying, retry] = useState(false);
 	function request(list: Row[], failed = false) {
+		showPrior(false);
 		retry(failed);
 		plan(list);
 		say("");
@@ -245,7 +264,7 @@ export function BatchChecks({
 		try {
 			await stageReports(
 				generation,
-				proposals.slice(0, 200).map((x) => prepare(x.row, x.lang, x.data)),
+				proposals.map((x) => prepare(x.row, x.lang, x.data)),
 			);
 			review();
 		} catch (error) {
@@ -278,9 +297,6 @@ export function BatchChecks({
 						{Array.from(groups, ([k, n]) => k + " × " + n).join(", ")})
 					</>
 				)}
-				<br />
-				{unique(all).length - available.length - wrongLanguage}{" "}
-				{t("unsupported links or sites", "tautan atau situs belum didukung")}
 				{wrongLanguage > 0 &&
 					" · " + wrongLanguage + " Mgeko " + t("(EN only)", "(hanya EN)")}
 			</p>
@@ -321,7 +337,11 @@ export function BatchChecks({
 								{r.book.title} · {new URL(r.source.url).hostname}
 								<small>
 									{companionRoute(r.source.url, "en")
-										? desktop
+										? desktop &&
+											!(
+												wrongLanguage &&
+												/mgeko\.cc$/.test(new URL(r.source.url).hostname)
+											)
 											? t("Unavailable on Desktop", "Belum tersedia di Desktop")
 											: t("English only", "Hanya bahasa Inggris")
 										: t(
@@ -446,7 +466,7 @@ export function BatchChecks({
 					</div>
 				)}
 			</fieldset>
-			<div role="status">
+			<div role="status" className="batchStatus">
 				{message}
 				{message && prior && (
 					<button
@@ -484,6 +504,11 @@ export function BatchChecks({
 								{total === progress.total && " · ~" + progress.seconds + " s"}
 							</span>
 						)}
+						{Array.from(pausedByHost, ([host, n]) => (
+							<span key={"paused-" + host}>
+								{host} · {n} {t("not checked", "belum diperiksa")}
+							</span>
+						))}
 						{Array.from(problems, ([host, code]) => (
 							<span key={host}>
 								{host} · {checkError(code, t)}
@@ -567,14 +592,10 @@ export function BatchChecks({
 						<button
 							type="button"
 							className="primary"
-							disabled={busy || !ready.length}
-							onClick={() => {
-								if (left) cancel();
-								void stage();
-							}}
+							disabled={checking || !ready.length}
+							onClick={stage}
 						>
-							{t("Review results", "Tinjau hasil")} (
-							{Math.min(200, proposals.length)})
+							{t("Review results", "Tinjau hasil")} ({proposals.length})
 						</button>
 					</div>
 					{checking && !staging && (
@@ -593,7 +614,7 @@ export function BatchChecks({
 							)}
 						</small>
 					)}
-					{ready.length !== Math.min(200, proposals.length) && (
+					{ready.length !== proposals.length && (
 						<small>
 							{t(
 								"Review up to 200 titles, one source per title. Check remaining sources separately.",

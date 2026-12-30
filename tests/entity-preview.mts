@@ -10,8 +10,10 @@ import worker from "../dist/edge/worker.mjs";
 
 const origin = "https://preview.invalid";
 const hash = (s: string) => createHash("sha256").update(s).digest("base64url");
+// Match the lifetime of the Worker fixture’s cached test key.
+const signingKey = generateKeyPair("RS256");
 export async function preview(port = 0, source = seed(4, 2)) {
-	const { privateKey, publicKey } = await generateKeyPair("RS256");
+	const { privateKey, publicKey } = await signingKey;
 	const key = await exportJWK(publicKey);
 	const codes = new Map<string, string>();
 	const original = globalThis.fetch;

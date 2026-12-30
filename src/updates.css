@@ -204,3 +204,17 @@
 	color: var(--accent);
 	font-weight: 600;
 }
+.batchStatus:not(:empty),
+.chooseSources[open] {
+	margin-block: 12px;
+	line-height: 1.5;
+}
+.batchChecks .batchList {
+	scrollbar-gutter: stable;
+}
+.batchChecks .checkProgress progress {
+	accent-color: var(--accent);
+}
+.batchChecks .checkProgress span {
+	color: var(--muted);
+}
