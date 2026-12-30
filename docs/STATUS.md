@@ -2,7 +2,7 @@
 
 Start with [the reader guide](../README.md). The local archive uses IndexedDB. The hosted edition adds Google authentication and optional D1 sync. The [Companion guide](COMPANION.md) covers individual reader grants. Use the [architecture map](architecture/README.md) to identify the active library and the [roadmap](ROADMAP.md) for proposed changes. The [Windows Alpha](DESKTOP.md) embeds React in WebView2 with separate SQLite profiles. See [native verification](development/desktop-alpha.md). The remaining notes describe earlier local SQLite builds.
 
-The [Windows Beta and Web Updates engineering notes](development/desktop-beta.md) cover the local Desktop Beta 3, Web 1.2.0-rc.1 and Companion 0.9.4 candidates. The public versions remain Windows Alpha, Web 1.1.1 and Companion 0.9.3. See the [Beta migration guide](DESKTOP-BETA.md) before opening an existing profile.
+The [Windows Beta and Web Updates engineering notes](development/desktop-beta.md) cover local Desktop Beta 3 and the Web 1.2.0-rc.1 preview now running on the hosted site with Companion 0.9.4. Windows Alpha remains the public desktop download. See the [Beta migration guide](DESKTOP-BETA.md) before opening an existing profile.
 
 # Historical SQLite release status
 

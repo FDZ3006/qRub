@@ -1,5 +1,14 @@
 # Changelog
 
+## Web 1.2.0-rc.1 and Companion 0.9.4
+
+- Start a mixed queue in **Updates → Check sources**. MangaDex runs directly. For other eligible links, open Companion 0.9.4 on the same tab after **Start checks**, approve one site at a time and keep the popup open. Reopen it to continue. Choose **Direct only** to skip extension checks when both routes are offered. Some sites may return no numbered chapters.
+- Review reports before saving. Checking chapters leaves your reading position unchanged.
+- See **Latest** on cards even before setting progress. Decimal chapters have a quick edit when the next chapter is uncertain.
+- Search waits for the saved view to load after a refresh.
+
+Existing libraries need no migration or reimport. Older extensions retain their manual workflow. Opera GX remains unverified.
+
 ## Web 1.1.1
 
 - **Check all** uses recent reports first and checks duplicate MangaDex links once per language. A progress indicator estimates the time left.

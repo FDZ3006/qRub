@@ -1,6 +1,6 @@
 # qRub Companion
 
-The public version is 0.9.3. The 0.9.4 candidate works with the [mixed Web queue](development/desktop-beta.md#check-all-candidate). Start checks in Updates, open Companion on that same tab, then approve the site you want to check. Keep the popup open. Reopen it to continue interrupted checks. Use the Web review to save selected reports.
+Companion 0.9.4 works with the [mixed Web queue](development/desktop-beta.md#check-all-candidate). Start checks in Updates, open Companion on that same tab, then approve the site you want to check. Keep the popup open. Reopen it to continue interrupted checks. Use the Web review to save selected reports.
 
 On your qRub tab, open Companion → Updates → Show web sources. For supported sites, choose **Check multiple on this site**, select titles and click **Check selected**. Keep the popup open until **Review batch** appears. Confirm the reports in Web. Use Web directly for MangaDex.
 
@@ -70,7 +70,7 @@ External image addresses are references. The importer does not fetch external ar
 
 ## Pair with the isolated candidate
 
-The simplest path is [web file import](ALPHA.md) from a standalone 0.4.0 backup. Install 0.9.3 separately for ongoing edits. In Web Settings → Companion create a code. Enter it in extension Settings and approve optional localhost access. Browser match patterns cover localhost across ports. The client and its connection policy target http://localhost:4286 exclusively. Check the profile prefix, counts and destination. Choose Connect only if the web library is ready. The other option submits local books to web review. Standalone storage remains separate. Paired quick saves and page imports also require confirmation on the web.
+The simplest path is [web file import](ALPHA.md) from a standalone 0.4.0 backup. Install 0.9.4 separately for ongoing edits. In Web Settings → Companion create a code. Enter it in extension Settings and approve optional localhost access. Browser match patterns cover localhost across ports. The client and its connection policy target http://localhost:4286 exclusively. Check the profile prefix, counts and destination. Choose Connect only if the web library is ready. The other option submits local books to web review. Standalone storage remains separate. Paired quick saves and page imports also require confirmation on the web.
 
 The server accepts a one-use eight-digit code for two minutes and at most five attempts. Preview provides the profile and count. Confirmation enables catalog access and progress edits. Issuing another code cancels outstanding proposals. Revoke ends active connections. A random installation ID, actual extension origin, library generation and revocable credential are checked. Pair again after 24 hours or a server restart. This assumes a trusted machine and browser profile.
 

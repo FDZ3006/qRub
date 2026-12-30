@@ -1,6 +1,6 @@
 # Desktop Beta and Web Updates candidates
 
-Desktop 0.2.0-beta.3, Web 1.2.0-rc.1 and Companion 0.9.4 are local candidates. The public baseline remains Windows Alpha, Web 1.1.1 and Companion 0.9.3. See the [Windows guide](../DESKTOP-BETA.md) for migration and recovery.
+Desktop 0.2.0-beta.3 remains a local candidate. The hosted site runs Web 1.2.0-rc.1 with Companion 0.9.4. Windows Alpha remains the public desktop download. See the [Windows guide](../DESKTOP-BETA.md) for migration and recovery.
 
 ## Storage and rollout
 
