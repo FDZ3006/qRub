@@ -13,6 +13,7 @@ import {
 	lookup,
 	prepare,
 	stageReports,
+	reviewProblem,
 	type Row,
 	type Report,
 } from "./sourceChecks.ts";
@@ -68,6 +69,7 @@ export function BatchChecks({
 	const [pending, plan] = useState<Row[]>([]);
 	const [busy, wait] = useState(false);
 	const [staging, stageBusy] = useState(false);
+	const [prior, showPrior] = useState(false);
 	const [message, say] = useState("");
 	const limits = useRef({ until: 0 });
 	const ref = useRef<AbortController | null>(null);
@@ -223,6 +225,8 @@ export function BatchChecks({
 		}
 	}
 	async function stage() {
+		showPrior(false);
+		say("");
 		stageBusy(true);
 		wait(true);
 		try {
@@ -231,13 +235,9 @@ export function BatchChecks({
 				proposals.slice(0, 200).map((x) => prepare(x.row, x.lang, x.data)),
 			);
 			review();
-		} catch {
-			say(
-				t(
-					"Finish pending review first and try again.",
-					"Selesaikan tinjauan tertunda lalu coba lagi.",
-				),
-			);
+		} catch (error) {
+			showPrior(error instanceof Error && error.message === "pendingReview");
+			say(reviewProblem(error, t));
 		} finally {
 			stageBusy(false);
 			wait(false);
@@ -400,6 +400,18 @@ export function BatchChecks({
 			</fieldset>
 			<div role="status">
 				{message}
+				{message && prior && (
+					<button
+						type="button"
+						onClick={() => {
+							showPrior(false);
+							say("");
+							review();
+						}}
+					>
+						{t("Open pending review", "Buka tinjauan tertunda")}
+					</button>
+				)}
 				{(left > 0 || (progress && total > progress.total)) && (
 					<strong>
 						{Math.max(

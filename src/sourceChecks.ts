@@ -1,3 +1,4 @@
+import { failureCode, saveProblem } from "./saveErrors.ts";
 import { seriesRoute } from "./transfer.ts";
 import { RateLimit, retryDelay } from "./checkQueue.ts";
 import { desktop, profile, run } from "./runtime.ts";
@@ -205,17 +206,61 @@ export function prepare(
 		cover: data.cover,
 	};
 }
+export function reviewProblem(
+	error: unknown,
+	t: (en: string, id: string) => string,
+) {
+	const code = failureCode(error);
+	if (code === "pendingReview")
+		return t(
+			"An earlier review is open. Finish or discard that preview, then return here. Your checks are kept.",
+			"Ada tinjauan sebelumnya. Selesaikan atau buang pratinjau itu, lalu kembali ke sini. Hasil pemeriksaan tetap ada.",
+		);
+	if (code === "session") return checkError(code, t);
+	if (code === "conflict")
+		return t(
+			"Library changed. Refresh the library before reviewing again.",
+			"Koleksi berubah. Segarkan koleksi sebelum meninjau lagi.",
+		);
+	return (
+		saveProblem(code, t) ??
+		t(
+			"Could not prepare these reports. Try a smaller selection.",
+			"Laporan belum bisa disiapkan. Coba pilih lebih sedikit sumber.",
+		)
+	);
+}
 export async function stageReports(
 	generation: string,
 	books: ReturnType<typeof prepare>[],
 ) {
-	await run(
-		{
-			op: "preview",
-			generation,
-			data: { format: "qrub-1", profile: "local", books, inbox: [], queue: [] },
-		},
-		undefined,
-		true,
-	);
+	try {
+		await run(
+			{
+				op: "preview",
+				generation,
+				data: {
+					format: "qrub-1",
+					profile: "local",
+					books,
+					inbox: [],
+					queue: [],
+				},
+			},
+			undefined,
+			true,
+		);
+	} catch (error) {
+		// Only a confirmed draft can offer the user a pending review.
+		if (failureCode(error) === "conflict") {
+			const existing = await run({ op: "read", generation }, undefined, true);
+			if (
+				"rows" in existing &&
+				Array.isArray(existing.rows) &&
+				existing.rows.length
+			)
+				throw Error("pendingReview");
+		}
+		throw error;
+	}
 }

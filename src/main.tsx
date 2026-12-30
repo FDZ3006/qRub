@@ -3405,16 +3405,11 @@ function App() {
 										</section>
 									);
 								const fav = widget === "Favorites";
-								if (shared && !fav) return null;
+								if (shared && fav) return null;
 								const items = fav ? favorites : continued;
 								if (!items.length) return null;
 								return (
-									<section
-										key={widget}
-										className={
-											fav && items.length === 1 ? "shelf single" : "shelf"
-										}
-									>
+									<section key={widget} className="shelf">
 										<div className="heading">
 											<h2>
 												{shared ? (
@@ -3459,13 +3454,13 @@ function App() {
 												className={
 													"rail" +
 													(items.length === 1 ? " solo" : "") +
-													(!fav || shared ? " spotlight" : "")
+													(!fav ? " spotlight" : "")
 												}
 											>
 												{items
 													.slice(0, layout.limit)
 													.map((b, i) =>
-														card(b, true, widget, (!fav || shared) && i === 0),
+														card(b, true, widget, !fav && i === 0),
 													)}
 											</div>
 										)}

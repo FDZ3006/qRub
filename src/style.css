@@ -1161,34 +1161,6 @@ nav button:nth-child(n + 4) span {
 		outline-offset: 3px;
 	}
 }
-@media (min-width: 861px) {
-	.single {
-		display: flex;
-		align-items: center;
-		gap: 20px;
-		margin-bottom: 14px;
-	}
-	.single .heading {
-		margin: 0;
-	}
-	.single .rail {
-		flex: 1;
-	}
-	.single .strip {
-		--thumb: 48px;
-		flex-direction: row;
-		align-items: center;
-		justify-content: start;
-		gap: 20px;
-	}
-	.single .book {
-		width: auto;
-		max-width: 56%;
-	}
-	.single .caption b {
-		font-size: 17px;
-	}
-}
 @media (max-width: 760px) {
 	.quickFilters {
 		gap: 5px;
@@ -1891,7 +1863,11 @@ aside > button b {
 .app[data-pin="true"] main {
 	--gutter: clamp(24px, 2.6vw, 72px);
 	width: min(var(--width), calc(100% - var(--shelf-width) - 2 * var(--gutter)));
-	margin-left: max(calc(var(--shelf-width) + var(--gutter)), (100% - var(--width)) / 2);
+	margin-left: max(
+		calc(var(--shelf-width) + var(--gutter)),
+		(100% - var(--width)) /
+		2
+	);
 }
 .coverApply {
 	position: sticky;

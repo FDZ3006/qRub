@@ -47,7 +47,7 @@ export function CompanionImport({
 			.then((x) => {
 				if (live) set(x);
 			})
-			.catch(() => say("offline"));
+			.catch((e) => {if(live) say(saveProblem(failureCode(e),t) ?? t("Cannot open review. Try reopening it.","Tinjauan gagal dibuka. Coba buka kembali."))});
 		return () => {
 			live = false;
 		};

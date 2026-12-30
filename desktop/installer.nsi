@@ -2,7 +2,7 @@
 Unicode true
 RequestExecutionLevel user
 Name "qRub Desktop Beta"
-OutFile "qRub-Desktop-0.2.0-beta.3-setup-x64.exe"
+OutFile "qRub-Desktop-0.2.0-beta.4-setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\qRub Beta"
 !include "x64.nsh"
 !include "LogicLib.nsh"
@@ -68,7 +68,7 @@ installed:
 !ifndef QA
   CreateShortcut "$SMPROGRAMS\qRub Desktop Beta.lnk" "$INSTDIR\qRub.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "qRub Desktop Beta"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.2.0-beta.3"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.2.0-beta.4"
   WriteRegStr HKCU "${KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
 !endif
 SectionEnd

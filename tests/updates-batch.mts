@@ -75,13 +75,23 @@ try {
 	await click("Cancel checks");
 	await page.getByText(/1 results · 0 failed/i).waitFor();
 	assert.equal(calls.length, 1);
-	await click("Resume checks (1)");
+	await click("Review results (1)");
+ await page.getByText("Save selection (1)").waitFor();
+ await page.keyboard.press("Escape");
+ await click("Resume checks (1)");
 	await click("Home");
 	await click("Updates");
 	await click("Retry failed");
 	await click("Start checks");
 	await click("Review results (2)");
-	await click("Save selection (2)");
+	await click("Open pending review");
+ await page.getByText("Save selection (1)").waitFor();
+ page.once("dialog", dialog=>dialog.accept());
+ await click("Discard preview");
+ await page.getByText("Save selection (1)").waitFor({state:"hidden"});
+ await page.keyboard.press("Escape");
+ await click("Review results (2)");
+ await click("Save selection (2)");
 	await click("View library");
 	await page
 		.locator("article .cardRelease")

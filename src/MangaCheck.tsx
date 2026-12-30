@@ -4,6 +4,7 @@ import {
 	checkError,
 	langs,
 	stageReports,
+	reviewProblem,
 	prepare,
 	type Report,
 } from "./sourceChecks.ts";
@@ -30,6 +31,7 @@ export function MangaCheck({
 	const [lang, choose] = useState(language || "en");
 	const [busy, wait] = useState(false),
 		[message, say] = useState("");
+	const [prior, showPrior] = useState(false);
 	const [result, set] = useState<Report>();
 	const id = source.url.match(
 		/^https:\/\/(?:www\.)?mangadex\.org\/title\/([a-f0-9-]{36})(?:\/|$)/i,
@@ -71,18 +73,16 @@ export function MangaCheck({
 		}
 	}
 	async function stage() {
+		showPrior(false);
+		say("");
 		if (!result) return;
 		wait(true);
 		try {
 			await stageReports(generation, [prepare({ book, source }, lang, result)]);
 			review();
-		} catch {
-			say(
-				t(
-					"Finish any pending review on Home, then reload and try again.",
-					"Selesaikan tinjauan di Beranda lalu muat ulang dan coba lagi.",
-				),
-			);
+		} catch (error) {
+			showPrior(error instanceof Error && error.message === "pendingReview");
+			say(reviewProblem(error, t));
 		} finally {
 			wait(false);
 		}
@@ -132,6 +132,7 @@ export function MangaCheck({
 					</button>
 				)}
 				<small role="status">
+                    {message && prior && <button type="button" onClick={()=>{showPrior(false);say("");review()}}>{t("Open pending review","Buka tinjauan tertunda")}</button>}
 					{message ||
 						t(
 							"Check the public MangaDex ID and compare available translations.",
