@@ -1,6 +1,6 @@
 # Desktop Beta and Web Updates candidates
 
-Desktop 0.2.0-beta.4 remains a local candidate. The hosted site runs Web 1.2.0-rc.1 with Companion 0.9.4. Windows Alpha remains the public desktop download. See the [Windows guide](../DESKTOP-BETA.md) for migration and recovery.
+Desktop 0.2.0-beta.4 remains a local candidate. The hosted site runs Web 1.2.0-rc.2 with Companion 0.9.5. Windows Alpha remains the public desktop download. See the [Windows guide](../DESKTOP-BETA.md) for migration and recovery.
 
 ## Storage and rollout
 
@@ -51,7 +51,7 @@ For an opt-in check on a permitted public example, run the Windows harness with 
 
 ## Check all candidate
 
-Web 1.2.0-rc.2 and Companion 0.9.5 are local candidates. The popup requests missing access for the selected sites together. An isolated script in the originating document drives the approved queue one URL at a time. Closing the popup or restarting the extension worker between requests preserves the queue. Keep the qRub tab visible. Jobs expire after one hour. Older extensions retain per-site controls.
+Web 1.2.0-rc.2 and Companion 0.9.5 are hosted preview builds. The popup requests missing access for the selected sites together. An isolated script in the originating document drives the approved queue one URL at a time. Closing the popup or restarting the extension worker between requests preserves the queue. Keep the qRub tab visible. Jobs expire after one hour. Older extensions retain per-site controls.
 
 A refusal, challenge, rate limit, permission denial or three consecutive matching failures pause the remaining work for that site. Other approved sites can finish. Check **Skipped** for unsupported sources. Cancel to review completed results early. Resume unfinished checks separately from retrying failures. A confirmed pending draft can be reopened. No report is applied before confirmation.
 

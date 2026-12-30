@@ -6,7 +6,7 @@ These instructions cover the hosted Web app and the optional local browser packa
 
 ## Try it locally
 
-1. Install [Node.js 24 LTS](https://nodejs.org/) and download [qRub-Local-1.2.0-rc.1.zip](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.1/qRub-Local-1.2.0-rc.1.zip). GitHub's **Code → Download ZIP** contains source files that require a build.
+1. Install [Node.js 24 LTS](https://nodejs.org/) and download [qRub-Local-1.2.0-rc.2.zip](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.2/qRub-Local-1.2.0-rc.2.zip). GitHub's **Code → Download ZIP** contains source files that require a build.
 2. Extract the release ZIP. Open a terminal in the folder containing `beta`, `dist`, and `src`. Run `node beta/preview.mjs` and leave the terminal open. No npm install is required.
 3. Explore [three sample titles](http://localhost:4287/demo), then open [your own library](http://localhost:4287/) to [save your first series](#save-your-first-series). Keep the server on loopback.
 4. Press Ctrl+C to stop. Next time, run the same command and use the same browser profile and address. Copying the extracted folder alone will not back up your library.
@@ -31,7 +31,7 @@ These instructions cover the hosted Web app and the optional local browser packa
 
 ### Check for chapters
 
-Save a supported series link. In **Updates → Check sources**, choose a preferred language and select **Check all**, **Check selected** or **Check filtered**. Confirm the hosts with **Start checks**. MangaDex runs directly. For other eligible links, open Companion 0.9.4 on the same tab after **Start checks**, approve one site at a time and keep the popup open. Reopen it to continue. Choose **Direct only** to skip extension checks when both routes are offered. Some sites may return no numbered chapters. Keep this tab open without reloading. You can browse other pages inside qRub. Recent results are reused for up to 15 minutes. The time estimate can change when the provider limits requests. **Cancel checks** keeps completed results. **Resume checks** continues the remaining queue. **Retry failed** repeats failed lookups.
+Save a supported series link. In **Updates → Check sources**, choose a preferred language and select **Check all**, **Check selected** or **Check filtered**. Confirm the hosts with **Start checks**. MangaDex runs directly. For other eligible links, open Companion 0.9.5 on the same tab after **Start checks**, choose **Check selected sites** and approve any missing permissions. Close the popup and keep the qRub tab visible. Choose **Direct only** to skip extension checks when both routes are offered. Some sites may return no numbered chapters. Keep this tab open without reloading. You can browse other pages inside qRub. Recent results are reused for up to 15 minutes. The time estimate can change when the provider limits requests. **Cancel checks** keeps completed results. **Resume checks** continues the remaining queue. **Retry failed** repeats failed lookups.
 
 **Highest observed** shows a higher number found in another translation among up to ten feed entries for that title. This sample can be incomplete. It never sets your reading position. Choose **Review results** and **Save selection** to accept reports for up to 200 titles, one source per title.
 
@@ -58,8 +58,8 @@ Sync is optional. The host can read data on Cloudflare including titles, URLs, p
 
 ## Import with Companion
 
-- **Local** · [Download Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.1/qRub-Companion-0.9.4-local.zip) and open [your local library](http://localhost:4287/) while the preview is running.
-- **Hosted** · [Download Companion for Web](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.1/qRub-Companion-0.9.4-web.zip) or sign in to [qRub online](https://qrub-beta.fajardz3006.workers.dev/) and choose **Settings → Companion → Download Companion** in the same desktop browser profile.
+- **Local** · [Download Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.2/qRub-Companion-0.9.5-local.zip) and open [your local library](http://localhost:4287/) while the preview is running.
+- **Hosted** · [Download Companion for Web](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.2/qRub-Companion-0.9.5-web.zip) or sign in to [qRub online](https://qrub-beta.fajardz3006.workers.dev/) and choose **Settings → Companion → Download Companion** in the same desktop browser profile.
 
 **Desktop Alpha** can import a Standalone JSON backup from either extension package. Use **Companion → Settings → Export backup**, then **Desktop → Settings → Companion → Import Companion**. The tab transfer below is for browser libraries.
 

@@ -30,11 +30,11 @@ Web 1.1.1 and Companion 0.9.3 are the stable baseline. Google signup is capped a
 
 The [queue](development/desktop-beta.md#check-all-candidate) reuses fresh reports immediately, shares duplicate lookups and retains results across navigation in the same tab. Verify pacing with a real collection on the hosted site. Keep the shared request caps and inspect throttling across accounts.
 
-### Web 1.2.0-rc.1 and Companion 0.9.4 hosted preview
+### Web 1.2.0-rc.1 and Companion 0.9.4 previous preview
 
 Start a mixed queue from Updates. Keep direct MangaDex checks available independently. Confirm other sites one at a time in the popup. Review results before saving. Check the handoff on the hosted site during reader testing. Prioritize coverage of existing parsers based on failed public series examples. Keep the original per-site workflow available for older extensions.
 
-### Web 1.2.0-rc.2 and Companion 0.9.5 local candidates
+### Web 1.2.0-rc.2 and Companion 0.9.5 hosted preview
 
 Approve selected sites together and let the original tab run the queue. Verify the [mixed review](development/desktop-beta.md#check-all-candidate) after cancellation and site pauses on the hosted build before promotion. Confirm live Asura behavior separately. A blocked page must leave earlier reports intact.
 

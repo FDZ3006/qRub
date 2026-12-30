@@ -1,5 +1,12 @@
 # Changelog
 
+## Web 1.2.0-rc.2 and Companion 0.9.5
+
+- In **Updates → Check sources**, choose **Check all** or a few sources and select **Start checks**. Open Companion on that tab, choose **Check selected sites** and approve any missing permissions. Close the popup and keep the qRub tab visible.
+- If a site blocks requests, its remaining checks pause while other sites continue. Live Asura access may still be restricted. Expand **Skipped** to see unsupported sources.
+- Use **Cancel checks** to review completed results early. Choose **Review results** before reloading. If a draft is pending, open it and finish that review first. Checking leaves reading progress unchanged.
+- Home shows the Continue reading heading above the banner when the same title is also the only favorite.
+
 ## Web 1.2.0-rc.1 and Companion 0.9.4
 
 - Start a mixed queue in **Updates → Check sources**. MangaDex runs directly. For other eligible links, open Companion 0.9.4 on the same tab after **Start checks**, approve one site at a time and keep the popup open. Reopen it to continue. Choose **Direct only** to skip extension checks when both routes are offered. Some sites may return no numbered chapters.

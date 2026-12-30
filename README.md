@@ -12,7 +12,7 @@
 <p align="center">
   <strong><a href="https://qrub-beta.fajardz3006.workers.dev/">Open Web · No download</a></strong> &nbsp; · &nbsp;
   <strong><a href="https://github.com/FDZ3006/qRub/releases/download/desktop-v0.1.0-alpha.1/qRub-Desktop-0.1.0-alpha.1-windows-x64.zip">Download Windows x64 · Alpha</a></strong> &nbsp; · &nbsp;
-  <a href="https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.1/qRub-Companion-0.9.4-web.zip">Companion for Web · Optional ZIP</a>
+  <a href="https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.2/qRub-Companion-0.9.5-web.zip">Companion for Web · Optional ZIP</a>
 </p>
 
 ## A bit of background
@@ -37,7 +37,7 @@ If you find it useful too, I'd love to hear what you think.
 
 **New here?** Start with **Web** if you use more than one device. Choose **Windows** if you want an offline library without an account. Both editions are in active development. Desktop Alpha has a smaller feature set and keeps a separate collection.
 
-| | [Web 1.2.0-rc.1 · Preview](https://qrub-beta.fajardz3006.workers.dev/) | [Windows · Desktop Alpha](https://github.com/FDZ3006/qRub/releases/tag/desktop-v0.1.0-alpha.1) |
+| | [Web 1.2.0-rc.2 · Preview](https://qrub-beta.fajardz3006.workers.dev/) | [Windows · Desktop Alpha](https://github.com/FDZ3006/qRub/releases/tag/desktop-v0.1.0-alpha.1) |
 | --- | --- | --- |
 | Start | Sign in with Google in your browser | Extract the ZIP and open **qRub.exe** |
 | Library | Browser storage with optional account sync | Local profiles on this PC |
@@ -88,11 +88,11 @@ Desktop keeps up to five local revisions per profile. **Preview restore** lets y
 
 ## Optional browser extension
 
-In **Updates → Check sources**, choose **Check all** or select a few titles. MangaDex runs directly. For other eligible links, open Companion 0.9.4 on the same tab after **Start checks**, approve one site at a time and keep the popup open. Reopen it to continue. Choose **Direct only** to skip extension checks when both routes are offered. Some sites may return no numbered chapters.
+In **Updates → Check sources**, choose **Check all** or select a few titles. MangaDex runs directly. For other eligible links, open Companion 0.9.5 on the same tab after **Start checks**, choose **Check selected sites** and approve any missing permissions. Close the popup and keep the qRub tab visible. Choose **Direct only** to skip extension checks when both routes are offered. Some sites may return no numbered chapters.
 
 The optional **qRub Companion** browser extension helps bring saved series from supported reading sites into your library. You can use Quick save without it.
 
-**[Download Companion for Web](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.1/qRub-Companion-0.9.4-web.zip)** · Choose the ZIP ending in `-web.zip` for the hosted site. The Windows app runs on its own.
+**[Download Companion for Web](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.2/qRub-Companion-0.9.5-web.zip)** · Choose the ZIP ending in `-web.zip` for the hosted site. The Windows app runs on its own.
 
 Extract the ZIP to a permanent folder. Open `chrome://extensions` in Chrome or `opera://extensions` in Opera GX. Enable **Developer mode**, select **Load unpacked**, then choose the folder containing `manifest.json`. Opera GX compatibility is still being tested.
 
@@ -103,9 +103,9 @@ On a collection page, open Companion and choose **Import this page**. Review the
 <details>
 <summary>Advanced options · Run qRub locally with Node.js</summary>
 
-To run the browser edition on your own computer without Google, install Node.js 24 and extract [qRub Local](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.1/qRub-Local-1.2.0-rc.1.zip). Run `node beta/preview.mjs` in the extracted folder, keep the terminal open and visit [localhost:4287](http://localhost:4287/).
+To run the browser edition on your own computer without Google, install Node.js 24 and extract [qRub Local](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.2/qRub-Local-1.2.0-rc.2.zip). Run `node beta/preview.mjs` in the extracted folder, keep the terminal open and visit [localhost:4287](http://localhost:4287/).
 
-Only this setup uses [Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.1/qRub-Companion-0.9.4-local.zip). You can skip both Local files when using the hosted website or Windows app.
+Only this setup uses [Companion for localhost](https://github.com/FDZ3006/qRub/releases/download/v1.2.0-rc.2/qRub-Companion-0.9.5-local.zip). You can skip both Local files when using the hosted website or Windows app.
 
 [Local setup and storage](docs/READER.md#try-it-locally)
 
